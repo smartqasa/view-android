@@ -1,22 +1,45 @@
-# Tablet setup and recovery
+# Set up a dedicated display
 
-## Before mounting
+Choose **Kiosk** and confirm **Use Kiosk**. Declining keeps your previous choice. Use a separate, non-admin Home Assistant account for a shared screen. Both display modes share the same signed-in session. View's PIN protects local controls. Home Assistant still determines what the dashboard user can do.
 
-Keep the existing launcher installed. Test with a non-admin Home Assistant account, a known device unlock method and access to the tablet’s physical controls. Check that a device owner can recover the tablet if the network is down. Keep-awake and brightness affect View’s window only. The lowest slider position returns brightness to Android.
+## Device settings
 
-## Three independent choices
+Swipe in from an edge to reveal navigation if needed. Use **Back → Device settings** in Kiosk or **View settings → Device settings** in Phone. The controls also work locally without a network. Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
 
-Confirm **Use Kiosk** to enter this mode. Declining or dismissing the prompt leaves the previous choice unchanged. Display mode changes do not change the Android Home app.
+| Feature | What it does | Limits and defaults |
+| --- | --- | --- |
+| Full screen | Hides the toolbar and system bars in Kiosk. | System navigation can reappear. |
+| Keep screen awake | Prevents Android sleep while the dashboard is visible. | On by default in Kiosk. Turning it off uses Android's timeout. |
+| Brightness | Sets View's window brightness from 1 to 100%. | Zero restores Android brightness. Other apps keep their settings. |
+| Screensaver | Shows a clock and SmartQasa design after 1, 2, 5, 10, 15, 30 or 60 idle minutes. Tap to return. | Off by default. Keep the screen awake so Android does not sleep first. |
+| Picture and wallpaper | Pick one image through Android's picker or restore the SmartQasa design. Apply the picture to Android Home, lock screen or both after confirmation. | View saves a resized local copy. Replacing system wallpaper takes effect outside View. To undo, choose your previous wallpaper in Android. |
+| Wake on motion | Detects movement with the front camera during the visible screensaver. | Off by default. Enabling it sets a five-minute timer if none was set. Requires camera permission and a working front camera. |
+| Blank display | Covers View with black at 1% requested brightness. Tap or request **Show dashboard** to return. | Keeps Android awake. It cannot power down hardware, unlock Android or wake a sleeping device. Motion runs only on the clock screensaver. |
+| Sound | Adjust Android output levels in Phone or Kiosk. | Manual changes affect all apps using the same output. Android can link, round, limit or deny levels. |
+| Home notifications and Find my phone | Receive text alerts or a short alarm on a connected device. | Separate opt-ins. Require a registered HTTPS home, notifications and a visible connection service. |
+| Automatic recovery | Retries temporary network, server or WebView failures after 10 seconds with backoff to five minutes. Watches the browser for an unresponsive renderer. | Off by default. A stalled probe times out after 60 seconds. On API 29+ View can request renderer termination. Login, trust and certificate errors need your attention. |
+| Restart recovery | Allows View to reopen after a restart, package update or foreground crash. | Separate local opt-in under Kiosk protection, available only if View is the device owner. Crash attempts use an inexact alarm and a ten-minute cooldown. Android may delay or prevent relaunch. |
 
-1. **Kiosk** hides the toolbar and system bars. Android can reveal them again. Back opens kiosk controls, including an explicit exit. Help and error pages cannot open external recovery links.
-2. **Use View as Home app** enables a normally disabled Android Home entry and opens the system role request or launcher settings. Only Android can grant the role. A canceled request withdraws the entry when View is not Home. The ordinary app icon remains available. Repeated Home intents use the existing activity and reopen the saved address. No boot receiver, unlock automation or background launch service is installed.
-3. **Managed lock task** requires a managed device and a device policy controller or enterprise management system. The administrator must allowlist the package and start a managed lock task under the appropriate policy. View does not provision a device owner or enter lock task. Neither default Home, immersive display nor user-exitable screen pinning enforces this policy. See [Android’s lock task documentation](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode).
+Motion detection samples changes in small grids of brightness values. Frames are closed after local analysis. No image, audio or motion stream goes to Home Assistant. Leaving the screensaver or pausing View stops analysis. A camera in use, low light or a revoked permission can prevent detection. Tap to wake always remains available.
 
-## Offline recovery
+## Sound choices
 
-- Reveal system navigation, use **Back** and choose **Change Home app**. Pick the original launcher. Alternatively, use **Exit to phone mode**, select another Home app when prompted and return to View. Canceling while View remains Home keeps the kiosk active.
-- If the role dialog is unavailable, View tries the system Home or default-app settings. When neither can open, a device already using View as Home offers an explicit removal action. Verify another launcher is installed before using it. On managed hardware, contact the administrator if policies prevent changes.
-- From Android Settings, open **Apps → Default apps → Home app** to choose another launcher independently. Restore a working launcher before resetting or removing View.
-- For a managed pilot, arrange authenticated administrator access outside the WebView, an offline recovery procedure, a tested controller policy rollback and an alternate launcher before locking down a device. Test power loss, network loss, expired login, certificate failure and a broken app update. Review system settings access and the unauthenticated Back menu before any deployment.
+Use **Media** for dashboard sounds and spoken Assist replies. Use **Alarms** for the phone finder. These are usually the only channels a dedicated tablet needs. Neither needs Accessibility access.
 
-Home behavior after a restart, unlock or vendor power-management event depends on the tablet. A dashboard may need time to reconnect while networking starts. Use **Try again** without clearing data.
+**More channels** lists notifications, ringtone, system sounds, voice calls, dial pad tones, accessibility speech and Assistant. Use these only if you rely on the corresponding Android feature. Some tablets lack telephony or combine several channels. The Assistant stream requires API 37+ and device support. It is separate from View's Assist playback.
+
+Only **Accessibility speech** offers to open Android Accessibility settings. Enabling the [audio service](https://developer.android.com/guide/topics/ui/accessibility/views/service) can separate spoken feedback from media system-wide. View requests no accessibility events, window content, key interception or gestures. Disable it in Android settings when no longer needed. Android can restrict this option on sideloaded apps.
+
+## Protect the controls
+
+1. **Back → Kiosk protection → Set a PIN**. Choose 6–10 digits, confirm and privately save the 16-digit recovery code before activating it. Enter the code without spaces in the PIN prompt if needed. Changing the PIN replaces the code. Five failed attempts impose a 30-second pause, increasing to five minutes after ten. View stores local verifiers protected by Android Keystore.
+2. **Back → Use View as Home app** is optional. Confirm in Android. Repeated Home requests reopen the saved dashboard in the existing activity. Android normally starts the selected launcher after unlock. Keep the original launcher installed. Installing View, enabling Kiosk or setting a PIN leaves the launcher unchanged.
+3. **Managed lockdown** uses [Android lock task](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode) only after PIN setup, a local warning and PIN verification. An administrator must already have allowed View, or View must already be provisioned as the device owner and able to allow its package. View never enrolls itself. Only managed lock task restricts access to other apps. Test the administrator's independent rollback and the offline PIN recovery path first.
+4. **Manage allowed apps** requires View to be the device owner, an active PIN and lockdown stopped. Review launchable apps, then confirm by PIN. Changes affect lock-task policy. View retains its own package and entries outside the list. It never installs, hides or uninstalls applications.
+
+## Return to the normal launcher offline
+
+- Use Android **Back**. During managed lockdown you can also tap the top-left corner five times. Enter your PIN or recovery code. Choose **Kiosk protection → Stop lockdown** before leaving a session that View started. If an administrator started the session, ask them to release it.
+- Choose **Change Home app** and pick the previous launcher. **Exit to phone mode** also guides you through this. Canceling while View remains Home keeps Kiosk active.
+- If the role dialog is unavailable, View tries Android Home or default-app settings. If neither can open, View offers to withdraw the Home entry. Verify another launcher is installed first. You can also use **Android Settings → Apps → Default apps → Home app**.
+- Keep access to the tablet's physical controls and a recovery method outside View. If both PIN and recovery code are lost, there is no remote PIN reset. Consult the administrator before clearing data or removing a launcher. Test offline access, power loss, expired sessions and broken updates on spare hardware before mounting a device.

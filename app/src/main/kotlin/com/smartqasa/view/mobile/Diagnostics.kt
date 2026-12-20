@@ -3,6 +3,9 @@ package com.smartqasa.view.mobile
 import android.content.Context
 import android.os.BatteryManager
 import android.os.PowerManager
+import com.smartqasa.view.Configuration
+import com.smartqasa.view.kiosk.Levels
+import com.smartqasa.view.kiosk.Sound
 import java.time.Instant
 import org.json.JSONArray
 import org.json.JSONObject
@@ -37,7 +40,11 @@ internal class Diagnostics(private val send: (String, Any) -> JSONObject) {
 
 internal data class Status(
     val battery: Int?, val charging: Boolean?, val interactive: Boolean, val kiosk: Boolean,
+    val levels: Map<Sound, Int> = emptyMap(),
+    val display: DisplayReport? = null,
 ) {
+    data class DisplayReport(val brightness: Int, val awake: Boolean, val minutes: Int,
+        val recovery: Boolean, val state: String)
     fun sensors(): List<JSONObject> = buildList {
         fun addSensor(id: String, name: String, state: Any, kind: String? = null): JSONObject {
             val item = JSONObject().put("unique_id", id).put("name", name).put("state", state)
@@ -54,15 +61,35 @@ internal data class Status(
         addSensor("interactive", "Screen interactive", interactive)
         addSensor("display_mode", "Display mode", if (kiosk) "Kiosk" else "Phone")
         addSensor("last_check_in", "Last check-in", Instant.now().toString(), "timestamp")
+        for ((sound, percent) in levels) {
+            val name = sound.name.lowercase().replaceFirstChar { it.uppercase() }
+            addSensor("volume_" + sound.name.lowercase(), "$name volume", percent)
+                .put("unit_of_measurement", "%")
+        }
+        display?.let {
+            addSensor("brightness", "View brightness", it.brightness).put("unit_of_measurement", "%")
+            addSensor("keep_awake", "Keep awake", it.awake)
+            addSensor("saver_minutes", "Screensaver delay", it.minutes).put("unit_of_measurement", "min")
+            addSensor("browser_recovery", "Browser recovery", it.recovery)
+            addSensor("screen_content", "Display state", it.state)
+        }
     }
 
     companion object {
-        fun read(context: Context, kiosk: Boolean): Status {
+        fun read(context: Context, saved: Configuration, content: String): Status {
             val battery = context.getSystemService(BatteryManager::class.java)
             val level = runCatching { battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) }
                 .getOrNull()?.takeIf { it in 0..100 }
+            val mode = saved.display
+            val prefs = context.getSharedPreferences("tablet", Context.MODE_PRIVATE)
+            val levels = Levels(context)
+            val audio = if (saved.remoteAudio) Sound.entries.mapNotNull { sound ->
+                levels.read(sound)?.let { sound to it.percent }
+            }.toMap() else emptyMap()
+            val screen = if (mode.kiosk && saved.remoteDisplay) DisplayReport(mode.brightness,
+                mode.keepAwake, prefs.getInt("minutes", 0), prefs.getBoolean("recovery", false), content) else null
             return Status(level, level?.let { runCatching { battery.isCharging }.getOrNull() },
-                context.getSystemService(PowerManager::class.java).isInteractive, kiosk)
+                context.getSystemService(PowerManager::class.java).isInteractive, mode.kiosk, audio, screen)
         }
     }
 }

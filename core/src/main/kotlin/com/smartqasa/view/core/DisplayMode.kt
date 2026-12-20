@@ -8,5 +8,5 @@ data class DisplayMode(
 ) {
     val preventSleep: Boolean get() = kiosk && keepAwake
     val windowBrightness: Float?
-        get() = if (kiosk && brightness in 10..100) brightness / 100f else null
+        get() = if (kiosk && brightness in 1..100) brightness / 100f else null
 }

@@ -1,0 +1,113 @@
+blueprint:
+  name: SmartQasa View device controls
+  description: >
+    Create one script for each registered View device. Select its name and
+    enable the matching controls in View. Display controls require Kiosk.
+    Check the device's diagnostic sensors for applied settings.
+  domain: script
+  source_url: https://github.com/smartqasa/view-android/blob/main/home-assistant/view-settings.yaml
+  input:
+    view_device:
+      name: View device
+      description: Choose a device registered by SmartQasa View.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+mode: single
+fields:
+  setting:
+    name: Control
+    required: true
+    selector:
+      select:
+        options:
+          - {label: Media volume, value: media}
+          - {label: Alarm volume, value: alarm}
+          - {label: View brightness, value: brightness}
+          - {label: Show dashboard, value: screen_on}
+          - {label: Blank display, value: screen_off}
+          - {label: Start screensaver, value: screensaver}
+          - {label: Screensaver delay in minutes, value: saver_minutes}
+          - {label: Keep awake, value: awake_on}
+          - {label: Follow Android sleep settings, value: awake_off}
+          - {label: Enable browser recovery, value: recovery_on}
+          - {label: Disable browser recovery, value: recovery_off}
+          - {label: Find my phone at maximum alarm volume, value: find_phone}
+          - {label: Stop ringing, value: stop_ring}
+          - {label: Notification volume, value: notification}
+          - {label: Ringtone volume, value: ring}
+          - {label: System volume, value: system}
+          - {label: Call volume, value: call}
+          - {label: Dial pad volume, value: dtmf}
+          - {label: Accessibility volume, value: accessibility}
+          - {label: Assistant volume, value: assistant}
+  level:
+    name: Level or minutes
+    description: >
+      Set a whole percentage for volume or brightness. Brightness 0 follows
+      Android. For screensaver delay choose 0 (off), 1, 2, 5, 10, 15, 30 or 60.
+      Other controls ignore this field.
+    selector:
+      number:
+        min: 0
+        max: 100
+        step: 1
+        mode: slider
+sequence:
+  - variables:
+      audio: "{{ setting in ['media', 'alarm', 'ring', 'notification', 'system', 'call', 'dtmf', 'accessibility', 'assistant'] }}"
+      valid_level: "{{ level is defined and level is number and level is not boolean and 0 <= level <= 100 and level == (level | int) }}"
+      stamp: "{{ as_timestamp(now()) | int }}"
+      request: "{{ 'view_' ~ now().strftime('%Y%m%d%H%M%S%f') }}"
+  - choose:
+      - conditions: "{{ setting in ['find_phone', 'stop_ring'] }}"
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input view_device
+            message: "{{ 'view_find_phone' if setting == 'find_phone' else 'view_stop_ring' }}"
+      - conditions: "{{ audio and valid_level }}"
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input view_device
+            message: view_maintenance
+            data:
+              command: volume
+              channel: "{{ setting }}"
+              value: "{{ level | int }}"
+              request_id: "{{ request }}"
+              issued_at: "{{ stamp }}"
+      - conditions: "{{ setting in ['screen_on', 'screen_off', 'screensaver'] }}"
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input view_device
+            message: view_maintenance
+            data:
+              command: "{{ setting }}"
+              request_id: "{{ request }}"
+              issued_at: "{{ stamp }}"
+      - conditions: >
+          {{ (setting == 'brightness' and valid_level)
+             or (setting == 'saver_minutes' and valid_level and level in [0, 1, 2, 5, 10, 15, 30, 60])
+             or setting in ['awake_on', 'awake_off', 'recovery_on', 'recovery_off'] }}
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input view_device
+            message: view_maintenance
+            data:
+              command: >
+                {{ 'keep_awake' if setting.startswith('awake_') else
+                   'browser_recovery' if setting.startswith('recovery_') else setting }}
+              value: >
+                {{ 1 if setting.endswith('_on') else
+                   0 if setting.endswith('_off') else level | int }}
+              request_id: "{{ request }}"
+              issued_at: "{{ stamp }}"
+    default:
+      - stop: Choose an available setting and a valid level or delay.
+        error: true

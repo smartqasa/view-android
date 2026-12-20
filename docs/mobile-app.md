@@ -8,7 +8,7 @@ After Home Assistant verifies the login, choose a recognizable device name and t
 
 The same installation and origin reuse the ID when registration is retried. Returning to the dashboard, changing display mode, updating the APK in place or switching between addresses during automatic routing does not repeat registration. A fresh install, clearing data or separately setting up a different origin can create another device. Use the saved automatic route when possible. Remove obsolete entries through Home Assistant.
 
-If Mobile App is unavailable or registration fails, retry or continue without registration. Dashboard access and Assist still use the verified session. Device reporting, Link discovery from the registration response and maintenance require registration. Reconnect through settings once Mobile App is available.
+If Mobile App is unavailable or registration fails, retry or continue without registration. Dashboard access and Assist still use the verified session. Device reporting, Link discovery from the registration response, notifications and remote controls require registration. Reconnect through settings once Mobile App is available.
 
 ## Diagnostic entities
 
@@ -21,6 +21,14 @@ If Mobile App is unavailable or registration fails, retry or continue without re
 | Screen interactive | Binary sensor | Android’s interactive state |
 | Display mode | Sensor | Phone or Kiosk |
 | Last check-in | Sensor | Time of the report in UTC |
+| Volume per available channel | Sensor | Android percentage when Remote volume is also on |
+| View brightness | Sensor | Kiosk window percentage, 0 follows Android |
+| Keep awake | Binary sensor | Kiosk keep-awake setting |
+| Screensaver delay | Sensor | Idle minutes, 0 turns the timer off |
+| Browser recovery | Binary sensor | Automatic retry and renderer recovery setting |
+| Display state | Sensor | Dashboard, Screensaver or Blank |
+
+The five display diagnostics require **Kiosk** and **Remote display**. All diagnostics require status sharing. The interactive sensor reports Android's state, so it can remain on when View displays a black screen.
 
 View checks the [enabled states](https://contributors.home-assistant.io/companion/mobile-app-api/sensors/) before a report. It registers missing entities with stable IDs and sends one batch for enabled sensors. It samples while the dashboard is active, about every 15 seconds, reports changes and sends a check-in after about five minutes without changes. Connection failures retry while in the foreground. Backgrounding or screen lock can stop reporting before an off transition is observed. Last check-in helps identify stale readings.
 
@@ -36,4 +44,8 @@ View sends typed questions over the authenticated [Assist WebSocket pipeline](ht
 
 **Tap to talk** requests microphone access in context. After the server indicates readiness, View sends 16 kHz mono PCM to that same server. Press **Stop listening** to end the input, or **Cancel** to stop the request. Recording stops on a speech endpoint, cancellation, closing, backgrounding or the 30-second recording limit. Cancelling cannot undo an action already taken by Home Assistant. Spoken requests display the transcription and reply. Configured speech output plays from the same home’s TTS proxy. No wake word, background recorder, external transcription service or Android assistant role is added.
 
-For [maintenance controls](../home-assistant/README.md), use the same registered device. They are independent of diagnostic consent and are off by default.
+## Notifications and controls
+
+[Remote controls, notifications and Find my phone](../home-assistant/README.md) use the same registered device. Each has a separate local opt-in. The only incoming path is a confirmed event on the authenticated Home Assistant Mobile App WebSocket for this registration. No notification payload is evaluated as code. No background status tracking, public listener, vendor relay or cloud push token is added.
+
+Home notifications show the title and message as text. Notification actions, custom destinations, images, TTS and most Companion-specific commands are outside this implementation. Android controls lock screen visibility. View uses private notification visibility and does not log message bodies. The persistent connection can use power and data. **Disconnect** on the status notification switches off both alert options. Foreground settings and maintenance permissions are separate.

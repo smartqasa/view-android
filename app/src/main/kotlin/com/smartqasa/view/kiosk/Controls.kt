@@ -1,0 +1,290 @@
+package com.smartqasa.view.kiosk
+
+import android.Manifest
+import android.app.Dialog
+import android.app.WallpaperManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.edit
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.smartqasa.view.Configuration
+import com.smartqasa.view.R
+import com.smartqasa.view.mobile.AlertOptions
+import com.smartqasa.view.mobile.AlertService
+import com.smartqasa.view.mobile.Outcome
+
+/** Nested settings and PIN dialogs must never outlive the current controls session. */
+internal fun <T : Dialog> T.inControls(host: AppCompatActivity): T {
+    val lifecycle = host.lifecycle
+    val observer = object : DefaultLifecycleObserver {
+        override fun onStop(owner: LifecycleOwner) { dismiss() }
+    }
+    setOnDismissListener { lifecycle.removeObserver(observer) }
+    lifecycle.addObserver(observer)
+    return this
+}
+
+internal fun AppCompatActivity.note(label: Int) = Toast.makeText(this, label, Toast.LENGTH_LONG).show()
+
+internal fun AppCompatActivity.confirm(title: Int, message: Int, yes: Int, action: () -> Unit) {
+    MaterialAlertDialogBuilder(this).setTitle(title).setMessage(message)
+        .setNegativeButton(R.string.go_back, null).setPositiveButton(yes) { _, _ -> action() }.show().inControls(this)
+}
+
+internal fun AppCompatActivity.menu(title: Int, items: List<Pair<String, () -> Unit>>) {
+    MaterialAlertDialogBuilder(this).setTitle(title)
+        .setItems(items.map { it.first }.toTypedArray()) { _, index -> items[index].second() }
+        .setNegativeButton(R.string.close, null).show().inControls(this)
+}
+
+internal class Controls(
+    private val activity: AppCompatActivity,
+    private val screen: KioskScreen,
+    private val read: () -> Configuration?,
+    private val save: (Configuration) -> Unit,
+    private val locked: () -> Boolean,
+    private val protect: () -> Unit,
+    private val maintenance: () -> Unit,
+    private val recovery: () -> Unit,
+) {
+    val levels = Levels(activity)
+    private val options = AlertOptions(activity)
+    private val prefs get() = screen.prefs
+    private fun label(id: Int) = activity.getString(id)
+    private fun state(id: Int, on: Boolean) = activity.getString(R.string.option_setting,
+        label(id), label(if (on) R.string.option_on else R.string.option_off))
+    private fun confirm(title: Int, text: Int, action: () -> Unit) =
+        activity.confirm(title, text, R.string.enable_option, action)
+    private var pending: Pair<String, String?>? = null
+
+    private val notices = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val choice = pending
+        pending = null
+        val saved = read()
+        if (granted && choice != null && saved != null && choice.second == saved.webhook)
+            alerts(saved, choice.first, true)
+        else activity.note(R.string.notice_unavailable)
+    }
+    private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && read()?.display?.kiosk == true) motion(true)
+        else activity.note(R.string.motion_denied)
+    }
+    private val picture = activity.registerForActivityResult(ActivityResultContracts.GetContent()) {
+        if (it != null && read()?.display?.kiosk == true) screen.picture(it)
+    }
+
+    private var page: DeviceSettings? = null
+    fun close() { page?.dismiss(); page = null }
+    private fun toggleLabel(on: Boolean) = label(if (on) R.string.option_on else R.string.option_off)
+    fun show() {
+        if (page?.isShowing == true) { page?.refresh(); return }
+        page = DeviceSettings(activity, read()?.display?.kiosk == true) {
+            val saved = read() ?: return@DeviceSettings
+            val mode = saved.display
+            section(R.string.volume)
+            for (sound in listOf(Sound.MEDIA, Sound.ALARM)) {
+                val percent = levels.read(sound)?.percent
+                row(sound.label, percent?.let { activity.getString(R.string.percent, it) }
+                    ?: label(R.string.device_unavailable)) { soundItem(sound).second() }
+            }
+            row(R.string.other_channels) {
+                activity.menu(R.string.other_channels, Sound.entries.filter { it != Sound.MEDIA && it != Sound.ALARM }
+                    .map(::soundItem))
+            }
+            if (mode.kiosk) {
+                section(R.string.display_section)
+                row(R.string.brightness, if (mode.brightness == 0) label(R.string.follow_system)
+                    else activity.getString(R.string.percent, mode.brightness)) {
+                    slider(R.string.brightness, mode.brightness, null) { setBrightness(it); show() }
+                }
+                row(R.string.screen_awake, toggleLabel(mode.keepAwake)) {
+                    save(saved.copy(display = mode.copy(keepAwake = !mode.keepAwake)))
+                    show()
+                }
+                row(R.string.screen_saver, timerLabel(), ::saver)
+                row(R.string.motion_wake, toggleLabel(screen.useMotion), ::chooseMotion)
+            }
+            section(R.string.messages_section)
+            row(R.string.notifications, toggleLabel(options.enabled(saved, "messages"))) { toggle(saved, "messages") }
+            row(R.string.find_phone, toggleLabel(options.enabled(saved, "find"))) { toggle(saved, "find") }
+            section(R.string.remote_section)
+            if (mode.kiosk) row(R.string.remote_display, toggleLabel(saved.remoteDisplay)) { remote(saved, false) }
+            row(R.string.remote_audio, toggleLabel(saved.remoteAudio)) { remote(saved, true) }
+            row(R.string.maintenance, toggleLabel(saved.commands), maintenance)
+            if (mode.kiosk) {
+                section(R.string.protection_section)
+                row(R.string.safety, action = protect)
+                row(R.string.recovery, toggleLabel(prefs.getBoolean("recovery", false)), recovery)
+            }
+        }.also { it.show() }
+    }
+
+    fun setBrightness(value: Int): Outcome {
+        val saved = read() ?: return Outcome.DENIED
+        if (!saved.display.kiosk || value !in 0..100) return Outcome.DENIED
+        save(saved.copy(display = saved.display.copy(brightness = value)))
+        return Outcome.APPLIED
+    }
+
+    private fun soundItem(sound: Sound): Pair<String, () -> Unit> {
+        val value = levels.read(sound)?.percent
+        val text = when {
+            value != null -> activity.getString(R.string.volume_actual, label(sound.label), value)
+            sound == Sound.ACCESSIBILITY && !AssistiveVolume.active -> label(sound.label)
+            else -> activity.getString(R.string.volume_unknown, label(sound.label))
+        }
+        return text to {
+            when {
+                sound == Sound.ACCESSIBILITY && !AssistiveVolume.active -> {
+                    if (locked()) activity.note(R.string.stop_first)
+                    else activity.confirm(R.string.volume_access, R.string.access_prompt, R.string.access_open) {
+                        runCatching { activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                            .onFailure { activity.note(R.string.not_supported) }
+                    }
+                }
+                value == null -> activity.note(R.string.not_supported)
+                else -> slider(sound.label, value, R.string.volume_detail) { level ->
+                    if (levels.apply(sound, level) != Outcome.APPLIED) activity.note(R.string.not_supported)
+                    show()
+                }
+            }
+        }
+    }
+
+    private fun slider(title: Int, value: Int, info: Int?, apply: (Int) -> Unit) {
+        val panel = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        val percent = TextView(activity).apply { textSize = 18f }
+        fun update(position: Int) {
+            percent.text = if (title == R.string.brightness && position == 0) label(R.string.follow_system)
+                else activity.getString(R.string.percent, position)
+        }
+        val slider = SeekBar(activity).apply {
+            max = 100
+            progress = value
+            contentDescription = label(title)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, user: Boolean) = update(progress)
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+            })
+        }
+        update(value)
+        panel.addView(percent)
+        panel.addView(slider, -1, (56 * activity.resources.displayMetrics.density).toInt())
+        if (info != null) panel.addView(TextView(activity).apply { setText(info) })
+        MaterialAlertDialogBuilder(activity).setTitle(title).setView(panel)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.apply_value) { _, _ -> apply(slider.progress) }.show().inControls(activity)
+    }
+
+    private fun eligible(saved: Configuration): Boolean {
+        if (saved.webhook != null && !saved.credential.isNullOrEmpty() &&
+            (!saved.dashboard.usesHttp || saved.remote != null)) return true
+        activity.note(R.string.maintenance_secure)
+        return false
+    }
+
+    private fun remote(saved: Configuration, audio: Boolean) {
+        val active = if (audio) saved.remoteAudio else saved.remoteDisplay
+        val change = {
+            save(if (audio) saved.copy(remoteAudio = !active) else saved.copy(remoteDisplay = !active))
+            show()
+        }
+        if (active) change()
+        else if (eligible(saved)) activity.confirm(
+            if (audio) R.string.remote_audio else R.string.remote_display,
+            if (audio) R.string.remote_audio_detail else R.string.remote_display_detail, R.string.remote_enable, change)
+    }
+
+    private fun toggle(saved: Configuration, key: String) {
+        if (options.enabled(saved, key)) return alerts(saved, key, false)
+        if (!eligible(saved)) return
+        val finder = key == "find"
+        confirm(if (finder) R.string.find_phone else R.string.notifications,
+            if (finder) R.string.find_allow else R.string.alerts_allow) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                pending = key to saved.webhook
+                notices.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else alerts(saved, key, true)
+        }
+    }
+
+    private fun alerts(saved: Configuration, key: String, active: Boolean) {
+        if (active && !options.permitted()) { activity.note(R.string.notice_unavailable); return }
+        options.set(saved, key, active)
+        AlertService.sync(activity, saved)
+        show()
+    }
+
+    private fun motion(enabled: Boolean) {
+        prefs.edit {
+            putBoolean("motion", enabled)
+            if (enabled && screen.delay == 0) putInt("minutes", 5)
+        }
+        screen.reset()
+        show()
+    }
+
+    private fun chooseMotion() {
+        if (screen.useMotion) motion(false)
+        else activity.confirm(R.string.motion_wake, R.string.motion_detail, R.string.allow_motion) {
+            permission.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun timerLabel(minutes: Int = screen.delay) = if (minutes == 0) label(R.string.option_off)
+        else activity.resources.getQuantityString(R.plurals.saver_delay, minutes, minutes)
+
+    private fun saver() {
+        val delay = timerLabel()
+        activity.menu(R.string.screen_saver, listOf(
+            activity.getString(R.string.option_setting, label(R.string.saver_timer), delay) to {
+                activity.menu(R.string.saver_timer, listOf(0, 1, 2, 5, 10, 15, 30, 60).map { value ->
+                    timerLabel(value) to {
+                        prefs.edit { putInt("minutes", value) }
+                        screen.reset()
+                        saver()
+                    }
+                })
+            },
+            state(R.string.motion_wake, screen.useMotion) to ::chooseMotion,
+            label(R.string.background_photo) to {
+                activity.menu(R.string.background_photo, listOf(
+                    label(R.string.choose_photo) to {
+                        if (locked()) activity.note(R.string.stop_first)
+                        else runCatching { picture.launch("image/*") }.onFailure { activity.note(R.string.not_supported) }
+                    },
+                    label(R.string.default_art) to { screen.picture(null) },
+                ))
+            },
+            label(R.string.wallpaper) to {
+                activity.menu(R.string.wallpaper, listOf(
+                    R.string.wallpaper_home to WallpaperManager.FLAG_SYSTEM,
+                    R.string.wallpaper_lock to WallpaperManager.FLAG_LOCK,
+                    R.string.wallpaper_both to (WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
+                ).map { (name, target) ->
+                    label(name) to { activity.confirm(name, R.string.wallpaper_prompt, R.string.apply_value) {
+                        screen.wallpaper(target)
+                    } }
+                })
+            },
+            label(R.string.saver_now) to { close(); screen.show(false) },
+            label(R.string.screen_black) to { close(); screen.show(true) },
+        ))
+    }
+}

@@ -17,6 +17,8 @@ class Configuration(
     val webhook: String? = null,
     val reports: Boolean = false,
     val commands: Boolean = false,
+    val remoteDisplay: Boolean = false,
+    val remoteAudio: Boolean = false,
 ) {
     fun copy(
         dashboard: Dashboard = this.dashboard,
@@ -26,7 +28,9 @@ class Configuration(
         webhook: String? = this.webhook,
         reports: Boolean = this.reports,
         commands: Boolean = this.commands,
-    ) = Configuration(dashboard, display, credential, network, remote, webhook, reports, commands)
+        remoteDisplay: Boolean = this.remoteDisplay,
+        remoteAudio: Boolean = this.remoteAudio,
+    ) = Configuration(dashboard, display, credential, network, remote, webhook, reports, commands, remoteDisplay, remoteAudio)
 
     fun route(current: String?): Dashboard? {
         if (dashboard.usesHttp && credential != null && network == null && remote == null) return null
@@ -39,14 +43,15 @@ class SettingsStore(context: Context) {
 
     fun read(): Configuration? {
         val home = Dashboard.forSetup(prefs.getString("address", null) ?: return null) ?: return null
-        val brightness = prefs.getInt("brightness", 0).takeIf { it in 0..100 && it % 10 == 0 } ?: 0
+        val brightness = prefs.getInt("brightness", 0).takeIf { it in 0..100 } ?: 0
         return Configuration(home, DisplayMode(
             kiosk = prefs.getBoolean("kiosk", false),
             keepAwake = prefs.getBoolean("awake", true),
             brightness = brightness,
         ), prefs.getString("credential", null), prefs.getString("network", null),
             linkOrigin(prefs.getString("remote", null)), prefs.getString("webhook", null),
-            prefs.getBoolean("reports", false), prefs.getBoolean("commands", false))
+            prefs.getBoolean("reports", false), prefs.getBoolean("commands", false),
+            prefs.getBoolean("remoteDisplay", false), prefs.getBoolean("remoteAudio", false))
     }
 
     fun installationId(origin: String): String {
@@ -67,5 +72,7 @@ class SettingsStore(context: Context) {
         putString("webhook", config.webhook)
         putBoolean("reports", config.reports)
         putBoolean("commands", config.commands)
+        putBoolean("remoteDisplay", config.remoteDisplay)
+        putBoolean("remoteAudio", config.remoteAudio)
     }
 }

@@ -1,0 +1,69 @@
+# Replace script.view_tablet with the local settings script for one device.
+type: vertical-stack
+cards:
+  - type: horizontal-stack
+    cards:
+      - type: button
+        name: Wake display
+        icon: mdi:monitor
+        tap_action:
+          action: perform-action
+          perform_action: script.view_tablet
+          data: {setting: screen_on}
+      - type: button
+        name: Screensaver
+        icon: mdi:clock-outline
+        tap_action:
+          action: perform-action
+          perform_action: script.view_tablet
+          data: {setting: screensaver}
+      - type: button
+        name: Blank display
+        icon: mdi:monitor-off
+        tap_action:
+          action: perform-action
+          perform_action: script.view_tablet
+          data: {setting: screen_off}
+  - type: horizontal-stack
+    cards:
+      - type: button
+        name: Media 40%
+        icon: mdi:volume-medium
+        tap_action:
+          action: perform-action
+          perform_action: script.view_tablet
+          data: {setting: media, level: 40}
+      - type: button
+        name: Alarms 80%
+        icon: mdi:alarm
+        tap_action:
+          action: perform-action
+          perform_action: script.view_tablet
+          data: {setting: alarm, level: 80}
+          confirmation:
+            text: Change alarm volume on this device?
+      - type: button
+        name: Brightness 60%
+        icon: mdi:brightness-6
+        tap_action:
+          action: perform-action
+          perform_action: script.view_tablet
+          data: {setting: brightness, level: 60}
+  - type: horizontal-stack
+    cards:
+      - type: button
+        name: Find my phone
+        icon: mdi:cellphone-sound
+        tap_action:
+          action: perform-action
+          perform_action: script.view_tablet
+          data: {setting: find_phone}
+          confirmation:
+            text: Ring at maximum alarm volume? Alarm volume will stay at maximum.
+      - type: button
+        name: Stop ringing
+        icon: mdi:bell-off
+        tap_action:
+          action: perform-action
+          perform_action: script.view_tablet
+          data: {setting: stop_ring}

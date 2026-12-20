@@ -1,4 +1,5 @@
 <resources>
+    <item type="id" name="device_settings_page" />
     <item type="id" name="search" />
     <item type="id" name="searchStatus" />
     <item type="id" name="homes" />

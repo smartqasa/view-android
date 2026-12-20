@@ -6,9 +6,10 @@ import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.kiosk.inControls
+import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.R
 import com.smartqasa.view.connection.Session
-import com.smartqasa.view.connection.Wire
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -19,25 +20,28 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
 /** Foreground only. New sessions cancel the old subscription and pending updates. */
 internal class MobileApp(
     private val activity: AppCompatActivity,
-    private val execute: (Command) -> Outcome,
+    private val execute: (Request) -> Outcome,
+    private val displayState: () -> String,
 ) {
     private val device = ManagedDevice(activity)
     private val prefs = activity.getSharedPreferences("maintenance", Context.MODE_PRIVATE)
     private val gate = Gate(prefs)
-    private var subscription: Job? = null
+    val context: Context get() = activity.applicationContext
     private var updates: Job? = null
-    private var connected = false
+    private val connected get() = Delivery.connected
 
     fun start(session: Session) {
         stop()
         val saved = session.config
-        if (saved.webhook == null || saved.credential.isNullOrEmpty()) return
+        if (saved.webhook == null || saved.credential.isNullOrEmpty()) {
+            AlertService.sync(activity, saved)
+            return
+        }
         if (saved.reports) updates = activity.lifecycleScope.launch(Dispatchers.IO) {
             val reporting = currentCoroutineContext().job
             var previous: Status? = null
@@ -47,7 +51,9 @@ internal class MobileApp(
                 session.api.webhook(session.hook(), type, data)
             }
             while (isActive) {
-                val sample = Status.read(activity, saved.display.kiosk)
+                val current = SettingsStore(activity).read() ?: break
+                if (!current.reports || current.webhook != saved.webhook || current.credential != saved.credential) break
+                val sample = Status.read(activity, current, displayState())
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (sample != previous || now >= next) {
                     try {
@@ -63,37 +69,18 @@ internal class MobileApp(
                 delay(if (previous == null) 30_000 else 15_000)
             }
         }
-        if (saved.commands && !session.site.usesHttp) subscription = activity.lifecycleScope.launch {
-            while (isActive) {
-                try {
-                    val hook = withContext(Dispatchers.IO) { session.hook() }
-                    session.connected { wire -> listen(wire, hook) }
-                } catch (e: CancellationException) {
-                    if (!currentCoroutineContext().isActive) throw e
-                } catch (_: Exception) {
-                    // Retry while visible. Never log notification payloads, tokens or webhook URLs.
-                } finally {
-                    connected = false
-                }
-                delay(20_000)
-            }
-        }
+        AlertService.sync(activity, saved)
+        Delivery.attach(this)
     }
 
-    private suspend fun listen(wire: Wire, hook: String) {
-        val push = PushChannel(wire, hook)
-        withTimeout(10_000) { push.subscribe() }
-        connected = true
-        while (currentCoroutineContext().isActive) {
-            val event = push.nextConfirmed()
-            val request = withContext(Dispatchers.IO) { gate.accept(event, Instant.now().epochSecond) } ?: continue
-            if (!activity.hasWindowFocus() || !connected) {
-                remember(request.command, Outcome.BUSY)
-                continue
-            }
-            val status = runCatching { execute(request.command) }.getOrDefault(Outcome.FAILED)
-            remember(request.command, status)
+    suspend fun handle(event: org.json.JSONObject, saved: Configuration) {
+        val request = withContext(Dispatchers.IO) { gate.accept(event, Instant.now().epochSecond, saved) } ?: return
+        if (!activity.hasWindowFocus() || !connected) {
+            remember(request.command, Outcome.BUSY)
+            return
         }
+        val status = runCatching { execute(request) }.getOrDefault(Outcome.FAILED)
+        remember(request.command, status)
     }
 
     private fun remember(command: Command, result: Outcome) {
@@ -122,16 +109,14 @@ internal class MobileApp(
             dialog.setPositiveButton(R.string.maintenance_enable) { _, _ ->
                 MaterialAlertDialogBuilder(activity).setTitle(R.string.maintenance_title)
                     .setMessage(R.string.maintenance_consent).setNegativeButton(R.string.go_back, null)
-                    .setPositiveButton(R.string.maintenance_enable) { _, _ -> toggle(true) }.show()
+                    .setPositiveButton(R.string.maintenance_enable) { _, _ -> toggle(true) }.show().inControls(activity)
             }
         }
-        dialog.show()
+        dialog.show().inControls(activity)
     }
 
     fun stop() {
-        connected = false
-        subscription?.cancel()
-        subscription = null
+        Delivery.detach(this)
         updates?.cancel()
         updates = null
     }

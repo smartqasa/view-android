@@ -25,7 +25,7 @@ View follows your device’s light or dark setting and uses SmartQasa Dash’s d
 | **Phone** | Tap the roof to open your saved dashboard. The toolbar also has sign-in help, reload and settings. Android Back follows page history and exits at the beginning. Tap an outside HTTPS link to confirm opening it in another app. |
 | **Kiosk** | Full screen with optional keep-awake and window brightness. Swipe from an edge to reveal system navigation if needed, then use **Back** for kiosk controls and **Exit to phone mode**. These controls work offline. |
 
-**Anyone with the tablet can exit.** Use a dedicated, non-admin Home Assistant account. Both modes share the same signed-in session. Switching modes leaves the account signed in. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
+**Kiosk starts with an open Back menu.** Set a local PIN to protect View controls. Restricting other apps requires Android managed lock task. Use a dedicated, non-admin Home Assistant account. Both modes share the same signed-in session. Switching modes leaves the account signed in. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
 
 ### Assist and device status
 
@@ -35,7 +35,13 @@ Type a question or choose **Tap to talk**. Allow microphone access only if you w
 
 A registered device can report battery, charging, screen activity, display mode and last check-in. Turn **Share device status with this home** off during naming or in settings to stop updates. There is no background tracking or always-on listening. See [Mobile App setup and reporting](docs/mobile-app.md).
 
-**Remote maintenance is off by default.** For a registered device on HTTPS, use **Remote maintenance** in settings or the Kiosk Back menu. The [optional Home Assistant blueprint and buttons](home-assistant/README.md) can request a View restart, a web cache clear or an authorized Android reboot. No extra integration is required.
+### Device settings
+
+Open **View settings → Device settings** in Phone or **Back → Device settings** in Kiosk. Adjust Media and Alarms directly or see **More channels**. Kiosk adds brightness, keep-awake, a clock screensaver with a local picture, wallpaper, optional front-camera motion wake, PIN protection and automatic recovery. See the [feature list and offline recovery steps](docs/tablets.md).
+
+**Remote controls, home notifications and Find my phone are off by default.** Choose them separately on the device. The [optional Home Assistant scripts and dashboard buttons](home-assistant/README.md) adjust sound and display settings, ring a phone, restart View, clear the web cache or request an authorized Android reboot. They use the existing Mobile App registration over HTTPS. No extra integration is required.
+
+Settings commands need the connected dashboard in the foreground. Opting into notifications or Find my phone keeps a visible Android connection service running for alerts. Device sleep or loss of connectivity can interrupt delivery. Find my phone requests maximum alarm volume and leaves it there.
 
 ### Make View the Home app
 
@@ -71,14 +77,14 @@ On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`. The debug APK
 
 - `core` contains platform-independent address validation, navigation, nearby home suggestions and display settings.
 - `app` owns setup, Android network discovery, WebView and resource-based light/dark styling. Android’s splash hands off to a skippable native animation while the screen loads. Disabling system animations skips the custom motion.
-- `app/.../kiosk` contains the window controls and opt-in Home selection. Device management is a separate deployment concern.
+- `app/.../kiosk` contains display, volume, motion, recovery, Home and managed lock task controls. Provisioning a managed device remains an administrator task.
 - [Development and test notes](docs/development.md) describe the trust boundaries and emulator checks. [Companion review](docs/companion-review.md) explains how to evaluate upstream improvements selectively.
 
 ## Roadmap
 
 1. Validate more routers, private HTTPS hostnames, IPv6 discovery, local permissions and real Home Assistant/Dash login and recovery flows.
 2. Handle Home Assistant Link URL rotation, additional trusted networks and optional migration between alternate addresses for the same home.
-3. Test Home behavior across tablet manufacturers and define a managed lock task pilot with administrator recovery. Assess dimming schedules and screen wake policies separately.
-4. Test voice hardware, long sessions and interrupted connections on a wider set of Android versions. Background push, wake words, location automation, file handling and concurrent profiles are outside this preview.
+3. Test Home behavior across tablet manufacturers and validate managed lock task, offline recovery, wallpaper and motion on dedicated test hardware.
+4. Test voice hardware, long sessions and interrupted connections on a wider set of Android versions. Validate alert delivery across vendor battery policies. Cloud push relays, wake words, location automation, file handling and concurrent profiles are outside this preview.
 
 View is an independent Android shell. It does not bundle Home Assistant Companion or proprietary kiosk software. No project license has been selected. Third-party components retain their own terms.

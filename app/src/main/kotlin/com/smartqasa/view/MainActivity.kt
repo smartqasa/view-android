@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
+import android.view.MotionEvent
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.widget.Toast
@@ -22,13 +23,17 @@ import androidx.lifecycle.Lifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.browser.DashboardClient
 import com.smartqasa.view.browser.Problem
+import com.smartqasa.view.browser.BrowserRecovery
 import com.smartqasa.view.connection.FrontendAuth
 import com.smartqasa.view.connection.Onboarding
 import com.smartqasa.view.connection.SetupState
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.assist.Assist
+import com.smartqasa.view.mobile.AlertOptions
+import com.smartqasa.view.mobile.AlertService
 import com.smartqasa.view.mobile.Command
 import com.smartqasa.view.mobile.Outcome
+import com.smartqasa.view.mobile.Request
 import com.smartqasa.view.mobile.MobileApp
 import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.connection.currentNetwork
@@ -37,10 +42,25 @@ import com.smartqasa.view.databinding.ActivityMainBinding
 import com.smartqasa.view.discovery.canReachLocalHomes
 import com.smartqasa.view.kiosk.HomeApp
 import com.smartqasa.view.kiosk.KioskController
+import com.smartqasa.view.kiosk.KioskScreen
+import com.smartqasa.view.kiosk.Controls
+import com.smartqasa.view.kiosk.Protection
+import com.smartqasa.view.kiosk.RecoveryReceiver
+import com.smartqasa.view.kiosk.note
 
 class MainActivity : AppCompatActivity() {
     private lateinit var ui: ActivityMainBinding
     private lateinit var kiosk: KioskController
+    private lateinit var screen: KioskScreen
+    private lateinit var protection: Protection
+    private lateinit var device: Controls
+    private var cornerTaps = 0
+    private var lastTap = 0L
+    private val recovery = BrowserRecovery(
+        active = { inKiosk && protection.recovery && !setup.active && !editing &&
+            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },
+        retry = ::loadHome, failed = { showProblem(Problem.WEBVIEW) },
+    )
     private val store by lazy { SettingsStore(this) }
     private var config: Configuration? = null
     private var web: WebView? = null
@@ -52,7 +72,7 @@ class MainActivity : AppCompatActivity() {
     private var issue: Problem? = null
     private var selected: Dashboard? = null
     private val assist = Assist(this)
-    private val mobile by lazy { MobileApp(this, ::maintenance) }
+    private val mobile by lazy { MobileApp(this, ::maintenance) { screen.state } }
     private val watcher = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = recheck()
         override fun onLost(network: Network) = recheck()
@@ -74,6 +94,10 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         ui = ActivityMainBinding.inflate(layoutInflater)
         kiosk = KioskController(window)
+        screen = KioskScreen(this, kiosk)
+        protection = Protection(this, ::watchBrowser)
+        device = Controls(this, screen, { config }, ::updateControls, { protection.locked }, protection::show,
+            ::maintenanceSettings, protection::chooseRecovery)
 
         ui.home.setOnClickListener { loadHome() }
         ui.origin.setOnClickListener { loadHome() }
@@ -81,12 +105,19 @@ class MainActivity : AppCompatActivity() {
         ui.help.setOnClickListener { signInHelp(inKiosk) }
         ui.settings.setOnClickListener { edit() }
         ui.assist.setOnClickListener { openHomeAssist(null) }
-        ui.retry.setOnClickListener { if (issue == Problem.SESSION) reauthenticate() else loadHome() }
+        ui.retry.setOnClickListener {
+            when {
+                issue != Problem.SESSION -> loadHome()
+                inKiosk -> protection.pin.authorize(::reauthenticate)
+                else -> reauthenticate()
+            }
+        }
         ui.options.setOnClickListener { if (inKiosk) controls() else edit() }
 
         onBackPressedDispatcher.addCallback(this) {
             val current = web
             when {
+                screen.covered -> screen.wake()
                 setup.active -> setup.back()
                 editing -> config?.let { open(it) } ?: finish()
                 inKiosk -> controls()
@@ -132,7 +163,7 @@ class MainActivity : AppCompatActivity() {
         editing = true
         disposeBrowser()
         form.show(saved, { setup.start(config) }, { setup.start(config, networkOnly = true) },
-            ::maintenanceSettings, ::saveAndOpen)
+            ::maintenanceSettings, device::show, ::saveAndOpen)
     }
 
     private fun saveAndOpen(saved: Configuration) {
@@ -152,10 +183,13 @@ class MainActivity : AppCompatActivity() {
         editing = false
         fitScreen(ui.root)
         config = saved
+        if (!AlertOptions(this).any(saved)) AlertService.sync(this, saved)
         ui.toolbar.isVisible = !inKiosk
         ui.origin.text = saved.dashboard.origin
         ui.options.setText(if (inKiosk) R.string.controls else R.string.settings)
-        kiosk.apply(saved.display)
+        screen.configure(saved.display)
+        RecoveryReceiver.watch(this, inKiosk && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        if (inKiosk && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) protection.resume()
         loadHome()
     }
 
@@ -200,9 +234,10 @@ class MainActivity : AppCompatActivity() {
                 showAssist = ::openHomeAssist,
                 assistDock = { present -> ui.assist.isVisible = !present },
                 signedOut = {
-                    val ended = saved.copy(credential = "")
+                    val ended = (config ?: saved).copy(credential = "")
                     config = ended
                     store.save(ended)
+                    AlertService.sync(this, ended)
                     showProblem(Problem.SESSION)
                 },
             )
@@ -217,7 +252,7 @@ class MainActivity : AppCompatActivity() {
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus()) return
         val saved = config ?: return
         val site = selected ?: return
-        if (web == null || saved.route(currentNetwork())?.origin != site.origin) return
+        if (screen.covered || web == null || saved.route(currentNetwork())?.origin != site.origin) return
         if (saved.credential.isNullOrEmpty()) {
             Toast.makeText(this, R.string.reconnect, Toast.LENGTH_LONG).show()
         } else assist.show(Session(this, saved, site), pipeline)
@@ -239,12 +274,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun maintenance(command: Command): Outcome {
+    private fun updateControls(updated: Configuration) {
+        val previous = config ?: return
+        config = updated
+        store.save(updated)
+        if (previous.display != updated.display) screen.configure(updated.display)
+        if (previous.remoteAudio != updated.remoteAudio || previous.remoteDisplay != updated.remoteDisplay)
+            startMobile()
+    }
+
+    private fun maintenance(request: Request): Outcome {
         val current = web ?: return Outcome.BUSY
-        if (config?.commands != true || selected?.usesHttp != false ||
+        val saved = config ?: return Outcome.DENIED
+        if (!request.allowed(saved) || selected?.usesHttp != false ||
             config?.route(currentNetwork())?.origin != selected?.origin) return Outcome.DENIED
-        return when (command) {
+        return when (request.command) {
             Command.RESTART -> {
+                if (protection.locked) return Outcome.UNSUPPORTED
                 startActivity(Intent.makeRestartActivityTask(componentName))
                 Outcome.REQUESTED
             }
@@ -254,6 +300,28 @@ class MainActivity : AppCompatActivity() {
                 Outcome.CLEARED
             }
             Command.REBOOT -> ManagedDevice(this).requestReboot()
+            Command.SCREEN_ON -> { screen.wake(); Outcome.APPLIED }
+            Command.SCREEN_OFF, Command.SCREENSAVER -> {
+                screen.show(request.command == Command.SCREEN_OFF)
+                if (screen.covered) Outcome.APPLIED else Outcome.BUSY
+            }
+            Command.BRIGHTNESS -> device.setBrightness(request.value ?: return Outcome.DENIED)
+            Command.KEEP_AWAKE -> {
+                updateControls(saved.copy(display = saved.display.copy(keepAwake = request.value == 1)))
+                Outcome.APPLIED
+            }
+            Command.SAVER_MINUTES -> {
+                screen.prefs.edit().putInt("minutes", request.value ?: return Outcome.DENIED).apply()
+                screen.reset()
+                Outcome.APPLIED
+            }
+            Command.BROWSER_RECOVERY -> {
+                screen.prefs.edit().putBoolean("recovery", request.value == 1).apply()
+                watchBrowser()
+                Outcome.APPLIED
+            }
+            Command.VOLUME -> device.levels.apply(request.channel ?: return Outcome.DENIED,
+                request.value ?: return Outcome.DENIED, request.steps)
         }
     }
 
@@ -272,6 +340,7 @@ class MainActivity : AppCompatActivity() {
         ui.loading.isVisible = active
         ui.root.removeCallbacks(timeout)
         if (active) ui.root.postDelayed(timeout, 30_000)
+        if (active) recovery.stop() else web?.let(recovery::watch)
     }
 
     private fun showProblem(problem: Problem) {
@@ -280,6 +349,7 @@ class MainActivity : AppCompatActivity() {
         ui.problemTitle.setText(problem.title)
         ui.problemDetail.setText(problem.detail)
         ui.problem.isVisible = true
+        recovery.error(problem)
     }
 
     private fun confirmExternal(link: Dashboard) {
@@ -294,17 +364,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun controls() {
+        if (!inKiosk) return
+        protection.pin.authorize { if (inKiosk) openControls() }
+    }
+
+    private fun openControls() {
         val homeChoice = if (homeApp.isCurrent()) R.string.change_home else R.string.use_home
-        val choices = arrayOf(R.string.dashboard_home, R.string.help, R.string.exit_kiosk, homeChoice, R.string.maintenance)
+        val choices = arrayOf(R.string.dashboard_home, R.string.help, R.string.exit_kiosk, homeChoice,
+            R.string.maintenance, R.string.device_controls, R.string.safety)
         kioskDialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.controls)
             .setItems(choices.map { getString(it) }.toTypedArray()) { _, index ->
                 when (choices[index]) {
                     R.string.dashboard_home -> loadHome()
                     R.string.help -> kioskDialog = signInHelp(kiosk = true)
-                    R.string.exit_kiosk -> homeApp.requestExit()
-                    homeChoice -> homeApp.choose()
+                    R.string.exit_kiosk -> if (protection.locked) note(R.string.stop_first) else homeApp.requestExit()
+                    homeChoice -> if (protection.locked) note(R.string.stop_first) else homeApp.choose()
                     R.string.maintenance -> maintenanceSettings()
+                    R.string.device_controls -> device.show()
+                    R.string.safety -> protection.show()
                 }
             }
             .setNegativeButton(R.string.close, null)
@@ -318,9 +396,30 @@ class MainActivity : AppCompatActivity() {
         open(phone)
     }
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (::screen.isInitialized && inKiosk) screen.reset()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (inKiosk && ::screen.isInitialized && !screen.covered && protection.locked &&
+            event.actionMasked == MotionEvent.ACTION_DOWN) {
+            val corner = 28 * resources.displayMetrics.density
+            if (event.x < corner && event.y < corner) {
+                cornerTaps = if (event.eventTime - lastTap < 900) cornerTaps + 1 else 1
+                lastTap = event.eventTime
+                if (cornerTaps >= 5) { cornerTaps = 0; controls() }
+                return true
+            }
+            cornerTaps = 0
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && inKiosk) kiosk.hideBars()
+        if (hasFocus && ::screen.isInitialized) screen.reset()
     }
 
     override fun onResume() {
@@ -328,6 +427,19 @@ class MainActivity : AppCompatActivity() {
         setup.resume()
         checkRoute()
         web?.onResume()
+        screen.resume()
+        if (inKiosk) protection.resume()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        watchBrowser()
+    }
+
+    private fun watchBrowser() {
+        recovery.stop()
+        RecoveryReceiver.watch(this, inKiosk)
+        issue?.let(recovery::error) ?: web?.let(recovery::watch)
     }
 
     override fun onStart() {
@@ -337,6 +449,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        RecoveryReceiver.watch(this, false)
+        recovery.stop()
+        screen.pause()
         assist.pause()
         web?.onPause()
         if (web != null) CookieManager.getInstance().flush()
@@ -344,6 +459,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        if (inKiosk) { device.close(); kioskDialog?.dismiss() }
         assist.close()
         mobile.stop()
         setup.stop()
@@ -357,6 +473,7 @@ class MainActivity : AppCompatActivity() {
         ui.assist.isVisible = false
         selected = null
         loading(false)
+        recovery.stop()
         val previous = web ?: return
         web = null
         ui.browser.removeView(previous)
@@ -364,6 +481,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        device.close()
+        screen.close()
         draft.changed = null
         setup.release()
         disposeBrowser()

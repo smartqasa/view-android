@@ -5,6 +5,7 @@ blueprint:
     while View is connected over HTTPS and remote maintenance is enabled.
     Delivery does not verify that the action completed.
   domain: script
+  source_url: https://github.com/smartqasa/view-android/blob/main/home-assistant/view-maintenance.yaml
   input:
     view_device:
       name: View device

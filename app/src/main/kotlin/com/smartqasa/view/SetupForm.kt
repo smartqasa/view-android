@@ -25,6 +25,7 @@ class SetupForm(private val activity: AppCompatActivity) {
         changeServer: () -> Unit,
         changeNetwork: () -> Unit,
         manage: () -> Unit,
+        device: () -> Unit,
         onSave: (Configuration) -> Unit,
     ) {
         val ui = ActivitySettingsBinding.inflate(activity.layoutInflater)
@@ -38,6 +39,7 @@ class SetupForm(private val activity: AppCompatActivity) {
             reports.isVisible = saved.webhook != null
             reports.isChecked = saved.reports
             maintenance.setOnClickListener { manage() }
+            deviceControls.setOnClickListener { device() }
             ui.changeServer.setOnClickListener { changeServer.invoke() }
             editNetwork.isVisible = saved.dashboard.usesHttp || saved.remote != null
             editNetwork.setOnClickListener { changeNetwork() }
@@ -74,8 +76,8 @@ class SetupForm(private val activity: AppCompatActivity) {
                     path.requestFocus()
                 } else {
                     val mode = DisplayMode(confirmed && kiosk.isChecked, keepAwake.isChecked, brightness.value.toInt())
-                    val commands = SettingsStore(activity).read()?.commands == true
-                    onSave(saved.copy(dashboard = site, display = mode, reports = reports.isChecked, commands = commands))
+                    val latest = SettingsStore(activity).read() ?: saved
+                    onSave(latest.copy(dashboard = site, display = mode, reports = reports.isChecked))
                 }
             }
             clear.setOnClickListener { confirmReset() }
