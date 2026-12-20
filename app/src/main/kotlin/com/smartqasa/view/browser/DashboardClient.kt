@@ -14,6 +14,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.smartqasa.view.core.Dashboard
+import com.smartqasa.view.core.Authorization
 import com.smartqasa.view.core.Navigation
 import java.io.ByteArrayInputStream
 
@@ -25,9 +26,11 @@ class DashboardClient(
     private val problem: (Problem) -> Unit,
     private val external: (Dashboard) -> Unit,
     private val blocked: () -> Unit,
+    private val returned: ((String) -> Unit)? = null,
+    private val permitted: () -> Boolean = { true },
 ) : WebViewClient() {
 
-    @SuppressLint("SetJavaScriptEnabled") // HA is a web app. There is no native JavaScript bridge.
+    @SuppressLint("SetJavaScriptEnabled") // HA requires JavaScript. Auth messages use a separate scoped listener.
     fun attach(view: WebView) {
         with(view.settings) {
             javaScriptEnabled = true
@@ -44,8 +47,13 @@ class DashboardClient(
     }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-        if (!request.isForMainFrame) return false
         val url = request.url.toString()
+        if (returned != null && url.startsWith(Authorization.RETURN)) {
+            if (request.isForMainFrame && request.method == "GET" &&
+                Dashboard.parse(view.url.orEmpty())?.origin == home.origin) returned.invoke(url)
+            return true
+        }
+        if (!request.isForMainFrame) return false
         when (home.navigate(url, kiosk, request.hasGesture() && !request.isRedirect)) {
             Navigation.IN_VIEW -> return false
             Navigation.ASK_BROWSER -> Dashboard.parse(url)?.let(external)
@@ -56,6 +64,9 @@ class DashboardClient(
 
     // WebView skips shouldOverrideUrlLoading for POST. This callback runs off the UI thread.
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        if (returned != null && request.url.toString().startsWith(Authorization.RETURN) || !permitted()) {
+            return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(byteArrayOf()))
+        }
         if (!request.isForMainFrame && request.url.scheme != "http") return null
         if (home.navigate(request.url.toString(), kiosk, false) == Navigation.IN_VIEW) return null
         if (request.isForMainFrame) view.post { problem(Problem.REDIRECT) }

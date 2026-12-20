@@ -6,11 +6,13 @@
 
 ## Connect a home
 
-1. On your home Wi-Fi, tap **Find my home**. Allow nearby access if Android asks. If several homes appear, check the name and address with the owner before choosing one. Choosing fills in the address. It never signs you in.
-2. You can also paste a dashboard address, including its path. Away from home, paste the remote address from **Home Assistant → Settings → Home Assistant Link → Remote access**. Older versions call this Home Assistant Cloud. See [Nabu Casa’s remote address guide](https://support.nabucasa.com/hc/en-us/articles/40244529243037-How-the-companion-apps-use-Home-Assistant-Link).
-3. Choose **Phone** or **Tablet kiosk** and tap **Open dashboard**. Use your Home Assistant login. The next launch opens the saved address.
+1. Choose **Phone** for regular browsing or **Kiosk** for a dedicated display. Kiosk asks for confirmation. **Go back** cancels without starting setup.
+2. Tap **Connect to my Home Assistant server**. On home Wi-Fi, allow nearby access when Android asks. Choose a server you recognize and check its address with the owner. Discovery never signs you in.
+3. If nothing appears, tap **Enter address manually**. You can paste an address with its dashboard path. Away from home, paste the remote address from **Home Assistant → Settings → Home Assistant Link → Remote access**. Older versions call this Home Assistant Cloud. See [Nabu Casa’s guide](https://support.nabucasa.com/hc/en-us/articles/40244529243037-How-the-companion-apps-use-Home-Assistant-Link).
+4. Sign in on Home Assistant’s page. Name the device and tap **Next**. View registers it with the built-in Mobile App integration. If registration is unavailable, retry or choose to continue without it. View keeps the previous setup until the new sign-in succeeds and you finish setup.
+5. Follow the connection choices your server offers. For an unencrypted local address, choose **Most secure** and identify a trusted home network. If Home Assistant offers a verified-format Link address, check it before choosing remote access or automatic switching.
 
-View remembers **one address**. If you switch between local and remote addresses or your remote address changes, update it in View settings. Automatic cloud enrollment, address updates and local/remote switching are future work.
+The next launch opens the saved dashboard. Use **View settings → Dashboard path** to choose a different route. Use **Connect to another address** for a new server or a changed remote URL. View keeps one active home.
 
 Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the full address including `http://` and port. View asks before opening a new unencrypted origin. Anyone able to intercept this traffic could see or change it, including your login. Never paste a password, token or sign-in link into setup.
 
@@ -21,13 +23,21 @@ View follows your device’s light or dark setting and uses SmartQasa Dash’s d
 | Mode | Controls |
 | --- | --- |
 | **Phone** | Tap the roof to open your saved dashboard. The toolbar also has sign-in help, reload and settings. Android Back follows page history and exits at the beginning. Tap an outside HTTPS link to confirm opening it in another app. |
-| **Tablet kiosk** | Full screen with optional keep-awake and window brightness. Swipe from an edge to reveal system navigation if needed, then use **Back** for kiosk controls and **Exit to phone mode**. These controls work offline. |
+| **Kiosk** | Full screen with optional keep-awake and window brightness. Swipe from an edge to reveal system navigation if needed, then use **Back** for kiosk controls and **Exit to phone mode**. These controls work offline. |
 
-**Anyone with the tablet can exit.** Use a dedicated, non-admin Home Assistant account. Both modes share the same WebView session. Switching modes leaves the account signed in. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
+**Anyone with the tablet can exit.** Use a dedicated, non-admin Home Assistant account. Both modes share the same signed-in session. Switching modes leaves the account signed in. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
+
+### Assist and device status
+
+Tap **Assist** on the dashboard in either mode. Type a question or tap **Tap to talk**. Allow microphone access only if you want voice. Use **Stop listening** to finish or **Cancel** to stop the active request. Your home’s preferred Assist pipeline controls speech processing, actions and responses. A pipeline may use a cloud provider chosen by the owner.
+
+A registered device can report battery, charging, screen activity, display mode and last check-in. Turn **Share device status with this home** off during naming or in settings to stop updates. There is no background tracking or always-on listening. See [Mobile App setup and reporting](docs/mobile-app.md).
+
+**Remote maintenance is off by default.** For a registered device on HTTPS, use **Remote maintenance** in settings or the Kiosk Back menu. The [optional Home Assistant blueprint and buttons](home-assistant/README.md) can request a View restart, a web cache clear or an authorized Android reboot. No extra integration is required.
 
 ### Make View the Home app
 
-In a configured **Tablet kiosk**, use **Back → Use View as Home app** and confirm in Android. Installing View or choosing the kiosk display mode alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
+With **Kiosk** configured, use **Back → Use View as Home app** and confirm in Android. Installing View or choosing the kiosk display mode alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
 
 To switch back, open **Back → Change Home app** and choose your usual launcher. **Exit to phone mode** also guides you through this if View is still Home. Cancel to keep your current selection. Device settings provide a separate route under **Apps → Default apps → Home app**. See [recovery and managed tablets](docs/tablets.md).
 
@@ -35,7 +45,7 @@ To switch back, open **Back → Change Home app** and choose your usual launcher
 
 | Problem | What to try |
 | --- | --- |
-| Nothing appears nearby | Check Wi-Fi, local network access and whether the network allows multicast. Try **Search again** or paste the address. Discovery currently suggests private IPv4 addresses. Use manual entry for a named HTTPS server. |
+| Nothing appears nearby | Check Wi-Fi, local network access and whether the network allows multicast. Try **Search again** or paste the address. Discovery uses IPv4 on the local network. A server may advertise a named HTTPS address. |
 | Offline or unavailable | Reconnect, check that Home Assistant is running, then tap **Try again**. Check the saved address and dashboard path. A local address may only work at home. |
 | Certificate error | Check the address, date and time. Ask the owner to fix the server certificate. View never offers a certificate bypass. |
 | Forgot your Home Assistant login | Ask your home’s owner to reset your user password. Owners can use the [Home Assistant recovery guide](https://www.home-assistant.io/docs/locked_out/). |
@@ -65,8 +75,8 @@ On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`. The debug APK
 ## Roadmap
 
 1. Validate more routers, private HTTPS hostnames, IPv6 discovery, local permissions and real Home Assistant/Dash login and recovery flows.
-2. Evaluate opt-in Home Assistant Link address discovery and safe network switching. Preserve dashboard paths and avoid sending credentials to unverified origins.
+2. Handle Home Assistant Link URL rotation, additional trusted networks and optional migration between alternate addresses for the same home.
 3. Test Home behavior across tablet manufacturers and define a managed lock task pilot with administrator recovery. Assess dimming schedules and screen wake policies separately.
-4. Evaluate additional browser capabilities individually. Push, location tracking, hardware bridges, camera and microphone access, file handling and multi-server profiles are outside this preview.
+4. Test voice hardware, long sessions and interrupted connections on a wider set of Android versions. Background push, wake words, location automation, file handling and concurrent profiles are outside this preview.
 
 View is an independent Android shell. It does not bundle Home Assistant Companion or proprietary kiosk software. No project license has been selected. Third-party components retain their own terms.

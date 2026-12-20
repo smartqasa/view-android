@@ -25,7 +25,7 @@ class HomeSearch(
 
     fun start() {
         active = true
-        main.postDelayed({ finish(false) }, 10_000)
+        main.postDelayed({ finish(false) }, 5_000)
         try {
             manager.discoverServices("_home-assistant._tcp", NsdManager.PROTOCOL_DNS_SD, this)
         } catch (_: RuntimeException) {
@@ -111,6 +111,7 @@ class HomeSearch(
         val addresses = if (Build.VERSION.SDK_INT >= 34) hostAddresses else listOfNotNull(host)
         val ip = addresses.firstOrNull { it is Inet4Address && it.isSiteLocalAddress } ?: return null
         val internal = attributes["internal_url"]?.toString(Charsets.UTF_8)
-        return NearbyHome.fromService(serviceName, ip.hostAddress ?: return null, port, internal)
+        val external = attributes["external_url"]?.toString(Charsets.UTF_8)
+        return NearbyHome.fromService(serviceName, ip.hostAddress ?: return null, port, internal, external)
     }
 }

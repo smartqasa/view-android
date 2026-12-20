@@ -1,0 +1,26 @@
+<resources>
+    <item type="id" name="search" />
+    <item type="id" name="searchStatus" />
+    <item type="id" name="homes" />
+    <item type="id" name="manual" />
+    <item type="id" name="address" />
+    <item type="id" name="addressLayout" />
+    <item type="id" name="next" />
+    <item type="id" name="learn" />
+    <item type="id" name="retrySearch" />
+    <item type="id" name="skip" />
+    <item type="id" name="name" />
+    <item type="id" name="security" />
+    <item type="id" name="trusted" />
+    <item type="id" name="lessSecure" />
+    <item type="id" name="homeWifi" />
+    <item type="id" name="homeEthernet" />
+    <item type="id" name="homeVpn" />
+    <item type="id" name="login" />
+    <item type="id" name="linkChoice" />
+    <item type="id" name="alwaysLink" />
+    <item type="id" name="onlyHome" />
+    <item type="id" name="changeServer" />
+    <item type="id" name="editNetwork" />
+    <item type="id" name="signInHelp" />
+</resources>

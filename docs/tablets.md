@@ -6,7 +6,9 @@ Keep the existing launcher installed. Test with a non-admin Home Assistant accou
 
 ## Three independent choices
 
-1. **Tablet kiosk** hides the toolbar and system bars. Android can reveal them again. Back opens kiosk controls, including an explicit exit. Help and error pages cannot open external recovery links.
+Confirm **Use Kiosk** to enter this mode. Declining or dismissing the prompt leaves the previous choice unchanged. Display mode changes do not change the Android Home app.
+
+1. **Kiosk** hides the toolbar and system bars. Android can reveal them again. Back opens kiosk controls, including an explicit exit. Help and error pages cannot open external recovery links.
 2. **Use View as Home app** enables a normally disabled Android Home entry and opens the system role request or launcher settings. Only Android can grant the role. A canceled request withdraws the entry when View is not Home. The ordinary app icon remains available. Repeated Home intents use the existing activity and reopen the saved address. No boot receiver, unlock automation or background launch service is installed.
 3. **Managed lock task** requires a managed device and a device policy controller or enterprise management system. The administrator must allowlist the package and start a managed lock task under the appropriate policy. View does not provision a device owner or enter lock task. Neither default Home, immersive display nor user-exitable screen pinning enforces this policy. See [Android’s lock task documentation](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode).
 

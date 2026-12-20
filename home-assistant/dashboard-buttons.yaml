@@ -1,0 +1,39 @@
+# Replace script.view_hall with the script created from the blueprint.
+type: horizontal-stack
+cards:
+  - type: button
+    name: Restart View
+    icon: mdi:restart
+    tap_action:
+      action: perform-action
+      perform_action: script.view_hall
+      data:
+        command: restart
+      confirmation:
+        text: Restart View on this device?
+    hold_action:
+      action: none
+  - type: button
+    name: Clear cache
+    icon: mdi:cached
+    tap_action:
+      action: perform-action
+      perform_action: script.view_hall
+      data:
+        command: clear_cache
+      confirmation:
+        text: Clear cache on this device?
+    hold_action:
+      action: none
+  - type: button
+    name: Reboot device
+    icon: mdi:power
+    tap_action:
+      action: perform-action
+      perform_action: script.view_hall
+      data:
+        command: reboot
+      confirmation:
+        text: Request an Android reboot on this managed device?
+    hold_action:
+      action: none

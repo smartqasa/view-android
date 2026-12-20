@@ -1,0 +1,46 @@
+blueprint:
+  name: SmartQasa View maintenance
+  description: >
+    Pick one device registered by View. This sends a request to that device
+    while View is connected over HTTPS and remote maintenance is enabled.
+    Delivery does not verify that the action completed.
+  domain: script
+  input:
+    view_device:
+      name: View device
+      description: Select the name entered in View during setup.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+mode: single
+fields:
+  command:
+    name: Action
+    description: A device reboot requires an authorized Android device owner.
+    required: true
+    selector:
+      select:
+        options:
+          - label: Restart View
+            value: restart
+          - label: Clear cache
+            value: clear_cache
+          - label: Reboot device
+            value: reboot
+sequence:
+  - if:
+      - condition: template
+        value_template: "{{ command | default('') not in ['restart', 'clear_cache', 'reboot'] }}"
+    then:
+      - stop: Choose a supported View action
+        error: true
+  - domain: mobile_app
+    type: notify
+    device_id: !input view_device
+    message: view_maintenance
+    data:
+      command: "{{ command }}"
+      request_id: "{{ 'view_' ~ now().strftime('%Y%m%d%H%M%S%f') }}"
+      issued_at: "{{ as_timestamp(now()) | int }}"

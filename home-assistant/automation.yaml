@@ -1,0 +1,10 @@
+# Example action list. Replace the placeholder with the device registry ID of this View device.
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: REPLACE_WITH_VIEW_DEVICE_ID
+    message: view_maintenance
+    data:
+      command: clear_cache
+      request_id: "{{ 'view_' ~ now().strftime('%Y%m%d%H%M%S%f') }}"
+      issued_at: "{{ as_timestamp(now()) | int }}"

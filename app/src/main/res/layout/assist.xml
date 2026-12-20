@@ -1,0 +1,54 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp">
+        <TextView
+            android:id="@+id/transcript"
+            style="@style/SupportingText"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="@color/ink"
+            android:textSize="17sp"
+            android:saveEnabled="false"
+            android:text="@string/assist_intro" />
+        <EditText
+            android:id="@+id/question"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="56dp"
+            android:singleLine="true"
+            android:hint="@string/ask"
+            android:maxLength="1000"
+            android:saveEnabled="false"
+            android:importantForAutofill="no"
+            android:inputType="textCapSentences|textNoSuggestions"
+            android:imeOptions="actionSend|flagNoPersonalizedLearning" />
+        <TextView
+            android:id="@+id/status"
+            style="@style/SupportingText"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="@color/accent" />
+        <Button
+            android:id="@+id/send"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/send" />
+        <Button
+            android:id="@+id/talk"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/talk" />
+        <Button
+            android:id="@+id/cancelRun"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@android:string/cancel"
+            android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

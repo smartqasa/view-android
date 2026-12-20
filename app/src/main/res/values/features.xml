@@ -1,0 +1,33 @@
+<resources>
+    <string name="assist">Assist</string>
+    <string name="assist_intro">Type a question or tap to talk to Home Assistant.</string>
+    <string name="ask">Ask your home</string>
+    <string name="send">Send</string>
+    <string name="talk">Tap to talk</string>
+    <string name="stop">Stop listening</string>
+    <string name="listening">Listening…</string>
+    <string name="processing">Waiting for Assist…</string>
+    <string name="speaking">Playing the reply…</string>
+    <string name="audio_denied">Microphone access is off. You can still type, or allow microphone access in Android settings.</string>
+    <string name="assist_failed">Assist couldn’t finish. Check your connection and the voice assistant set up in Home Assistant.</string>
+    <string name="voice_missing">Voice isn’t available. Check your microphone and Home Assistant speech settings, or type instead.</string>
+    <string name="you_asked">You · %1$s</string>
+    <string name="assist_says">Assist · %1$s</string>
+    <string name="reconnect">To use this feature, connect again through View settings. Your current home is still saved.</string>
+    <string name="reports">Share device status with this home</string>
+    <string name="report_detail">Battery, charging, screen on or off, display mode and last check-in. You can turn this off in View settings.</string>
+    <string name="no_mobile">Device registration isn’t available</string>
+    <string name="no_mobile_help">Ask your owner to enable the Mobile App integration. Your dashboard and Assist can still work without device status or remote controls.</string>
+    <string name="continue_without">Continue without registration</string>
+    <string name="maintenance">Remote maintenance</string>
+    <string name="maintenance_title">Allow remote maintenance?</string>
+    <string name="maintenance_consent">While View is open, anyone who can send notifications to this device in Home Assistant could restart View or clear its web cache. On managed devices they could also request a reboot. Only enable this for a home you trust.</string>
+    <string name="maintenance_secure">Remote maintenance requires a registered device and an HTTPS connection.</string>
+    <string name="maintenance_enable">Allow maintenance</string>
+    <string name="maintenance_disable">Turn off maintenance</string>
+    <string name="maintenance_off">Remote maintenance is off</string>
+    <string name="maintenance_wait">Waiting for a secure connection</string>
+    <string name="maintenance_ready">Connected to Home Assistant</string>
+    <string name="reboot_no">Reboot is unavailable on this device. It requires managed device owner access.</string>
+    <string name="last_command">Last request · %1$s</string>
+</resources>

@@ -1,0 +1,127 @@
+package com.smartqasa.view.connection
+
+import android.text.InputFilter
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.widget.doAfterTextChanged
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import com.smartqasa.view.R
+import com.smartqasa.view.databinding.ModeChoiceBinding
+import com.smartqasa.view.databinding.SetupPageBinding
+import com.smartqasa.view.fitScreen
+
+/** Each step owns its views. Hidden steps and their controls never enter the accessibility tree. */
+internal class Page(private val activity: AppCompatActivity, title: Int) {
+    private val ui = SetupPageBinding.inflate(activity.layoutInflater)
+    private val body = ui.body
+    private val density = activity.resources.displayMetrics.density
+    private fun dp(value: Int) = (density * value).toInt()
+    private fun View.add(margin: Int, parent: LinearLayout = body) {
+        parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(margin) })
+    }
+
+    init {
+        heading(title)
+        ViewCompat.setAccessibilityHeading(ui.heading, true)
+        activity.fitScreen(ui.root)
+    }
+
+    fun heading(title: Int) = ui.heading.setText(title)
+
+    fun choice(id: Int, icon: Int, label: Int, explanation: Int, selected: Boolean, action: () -> Unit) {
+        val row = ModeChoiceBinding.inflate(activity.layoutInflater, body, false)
+        row.title.setText(label)
+        row.detail.setText(explanation)
+        row.icon.setImageResource(icon)
+        row.root.id = id
+        row.root.contentDescription = activity.getString(label) + ". " + activity.getString(explanation)
+        row.root.isSelected = selected
+        if (selected) {
+            row.root.strokeColor = activity.getColor(R.color.accent)
+            row.root.setCardBackgroundColor(activity.getColor(R.color.raised))
+        }
+        row.root.setOnClickListener { action() }
+        body.addView(row.root)
+    }
+
+    fun copy(text: CharSequence, color: Int = R.color.secondary_text) = TextView(activity).apply {
+        setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge)
+        setTextColor(activity.getColor(color))
+        gravity = Gravity.CENTER
+        this.text = text
+        add(14)
+    }
+
+    fun progress() = ProgressBar(activity).apply { add(20) }
+    fun checkReports(enabled: Boolean, toggle: (Boolean) -> Unit) =
+        com.google.android.material.checkbox.MaterialCheckBox(activity).apply {
+            id = R.id.reports
+            setText(R.string.reports)
+            isChecked = enabled
+            setOnCheckedChangeListener { _, checked -> toggle(checked) }
+            add(12)
+        }
+    fun results() = LinearLayout(activity).apply {
+        id = R.id.homes
+        orientation = LinearLayout.VERTICAL
+        add(4)
+    }
+
+    fun action(id: Int, label: Int, primary: Boolean = false, action: () -> Unit) =
+        button(id, activity.getString(label), primary, body, action)
+
+    fun button(id: Int, label: String, primary: Boolean, parent: LinearLayout = body, action: () -> Unit) =
+        MaterialButton(activity, null, if (primary) com.google.android.material.R.attr.materialButtonStyle
+            else com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            this.id = id
+            text = label
+            isAllCaps = false
+            minimumHeight = dp(58)
+            setOnClickListener { action() }
+            add(if (primary) 20 else 8, parent)
+        }
+
+    fun link(id: Int, label: Int, action: () -> Unit) =
+        MaterialButton(activity, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+            this.id = id
+            text = activity.getString(label)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(activity.getColor(R.color.canvas))
+            setTextColor(activity.getColor(R.color.accent))
+            minimumHeight = dp(48)
+            isAllCaps = false
+            setOnClickListener { action() }
+            add(4)
+        }
+
+    fun input(fieldId: Int, label: Int, value: String, url: Boolean, update: (String) -> Unit): TextInputLayout {
+        val layout = TextInputLayout(activity, null, com.google.android.material.R.attr.textInputStyle)
+        if (url) layout.id = R.id.addressLayout
+        layout.hint = activity.getString(label)
+        layout.boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+        val field = TextInputEditText(layout.context).apply {
+            id = fieldId
+            inputType = if (url) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS else InputType.TYPE_CLASS_TEXT
+            isSingleLine = true
+            isSaveEnabled = false
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            filters = arrayOf(InputFilter.LengthFilter(if (url) 2048 else 60))
+            setText(value)
+            doAfterTextChanged {
+                layout.error = null
+                update(it.toString())
+            }
+        }
+        layout.addView(field, LinearLayout.LayoutParams(-1, -2))
+        layout.add(20)
+        return layout
+    }
+}

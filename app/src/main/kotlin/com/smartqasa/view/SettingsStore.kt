@@ -4,8 +4,35 @@ import android.content.Context
 import androidx.core.content.edit
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
+import com.smartqasa.view.core.HomeNetwork
+import com.smartqasa.view.core.linkOrigin
+import java.util.UUID
 
-data class Configuration(val dashboard: Dashboard, val display: DisplayMode)
+class Configuration(
+    val dashboard: Dashboard,
+    val display: DisplayMode,
+    val credential: String? = null,
+    val network: String? = null,
+    val remote: String? = null,
+    val webhook: String? = null,
+    val reports: Boolean = false,
+    val commands: Boolean = false,
+) {
+    fun copy(
+        dashboard: Dashboard = this.dashboard,
+        display: DisplayMode = this.display,
+        credential: String? = this.credential,
+        network: String? = this.network,
+        webhook: String? = this.webhook,
+        reports: Boolean = this.reports,
+        commands: Boolean = this.commands,
+    ) = Configuration(dashboard, display, credential, network, remote, webhook, reports, commands)
+
+    fun route(current: String?): Dashboard? {
+        if (dashboard.usesHttp && credential != null && network == null && remote == null) return null
+        return HomeNetwork.route(dashboard, network, current, remote)
+    }
+}
 
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("view", Context.MODE_PRIVATE)
@@ -17,7 +44,16 @@ class SettingsStore(context: Context) {
             kiosk = prefs.getBoolean("kiosk", false),
             keepAwake = prefs.getBoolean("awake", true),
             brightness = brightness,
-        ))
+        ), prefs.getString("credential", null), prefs.getString("network", null),
+            linkOrigin(prefs.getString("remote", null)), prefs.getString("webhook", null),
+            prefs.getBoolean("reports", false), prefs.getBoolean("commands", false))
+    }
+
+    fun installationId(origin: String): String {
+        val key = "installation:$origin"
+        return prefs.getString(key, null) ?: UUID.randomUUID().toString().also {
+            prefs.edit { putString(key, it) }
+        }
     }
 
     fun save(config: Configuration) = prefs.edit {
@@ -25,5 +61,11 @@ class SettingsStore(context: Context) {
         putBoolean("kiosk", config.display.kiosk)
         putBoolean("awake", config.display.keepAwake)
         putInt("brightness", config.display.brightness)
+        putString("credential", config.credential)
+        putString("network", config.network)
+        putString("remote", config.remote)
+        putString("webhook", config.webhook)
+        putBoolean("reports", config.reports)
+        putBoolean("commands", config.commands)
     }
 }

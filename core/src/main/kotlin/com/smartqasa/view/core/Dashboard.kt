@@ -12,6 +12,20 @@ class Dashboard private constructor(
     val usesHttp: Boolean,
     val local: Boolean,
 ) {
+    val path get() = url.removePrefix(origin)
+
+    fun withPath(input: String): Dashboard? {
+        val route = input.trim().ifEmpty { "/" }
+        if (!route.startsWith('/') || route.startsWith("//")) return null
+        return forSetup(origin + route)?.takeIf { it.origin == origin }
+    }
+
+    fun forFrontend(): String {
+        val base = url.substringBefore('#')
+        val suffix = url.removePrefix(base)
+        return base + (if ('?' in base) "&" else "?") + "external_auth=1" + suffix
+    }
+
     fun navigate(target: String, kiosk: Boolean, userGesture: Boolean): Navigation {
         val link = parse(target) ?: return Navigation.BLOCK
         return when {
@@ -29,13 +43,14 @@ class Dashboard private constructor(
             val site = parse(if ("://" in text) text else "https://$text") ?: return null
             val uri = URI(site.url)
             if (uri.host.equals("account.nabucasa.com", ignoreCase = true)) return null
-            if (uri.path.startsWith("/auth/") || sensitive.containsMatchIn(uri.query.orEmpty()) ||
+            if (uri.path.startsWith("/auth/") || uri.path.startsWith("/api/") ||
+                sensitive.containsMatchIn(uri.query.orEmpty()) ||
                 sensitive.containsMatchIn(uri.fragment.orEmpty())) return null
             return site
         }
 
         private val sensitive = Regex(
-            "(^|[?&#])(access_token|refresh_token|token|authSig|api_password|password|code)=",
+            "(^|[?&#])(access_token|refresh_token|token|authSig|api_password|password|code|external_auth|auth_callback)=",
             RegexOption.IGNORE_CASE,
         )
         private val label = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")

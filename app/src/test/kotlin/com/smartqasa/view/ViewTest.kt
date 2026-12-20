@@ -17,7 +17,7 @@ import com.google.android.material.textfield.TextInputLayout
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
-import com.smartqasa.view.core.NearbyHome
+import com.smartqasa.view.core.Authorization
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -41,53 +41,120 @@ class ViewTest {
     private fun dialog() = ShadowDialog.getLatestDialog() as AlertDialog
     private fun MainActivity.web() = findViewById<ViewGroup>(R.id.browser).getChildAt(0) as WebView
 
-    @Test fun setupExplainsInvalidAddressesWithoutSavingThem() {
+    private fun MainActivity.tap(id: Int) { findViewById<View>(id).performClick() }
+
+    private fun manual(): MainActivity {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        return launch().apply {
+            tap(R.id.phone)
+            tap(R.id.search)
+            tap(R.id.manual)
+        }
+    }
+
+    @Test fun modeComesFirstWithNoConnectionControlsOrPermissions() {
         val screen = launch()
-        assertTrue(screen.findViewById<View>(R.id.search).isEnabled)
-        assertEquals("Phone", screen.findViewById<TextView>(R.id.phone).text.toString())
-        assertEquals("Tablet kiosk", screen.findViewById<TextView>(R.id.kiosk).text.toString())
+        assertNull(shadowOf(screen).lastRequestedPermission)
+        for (id in listOf(R.id.search, R.id.address, R.id.brightness, R.id.help, R.id.keepAwake,
+            R.id.open, R.id.homes, R.id.login, R.id.settings, R.id.assist)) {
+            assertNull(screen.findViewById<View>(id))
+        }
+        assertTrue(screen.findViewById<View>(R.id.phone).contentDescription.startsWith("Phone."))
+        assertTrue(screen.findViewById<View>(R.id.kiosk).contentDescription.startsWith("Kiosk."))
+        screen.tap(R.id.phone)
+        assertNotNull(screen.findViewById<View>(R.id.search))
+        assertNull(shadowOf(screen).lastRequestedPermission)
+        screen.onBackPressedDispatcher.onBackPressed()
+        assertTrue(screen.findViewById<View>(R.id.phone).isSelected)
+        assertNull(store.read())
+    }
+
+    @Test fun kioskRequiresConsentAndNeverStartsDiscoveryOnDismissal() {
+        val screen = launch()
+        for (dismiss in listOf("cancel", "negative", "outside")) {
+            screen.tap(R.id.kiosk)
+            when (dismiss) {
+                "cancel" -> dialog().cancel()
+                "negative" -> dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+                else -> dialog().dismiss()
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNull(screen.findViewById<View>(R.id.search))
+            assertNull(store.read())
+            assertNull(shadowOf(screen).lastRequestedPermission)
+        }
+        screen.tap(R.id.kiosk)
+        dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(screen.findViewById<View>(R.id.search))
+        assertNull(store.read())
+        assertEquals(0, screen.window.attributes.flags and LayoutParams.FLAG_KEEP_SCREEN_ON)
+        screen.tap(R.id.help)
+        assertFalse(dialog().getButton(DialogInterface.BUTTON_NEUTRAL).isShown)
+        dialog().dismiss()
+        screen.onBackPressedDispatcher.onBackPressed()
+        assertTrue(screen.findViewById<View>(R.id.kiosk).isSelected)
+    }
+
+    @Test fun settingsCannotEnterKioskOnCancelAndRememberAcceptedMode() {
+        store.save(Configuration(home, DisplayMode()))
+        val screen = launch()
+        screen.tap(R.id.settings)
+        screen.tap(R.id.kiosk)
+        dialog().cancel()
+        screen.tap(R.id.open)
+        assertFalse(checkNotNull(store.read()).display.kiosk)
+        screen.tap(R.id.settings)
+        screen.tap(R.id.kiosk)
+        dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        screen.tap(R.id.open)
+        assertTrue(checkNotNull(store.read()).display.kiosk)
+        val again = launch()
+        assertEquals(View.GONE, again.findViewById<View>(R.id.toolbar).visibility)
+        assertNull(again.findViewById<View>(R.id.kiosk))
+    }
+
+    @Test fun setupExplainsInvalidAddressesWithoutSavingThem() {
+        val screen = manual()
         screen.findViewById<EditText>(R.id.address).setText("bad address")
-        screen.findViewById<View>(R.id.open).performClick()
+        screen.tap(R.id.open)
         assertNotNull(screen.findViewById<TextInputLayout>(R.id.addressLayout).error)
         assertNull(store.read())
     }
 
-    @Test fun multipleSuggestionsRequireSelectionAndConfirmation() {
-        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
-        val controller = Robolectric.buildActivity(MainActivity::class.java)
-        val screen = controller.get()
-        val setup = SetupForm(screen) { error("Should not save a suggestion automatically") }
-        controller.setup()
-        setup.show()
-        val candidates = listOf("10.0.2.2", "10.0.2.3").map {
-            checkNotNull(NearbyHome.fromService("Home", it, 8123, null))
-        }
-        setup.showHomes(candidates)
-        val results = screen.findViewById<ViewGroup>(R.id.homes)
-        assertEquals(2, results.childCount)
-        assertTrue(screen.findViewById<EditText>(R.id.address).text.isEmpty())
-        results.getChildAt(1).performClick()
-        assertEquals("http://10.0.2.3:8123", screen.findViewById<EditText>(R.id.address).text.toString())
-        assertNull(store.read())
-        screen.findViewById<View>(R.id.open).performClick()
-        dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertNull(store.read())
-    }
-
-    @Test fun remoteAddressRestoresAndEnablesHomeAssistantWebLogin() {
-        val screen = launch()
+    @Test fun remoteAddressStartsOfficialSignInAndOnlySuccessCanReplaceSettings() {
+        val screen = manual()
         screen.findViewById<EditText>(R.id.address).setText("example.ui.nabu.casa/dash")
-        screen.findViewById<View>(R.id.open).performClick()
-        val saved = "https://example.ui.nabu.casa/dash"
-        assertEquals(saved, store.read()?.dashboard?.url)
-        val web = launch().web()
-        assertEquals(saved, shadowOf(web).lastLoadedUrl)
+        screen.tap(R.id.open)
+        val web = screen.findViewById<ViewGroup>(R.id.login).getChildAt(0) as WebView
+        val request = shadowOf(web).lastLoadedUrl
+        assertTrue(request.startsWith("https://example.ui.nabu.casa/auth/authorize?response_type=code"))
+        assertTrue(request.contains(Authorization.encode(Authorization.CLIENT)))
         assertTrue(web.settings.javaScriptEnabled)
         assertTrue(web.settings.domStorageEnabled)
         assertFalse(web.settings.allowFileAccess)
         assertFalse(web.settings.allowContentAccess)
         assertEquals(WebSettings.MIXED_CONTENT_NEVER_ALLOW, web.settings.mixedContentMode)
+        assertNull(store.read())
+        screen.onBackPressedDispatcher.onBackPressed()
+        assertEquals("example.ui.nabu.casa/dash", screen.findViewById<EditText>(R.id.address).text.toString())
+        assertNull(store.read())
+    }
+
+    @Test fun offlineReplacementLeavesWorkingHomeIntact() {
+        store.save(Configuration(home, DisplayMode()))
+        val screen = launch()
+        screen.tap(R.id.settings)
+        screen.tap(R.id.changeServer)
+        shadowOf(screen.application).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        screen.tap(R.id.search)
+        screen.tap(R.id.manual)
+        shadowOf(screen.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+        screen.findViewById<EditText>(R.id.address).setText("another.example.org")
+        screen.tap(R.id.open)
+        assertEquals(screen.getString(R.string.offline), screen.findViewById<TextView>(R.id.heading).text)
+        assertEquals(home.url, store.read()?.dashboard?.url)
     }
 
     @Test fun phoneBackUsesHistoryAndSettingsCanBeCancelled() {
@@ -99,7 +166,7 @@ class ViewTest {
         screen.onBackPressedDispatcher.onBackPressed()
         assertEquals(1, web.goBackInvocations)
         screen.findViewById<View>(R.id.settings).performClick()
-        screen.findViewById<EditText>(R.id.address).setText("https://other.example.org")
+        screen.findViewById<EditText>(R.id.path).setText("/other")
         screen.onBackPressedDispatcher.onBackPressed()
         assertEquals(home.url, shadowOf(screen.web()).lastLoadedUrl)
     }
@@ -129,6 +196,7 @@ class ViewTest {
 
     @Test fun phoneHelpOffersSeparateOfficialRecoveryPages() {
         val screen = launch()
+        screen.tap(R.id.phone)
         screen.findViewById<View>(R.id.help).performClick()
         dialog().getButton(DialogInterface.BUTTON_NEUTRAL).performClick()
         shadowOf(Looper.getMainLooper()).idle()
@@ -143,6 +211,7 @@ class ViewTest {
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         val screen = launch()
         assertNull(shadowOf(screen).lastRequestedPermission)
+        screen.tap(R.id.phone)
         screen.findViewById<View>(R.id.search).performClick()
         val request = shadowOf(screen).lastRequestedPermission
         assertEquals(listOf(Manifest.permission.ACCESS_LOCAL_NETWORK), request.requestedPermissions.toList())

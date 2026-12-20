@@ -36,7 +36,8 @@ class SetupTest {
             assertNull(NearbyHome.fromService("Home", host, 8123, null))
         }
         assertNull(NearbyHome.fromService("Home", "10.0.2.2", 0, null))
-        assertNull(NearbyHome.fromService("Home", "10.0.2.2", 8123, "https://home.example.org"))
+        assertEquals("https://home.example.org", NearbyHome.fromService("Home", "10.0.2.2", 8123,
+            "https://home.example.org")?.address)
         assertEquals("https://10.0.2.2:8123", NearbyHome.fromService(
             "Home", "10.0.2.2", 8123, "https://10.0.2.2:8123"
         )?.address)

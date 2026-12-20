@@ -38,6 +38,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -136,21 +137,19 @@ class DeviceBehaviorTest {
     @Test fun emptySearchTimesOutAndManualEntryStaysAvailable() {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val address = screen.findViewById<EditText>(R.id.address)
-        address.setText(home.url)
-        val button = screen.findViewById<View>(R.id.search)
-        button.performClick()
-        assertFalse(button.isEnabled)
-        shadowOf(Looper.getMainLooper()).idleFor(11, TimeUnit.SECONDS)
-        assertTrue(button.isEnabled)
+        screen.findViewById<View>(R.id.phone).performClick()
+        screen.findViewById<View>(R.id.search).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(6, TimeUnit.SECONDS)
         assertEquals(screen.getString(R.string.no_homes), screen.findViewById<TextView>(R.id.searchStatus).text)
-        assertEquals(home.url, address.text.toString())
+        screen.findViewById<View>(R.id.manual).performClick()
+        assertNotNull(screen.findViewById<EditText>(R.id.address))
     }
 
     @Test fun nsdResolvesPrivateAddressesAndRemovesLostHomesWithoutAutoConnecting() {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val nsd = shadowOf(app.getSystemService(NsdManager::class.java))
+        screen.findViewById<View>(R.id.phone).performClick()
         screen.findViewById<View>(R.id.search).performClick()
         val type = "_home-assistant._tcp"
         val listener = checkNotNull(nsd.getDiscoveryListeners(type)).single()
@@ -178,10 +177,10 @@ class DeviceBehaviorTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val setup = controller.get()
         checkPalette(setup, false)
-        val open = setup.findViewById<MaterialButton>(R.id.open)
+        setup.findViewById<View>(R.id.phone).performClick()
+        val open = setup.findViewById<MaterialButton>(R.id.search)
         assertEquals(setup.getColor(R.color.accent), open.backgroundTintList?.defaultColor)
         assertEquals(setup.getColor(R.color.canvas), open.currentTextColor)
-        assertEquals(setup.getColor(R.color.accent), setup.findViewById<TextView>(R.id.phone).currentTextColor)
 
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123"))

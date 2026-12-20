@@ -2,6 +2,8 @@ package com.smartqasa.view
 
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.webkit.CookieManager
@@ -10,13 +12,26 @@ import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.browser.DashboardClient
 import com.smartqasa.view.browser.Problem
+import com.smartqasa.view.connection.FrontendAuth
+import com.smartqasa.view.connection.Onboarding
+import com.smartqasa.view.connection.SetupState
+import com.smartqasa.view.connection.Session
+import com.smartqasa.view.assist.Assist
+import com.smartqasa.view.mobile.Command
+import com.smartqasa.view.mobile.Outcome
+import com.smartqasa.view.mobile.MobileApp
+import com.smartqasa.view.mobile.ManagedDevice
+import com.smartqasa.view.connection.currentNetwork
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.databinding.ActivityMainBinding
 import com.smartqasa.view.discovery.canReachLocalHomes
@@ -31,7 +46,20 @@ class MainActivity : AppCompatActivity() {
     private var web: WebView? = null
     private val inKiosk get() = config?.display?.kiosk == true
     private val timeout = Runnable { showProblem(Problem.SERVER) }
-    private val form = SetupForm(this, ::open)
+    private val form = SetupForm(this)
+    private val draft by viewModels<SetupState>()
+    private lateinit var setup: Onboarding
+    private var issue: Problem? = null
+    private var selected: Dashboard? = null
+    private val assist = Assist(this)
+    private val mobile by lazy { MobileApp(this, ::maintenance) }
+    private val watcher = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = recheck()
+        override fun onLost(network: Network) = recheck()
+        private fun recheck() {
+            runOnUiThread { if (!isDestroyed && !isFinishing) checkRoute() }
+        }
+    }
     private val homeApp = HomeApp(this, ::exitToPhone)
     private var kioskDialog: AlertDialog? = null
     private var editing = false
@@ -52,12 +80,20 @@ class MainActivity : AppCompatActivity() {
         ui.reload.setOnClickListener { web?.reload() ?: loadHome() }
         ui.help.setOnClickListener { signInHelp(inKiosk) }
         ui.settings.setOnClickListener { edit() }
-        ui.retry.setOnClickListener { loadHome() }
+        ui.assist.setOnClickListener {
+            val saved = config ?: return@setOnClickListener
+            val site = selected ?: return@setOnClickListener
+            if (saved.credential.isNullOrEmpty()) {
+                Toast.makeText(this, R.string.reconnect, Toast.LENGTH_LONG).show()
+            } else assist.show(Session(this, saved, site))
+        }
+        ui.retry.setOnClickListener { if (issue == Problem.SESSION) reauthenticate() else loadHome() }
         ui.options.setOnClickListener { if (inKiosk) controls() else edit() }
 
         onBackPressedDispatcher.addCallback(this) {
             val current = web
             when {
+                setup.active -> setup.back()
                 editing -> config?.let { open(it) } ?: finish()
                 inKiosk -> controls()
                 current != null && current.canGoBack() -> current.goBack()
@@ -65,18 +101,25 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        form.pendingSearch = state?.getBoolean("search") ?: false
         config = store.read()
         homeApp.restore(state, inKiosk)
-        if (!inKiosk && (config == null || state?.getBoolean("editing") == true)) edit()
-        else open(requireNotNull(config))
+        setup = Onboarding(this, draft, cancel = {
+            if (config == null) finish() else if (editing) edit() else open(checkNotNull(config))
+        }, complete = ::saveAndOpen)
+        draft.changed = setup::render
+        editing = state?.getBoolean("editing") == true && config != null && !inKiosk
+        when {
+            setup.active -> setup.render()
+            config == null -> setup.start()
+            editing -> edit()
+            else -> open(requireNotNull(config))
+        }
         if (state == null) showLaunchBrand(splash)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         homeApp.save(outState)
         outState.putBoolean("editing", editing)
-        outState.putBoolean("search", form.pendingSearch)
         super.onSaveInstanceState(outState)
     }
 
@@ -91,13 +134,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun edit() {
         if (inKiosk) return
+        val saved = config ?: return
         editing = true
         disposeBrowser()
-        form.show()
+        form.show(saved, { setup.start(config) }, { setup.start(config, networkOnly = true) },
+            ::maintenanceSettings, ::saveAndOpen)
+    }
+
+    private fun saveAndOpen(saved: Configuration) {
+        store.save(saved)
+        open(saved)
+    }
+
+    private fun reauthenticate() {
+        val saved = config ?: return
+        if (saved.route(currentNetwork()) == null) return showProblem(Problem.NETWORK)
+        disposeBrowser()
+        setup.start(saved, signInAgain = true)
     }
 
     private fun open(saved: Configuration) {
-        form.stop()
+        setup.release()
         editing = false
         fitScreen(ui.root)
         config = saved
@@ -109,9 +166,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadHome() {
-        val home = config?.dashboard ?: return
+        val saved = config ?: return
         disposeBrowser()
+        issue = null
         ui.problem.isVisible = false
+        val home = saved.route(currentNetwork()) ?: return showProblem(Problem.NETWORK)
+        selected = home
+        ui.origin.text = home.origin
         if (home.local && !canReachLocalHomes()) return showProblem(Problem.PERMISSION)
         if (offline()) return showProblem(Problem.OFFLINE)
         val view = try {
@@ -122,6 +183,7 @@ class MainActivity : AppCompatActivity() {
         // DayNight supplies the system color scheme to WebView. Leave dashboard CSS in charge.
         view.setBackgroundColor(getColor(R.color.canvas))
         web = view
+        ui.assist.isVisible = true
         ui.browser.addView(view)
         DashboardClient(
             home, inKiosk, ::offline,
@@ -129,9 +191,68 @@ class MainActivity : AppCompatActivity() {
             problem = { if (web === view) showProblem(it) },
             external = { if (web === view && !inKiosk) confirmExternal(it) },
             blocked = { Toast.makeText(this, R.string.blocked, Toast.LENGTH_SHORT).show() },
+            permitted = { saved.network == null || saved.route(currentNetwork())?.origin == home.origin },
         ).attach(view)
+        if (saved.credential != null) {
+            if (saved.credential.isEmpty()) return showProblem(Problem.SESSION)
+            FrontendAuth.install(view, lifecycleScope, saved, home,
+                current = { web === view && saved.route(currentNetwork())?.origin == home.origin },
+                problem = ::showProblem,
+                signedOut = {
+                    val ended = saved.copy(credential = "")
+                    config = ended
+                    store.save(ended)
+                    showProblem(Problem.SESSION)
+                },
+            )
+            if (web !== view) return
+        }
         loading(true)
-        view.loadUrl(home.url)
+        view.loadUrl(if (saved.credential == null) home.url else home.forFrontend())
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startMobile()
+    }
+
+    private fun startMobile() {
+        val saved = config ?: return
+        val site = selected ?: return
+        if (web != null && !editing && !setup.active) mobile.start(Session(this, saved, site))
+    }
+
+    private fun maintenanceSettings() {
+        val saved = config ?: return
+        mobile.settings(saved) { enabled ->
+            val updated = saved.copy(commands = enabled)
+            config = updated
+            store.save(updated)
+            startMobile()
+        }
+    }
+
+    private fun maintenance(command: Command): Outcome {
+        val current = web ?: return Outcome.BUSY
+        if (config?.commands != true || selected?.usesHttp != false ||
+            config?.route(currentNetwork())?.origin != selected?.origin) return Outcome.DENIED
+        return when (command) {
+            Command.RESTART -> {
+                startActivity(Intent.makeRestartActivityTask(componentName))
+                Outcome.REQUESTED
+            }
+            Command.CLEAR_CACHE -> {
+                current.clearCache(true)
+                current.reload()
+                Outcome.CLEARED
+            }
+            Command.REBOOT -> ManagedDevice(this).requestReboot()
+        }
+    }
+
+    private fun checkRoute() {
+        val saved = config ?: return
+        if (editing || setup.active) return
+        if (issue == Problem.OFFLINE && !offline()) return loadHome()
+        if (issue != null && issue != Problem.NETWORK) return
+        if ((saved.network != null || saved.remote != null) &&
+            saved.route(currentNetwork())?.origin != selected?.origin) loadHome()
     }
 
     private fun offline() = getSystemService(ConnectivityManager::class.java).activeNetwork == null
@@ -144,6 +265,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showProblem(problem: Problem) {
         disposeBrowser()
+        issue = problem
         ui.problemTitle.setText(problem.title)
         ui.problemDetail.setText(problem.detail)
         ui.problem.isVisible = true
@@ -162,7 +284,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun controls() {
         val homeChoice = if (homeApp.isCurrent()) R.string.change_home else R.string.use_home
-        val choices = arrayOf(R.string.dashboard_home, R.string.help, R.string.exit_kiosk, homeChoice)
+        val choices = arrayOf(R.string.dashboard_home, R.string.help, R.string.exit_kiosk, homeChoice, R.string.maintenance)
         kioskDialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.controls)
             .setItems(choices.map { getString(it) }.toTypedArray()) { _, index ->
@@ -171,6 +293,7 @@ class MainActivity : AppCompatActivity() {
                     R.string.help -> kioskDialog = signInHelp(kiosk = true)
                     R.string.exit_kiosk -> homeApp.requestExit()
                     homeChoice -> homeApp.choose()
+                    R.string.maintenance -> maintenanceSettings()
                 }
             }
             .setNegativeButton(R.string.close, null)
@@ -191,21 +314,37 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        setup.resume()
+        checkRoute()
         web?.onResume()
     }
 
+    override fun onStart() {
+        super.onStart()
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(watcher)
+        startMobile()
+    }
+
     override fun onPause() {
+        assist.pause()
         web?.onPause()
         if (web != null) CookieManager.getInstance().flush()
         super.onPause()
     }
 
     override fun onStop() {
-        form.stop()
+        assist.close()
+        mobile.stop()
+        setup.stop()
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(watcher)
         super.onStop()
     }
 
     private fun disposeBrowser() {
+        mobile.stop()
+        assist.close()
+        ui.assist.isVisible = false
+        selected = null
         loading(false)
         val previous = web ?: return
         web = null
@@ -214,6 +353,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        draft.changed = null
+        setup.release()
         disposeBrowser()
         super.onDestroy()
     }
