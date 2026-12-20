@@ -24,6 +24,9 @@ import javax.imageio.ImageIO
 internal const val COMPONENT = "com.smartqasa.view/com.smartqasa.view.mobile.ViewAdmin"
 internal const val LAB_URL = "http://127.0.0.1:18481/view.apk"
 private const val MAX_APK = 128L * 1024 * 1024
+private val viewAsset = Regex(
+    """/smartqasa/view-android/releases/download/v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?/[A-Za-z0-9_.-]+\.apk"""
+)
 
 internal fun checksum(input: InputStream): String {
     val hash = MessageDigest.getInstance("SHA-256")
@@ -46,9 +49,32 @@ internal fun releaseUri(value: String): URI {
         uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
         uri.rawPath.matches(Regex("/[A-Za-z0-9._~/-]+")) && uri.normalize() == uri &&
         uri.port in -1..65535 && uri.port != 0) {
-        "Use a stable direct HTTPS download URL without credentials, query parameters or fragments."
+        "Use a versioned HTTPS download URL without credentials, query parameters or fragments."
+    }
+    if (uri.host.equals("github.com", ignoreCase = true)) {
+        require(uri.port == -1 && viewAsset.matches(uri.rawPath)) {
+            "Use a tagged SmartQasa View APK release URL, never a moving latest link."
+        }
+    }
+    require(!uri.host.equals("release-assets.githubusercontent.com", ignoreCase = true)) {
+        "Use the tagged GitHub release URL. Temporary asset URLs expire."
     }
     return uri
+}
+
+/** GitHub redirects a public tag to a short-lived download. Only the original URL belongs in the QR. */
+internal fun githubDownload(source: URI, location: String): URI {
+    val target = runCatching { URI(location) }.getOrNull()
+    require(source.host.equals("github.com", ignoreCase = true) && source.port == -1 &&
+        viewAsset.matches(source.rawPath) && source.scheme == "https" &&
+        source.rawUserInfo == null && source.rawQuery == null && source.rawFragment == null &&
+        target != null && target.scheme == "https" && target.port == -1 &&
+        target.host == "release-assets.githubusercontent.com" && target.rawUserInfo == null &&
+        target.rawFragment == null && target.normalize() == target &&
+        target.rawPath.matches(Regex("/github-production-release-asset/[0-9]+/[A-Za-z0-9-]+"))) {
+        "Unexpected redirect. Supply a direct HTTPS URL or a tagged View APK on GitHub."
+    }
+    return target
 }
 
 internal fun payload(url: String, digest: String, lab: Boolean): String {
@@ -79,11 +105,19 @@ internal fun decode(bytes: ByteArray): String {
 private fun downloadChecksum(uri: URI): String {
     val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15))
         .followRedirects(HttpClient.Redirect.NEVER).build()
-    val request = HttpRequest.newBuilder(uri).GET().timeout(Duration.ofSeconds(60)).build()
-    val result = http.send(request, HttpResponse.BodyHandlers.ofInputStream())
+    fun fetch(url: URI): HttpResponse<InputStream> {
+        val request = HttpRequest.newBuilder(url).GET().timeout(Duration.ofSeconds(60)).build()
+        return http.send(request, HttpResponse.BodyHandlers.ofInputStream())
+    }
+    val first = fetch(uri)
+    val result = if (first.statusCode() == 302) {
+        first.body().close()
+        val target = githubDownload(uri, first.headers().firstValue("Location").orElse(""))
+        fetch(target)
+    } else first
     return result.body().use {
         require(result.statusCode() == 200) {
-            "The direct download returned HTTP ${result.statusCode()}. Choose a URL without redirects or sign-in."
+            "The APK download returned HTTP ${result.statusCode()}. Check the public asset and its address."
         }
         checksum(it)
     }

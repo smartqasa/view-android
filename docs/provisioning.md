@@ -8,7 +8,13 @@ Use this installer workflow for authorized, dedicated tablets. For a phone or a 
 - Plan for independent administrator recovery. Removing management can require erasing the tablet. Keep another launcher installed. Verify backups, account recovery and factory reset protection with the owner.
 - If another product already manages the tablet, stop. Android allows one device owner. View has no ownership-transfer flow. Arrange an authorized migration with the existing administrator. Never reset an in-use tablet to try this guide.
 - Use a trusted, standalone, release-signed View APK. Protect its signing key outside this repository and retain it for updates. Verify the signing certificate against your release records. The generator checks signature validity and package format. It cannot determine which signing identity your organization trusts.
-- Provide a stable, versioned, direct HTTPS download URL for **those exact bytes**. Android setup needs access without credentials, redirects, expiring links or a private CA. Keep the file available for the lifetime of the printed card. The generator never signs, uploads or publishes an APK.
+- Provide a stable HTTPS download URL for **those exact bytes**. Use a direct link or a tagged APK asset in this repository's public GitHub Releases. Android setup needs access without credentials or a private CA. Keep the file available for the lifetime of the printed card. The generator never signs, uploads or publishes an APK.
+
+### GitHub Releases
+
+Use the APK's versioned release link, such as [View 0.1.0-beta.1](https://github.com/smartqasa/view-android/releases/download/v0.1.0-beta.1/View-Android-0.1.0-beta.1.apk). The tool accepts one HTTPS redirect from the tagged View asset to GitHub's release file server. It saves the original URL and the verified package checksum in the QR. Never use a temporary storage link, a moving latest URL or the release web page. Allow the tablet to reach both `github.com` and `release-assets.githubusercontent.com` during setup.
+
+Treat a published APK as permanent. Publish a new tag and generate a new QR for different bytes. Preserve the signing identity for Android updates. Debug installs have a different signing identity. Use a spare tablet at Android's welcome screen for the first trial.
 
 ## Generate an installer card
 

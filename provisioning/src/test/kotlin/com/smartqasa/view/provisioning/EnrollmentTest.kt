@@ -1,6 +1,7 @@
 package com.smartqasa.view.provisioning
 
 import org.json.JSONObject
+import java.net.URI
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -33,6 +34,30 @@ class EnrollmentTest {
             assertTrue("data:image/png;base64," in card)
             assertEquals(lab, "Emulator test only" in card)
             assertFalse("<script" in card)
+        }
+    }
+
+    @Test fun taggedGithubAssetKeepsItsStableUrlAndOmitsTemporaryQuery() {
+        val stable = "https://github.com/smartqasa/view-android/releases/download/v0.1.0-beta.1/View-Android-0.1.0-beta.1.apk"
+        val location = "https://release-assets.githubusercontent.com/github-production-release-asset/123/abc-123?sig=fixture"
+        val source = releaseUri(stable)
+        assertEquals(URI(location), githubDownload(source, location))
+        val text = decode(png(payload(stable, hash, false)))
+        assertTrue(stable in text)
+        assertFalse("sig=" in text)
+        assertFalse("release-assets" in text)
+        for (other in listOf(url, stable.replace("github.com", "github.com.example.org"))) {
+            assertFailsWith<IllegalArgumentException> { githubDownload(URI(other), location) }
+        }
+        for (bad in listOf(location.replace("https:", "http:"), location.replace(".com/", ".com.invalid/"),
+                location.replace("https://", "https://user@"), location.replace(".com/", ".com:8090/"),
+                location.replace("/123/", "/../"), location.replace("/123/", "/123%2F"),
+                "https://release-assets.githubusercontent.com/other/123/a", "/other", stable)) {
+            assertFailsWith<IllegalArgumentException> { githubDownload(source, bad) }
+        }
+        for (bad in listOf(location, location.substringBefore('?'), stable.replace("v0.1.0-beta.1", "latest"),
+                stable.replace("smartqasa", "other"), stable.replace(".apk", ".html"))) {
+            assertFailsWith<IllegalArgumentException> { releaseUri(bad) }
         }
     }
 
