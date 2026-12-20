@@ -2,7 +2,7 @@
 
 SmartQasa LLC · December 20, 2026 · `com.smartqasa.view` · target API 37
 
-This review covers the Android source, the merged release manifest, the release dependency graph, the bundled [privacy policy](../app/src/main/res/raw/privacy_policy.html) and the debug APK’s hardware filters. The proposed answers below need verification against the build chosen for distribution. Google decides whether to accept declarations.
+This review covers the privacy changes based on `668e0a3` (0.1.0-beta.1), the merged release manifest, the release dependency graph, the bundled [privacy policy](../app/src/main/res/raw/privacy_policy.html) and the debug APK’s hardware filters. The separate beta.2 update work described below was outside that build. Verify the proposed answers against the build chosen for distribution. Google decides whether to accept declarations.
 
 ## Privacy policy and app behavior
 
@@ -10,7 +10,14 @@ The [public privacy policy](https://www.smartqasa.com/view-privacy) is live. Pla
 
 New connections require successful Home Assistant Mobile App registration. Existing connections keep their saved choices. For a new home, the status option starts checked. The action reads **Register and share status** until the user unchecks reporting, then **Register device**. No status report should be sent just because the box is checked. Confirm the disclosure and affirmative action before transmission on the final build. See [Google Play’s consent requirements](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en).
 
-## Release priorities
+## Keep the two update paths separate
+
+The reviewed bundle has 14 Android permissions. In-progress 0.1.0-beta.2 source adds a fifteenth, `REQUEST_INSTALL_PACKAGES`, alongside a GitHub APK downloader and installer. Google Play [restricts package installation](https://support.google.com/googleplay/android-developer/answer/12085295?hl=en) and [requires Play-distributed apps to use its update mechanism](https://support.google.com/googleplay/android-developer/answer/9888379?hl=en). View’s main purpose is displaying a home dashboard. Optional management of a kiosk does not establish eligibility for an enterprise management exception.
+
+- **Play bundle** — Use Google Play updates. Exclude the installation permission, GitHub APK downloads, installer, overnight update job, installation receiver and remote update commands from this build. Check the merged manifest and final signed bundle. Hiding an update button leaves the underlying permission and code in place.
+- **Separately distributed managed APK** — If the GitHub updater ships, review the update checks, downloads, schedule, command authorization and local update records before distribution. Update the policy and in-app disclosure for contact with GitHub and its download hosts, including IP addresses and requested versions. Check which update status fields reach Home Assistant and whether reporting respects the user’s choice. The current public policy covers the reviewed build.
+
+## Other release priorities
 
 1. **Resolve unencrypted local connections before distributing the Play build.** View restricts HTTP to specific local address formats and asks for confirmation. Sign-in, session tokens, dashboard actions, registration, reports and Assist text or voice can still cross those connections in cleartext. Alerts and remote controls already require HTTPS. A recognized Wi-Fi name does not authenticate a server. Prefer HTTPS throughout the Play build, including local access. Test upgrades of stored HTTP profiles and provide a path to a trusted HTTPS endpoint before enforcing this. Do not represent the current build as always encrypted. See [Google Play User Data](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en) and [Android cleartext risks](https://developer.android.com/privacy-and-security/risks/cleartext-communications).
 2. **Review the accessibility service separately.** Its only purpose is an independent control for spoken feedback. View is a dashboard app. Keep the accessibility tool designation off. The app shows a separate explanation with a choice before opening Android settings, but users reach it through device settings. Google requires prominent disclosure in normal use. Review that placement, evaluate a narrower alternative or exclude this service from Play builds if unnecessary. If retained, document it in the listing, complete the declaration and record both accept and decline paths with the feature in use. [Google Play accessibility guidance](https://support.google.com/googleplay/android-developer/answer/10964491?hl=en)
