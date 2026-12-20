@@ -76,6 +76,14 @@ class SettingsStore(context: Context) {
         }
     }
 
+    internal fun rememberLocalAlias(saved: Configuration, local: Dashboard): Boolean {
+        val installation = prefs.getString("installation:" + saved.dashboard.origin, null) ?: return false
+        val key = "installation:" + local.origin
+        if (prefs.getString(key, installation) != installation) return false
+        prefs.edit { putString(key, installation) }
+        return true
+    }
+
     fun save(config: Configuration) = prefs.edit {
         putString("address", config.dashboard.url)
         putBoolean("kiosk", config.display.kiosk)

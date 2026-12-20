@@ -18,6 +18,8 @@
     <item type="id" name="login" />
     <item type="id" name="linkChoice" />
     <item type="id" name="alwaysLink" />
+    <item type="id" name="internalAddress" />
+    <item type="id" name="acceptInternal" />
     <item type="id" name="onlyHome" />
     <item type="id" name="changeServer" />
     <item type="id" name="editNetwork" />

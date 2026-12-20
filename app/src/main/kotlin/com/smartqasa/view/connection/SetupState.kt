@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class Step {
-    MODE, WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, NAME, UNAVAILABLE, LOCAL, SECURITY, LINK, NETWORK, DONE
+    MODE, WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, NAME, UNAVAILABLE, LOCAL, SECURITY, LINK, NETWORK,
+    CONFIRM_LOCAL, DONE
 }
 
 internal enum class HttpSecurity { MOST_SECURE, LESS_SECURE }
@@ -44,6 +45,7 @@ internal class SetupState : ViewModel() {
     var webhook: String? = null
     var reports = true
     var remote: String? = null
+    var localCandidate: Dashboard? = null
     var auto = false
     var networkWarning = false
     var setupNetwork: Network? = null
@@ -86,6 +88,7 @@ internal class SetupState : ViewModel() {
         step = null
         saved = null
         result = null
+        localCandidate = null
         site = null
         grant = null
         authOrigin = null
@@ -120,6 +123,7 @@ internal class SetupState : ViewModel() {
     fun go(next: Step) {
         job?.cancel()
         job = null
+        if (next == Step.LINK) localCandidate = null
         step = next
         changed?.invoke()
     }
@@ -130,7 +134,7 @@ internal class SetupState : ViewModel() {
         go(Step.ERROR)
     }
 
-    fun <T> run(retryAt: Step, work: () -> T, done: (T) -> Unit) {
+    fun <T> run(retryAt: Step, work: suspend () -> T, done: (T) -> Unit) {
         retry = retryAt
         go(Step.CHECKING)
         job = viewModelScope.launch {

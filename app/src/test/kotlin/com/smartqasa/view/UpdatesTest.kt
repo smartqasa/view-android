@@ -8,6 +8,7 @@ import android.content.pm.PackageInstaller
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
+import com.smartqasa.view.connection.verifiedInternal
 import com.smartqasa.view.mobile.Command
 import com.smartqasa.view.mobile.Gate
 import com.smartqasa.view.mobile.Outcome
@@ -51,6 +52,38 @@ class UpdatesTest {
         .put("code", code).put("sha256", digest).put("bytes", 3)
     private fun index(stable: Any?, beta: Any?) = JSONObject().put("schema", 1)
         .put("stable", stable ?: JSONObject.NULL).put("beta", beta ?: JSONObject.NULL).toString()
+
+    @Test fun localSwitchRequiresBothAuthenticatedOriginsAndPreservesRegistrationAndPath() {
+        val wifi = HomeNetwork.wifi("test")
+        val link = "https://demo.ui.nabu.casa"
+        val saved = Configuration(checkNotNull(Dashboard.forSetup("https://example.org/dash/main")),
+            kiosk.display, "sealed", wifi, link, "hook")
+        val urls = JSONObject().put("external", saved.dashboard.origin)
+            .put("cloud", link).put("internal", "http://192.168.2.20:8123")
+        val found = checkNotNull(verifiedInternal(saved, urls, urls))
+        assertEquals("http://192.168.2.20:8123/dash/main", found.url)
+        assertNull(verifiedInternal(saved.copy(network = null), urls, urls))
+        val alias = JSONObject(urls.toString()).put("cloud", saved.dashboard.origin)
+        assertEquals(found.url, verifiedInternal(saved, alias, alias)?.url)
+        assertNull(verifiedInternal(saved, alias, urls))
+        assertNull(verifiedInternal(saved, urls, JSONObject(urls.toString()).put("internal", "http://10.0.0.4")))
+        val store = SettingsStore(app)
+        val before = store.installationId(saved.dashboard.origin)
+        assertTrue(store.rememberLocalAlias(saved, found))
+        assertEquals(before, store.installationId(found.origin))
+        val otherHome = checkNotNull(Dashboard.forSetup("http://192.168.2.21:8123"))
+        val otherInstallation = store.installationId(otherHome.origin)
+        assertFalse(store.rememberLocalAlias(saved, otherHome))
+        assertEquals(otherInstallation, store.installationId(otherHome.origin))
+        for (bad in listOf("http://localhost", "http://127.0.0.1", "http://external.example",
+                "http://10.3.0.5/path", "http://guest@10.3.0.5", "http://10.0.0.1.local")) {
+            val invalid = JSONObject(urls.toString()).put("internal", bad)
+            assertNull(verifiedInternal(saved, invalid, invalid))
+        }
+        val other = JSONObject(urls.toString()).put("cloud", "https://other.ui.nabu.casa")
+        assertNull(verifiedInternal(saved, other, other))
+        assertNull(verifiedInternal(saved, urls.put("external", "https://another.example"), urls))
+    }
 
     @Test fun dashboardRemainsLocalWhileControlsUseOnlyTheApprovedLink() {
         val http = checkNotNull(Dashboard.forSetup("http://192.168.4.100:8123/dash/kitchen"))

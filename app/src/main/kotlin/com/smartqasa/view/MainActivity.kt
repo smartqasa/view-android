@@ -433,8 +433,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun openControls() {
         val homeChoice = if (homeApp.isCurrent()) R.string.change_home else R.string.use_home
-        val choices = arrayOf(R.string.dashboard_home, R.string.help, R.string.exit_kiosk, homeChoice,
-            R.string.maintenance, R.string.device_controls, R.string.safety, R.string.privacy_policy)
+        val saved = config ?: return
+        val choices = buildList {
+            addAll(listOf(R.string.dashboard_home, R.string.help, R.string.exit_kiosk, homeChoice))
+            if (saved.remote != null || saved.dashboard.usesHttp) add(R.string.connection_security)
+            addAll(listOf(R.string.maintenance, R.string.device_controls, R.string.safety, R.string.privacy_policy))
+        }
         kioskDialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.controls)
             .setItems(choices.map { getString(it) }.toTypedArray()) { _, index ->
@@ -443,6 +447,10 @@ class MainActivity : AppCompatActivity() {
                     R.string.help -> kioskDialog = signInHelp(kiosk = true)
                     R.string.exit_kiosk -> if (protection.locked) note(R.string.stop_first) else homeApp.requestExit()
                     homeChoice -> if (protection.locked) note(R.string.stop_first) else homeApp.choose()
+                    R.string.connection_security -> {
+                        disposeBrowser()
+                        setup.start(saved, networkOnly = true)
+                    }
                     R.string.maintenance -> maintenanceSettings()
                     R.string.device_controls -> device.show()
                     R.string.safety -> protection.show()

@@ -29,10 +29,13 @@ import com.smartqasa.view.connection.LoginRoute
 import com.smartqasa.view.connection.Registration
 import com.smartqasa.view.connection.SetupState
 import com.smartqasa.view.connection.Step
+import com.smartqasa.view.connection.internalAddress
 import com.smartqasa.view.core.Authorization
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.runner.RunWith
@@ -62,6 +65,9 @@ class TrustedNetworkTest {
     private val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash?area=1#light"))
     private val link = "https://fixture.ui.nabu.casa"
     private val home = checkNotNull(HomeNetwork.wifi("Home"))
+    private val external = checkNotNull(Dashboard.forSetup("https://example.org/dash?area=1#light"))
+    private fun registeredHome(kiosk: Boolean = false) = Configuration(external, DisplayMode(kiosk = kiosk),
+        "sealed", home, link, "sealed-hook")
     private fun launch() = Robolectric.buildActivity(MainActivity::class.java).setup().get()
     private fun MainActivity.tap(id: Int) { findViewById<View>(id).performClick() }
     private fun MainActivity.web(id: Int = R.id.browser) = findViewById<ViewGroup>(id)?.getChildAt(0) as? WebView
@@ -78,6 +84,91 @@ class TrustedNetworkTest {
         val active = checkNotNull(manager.activeNetwork)
         shadowOf(manager).setNetworkCapabilities(active, caps)
         if (notify) shadowOf(manager).networkCallbacks.toList().forEach { it.onCapabilitiesChanged(active, caps) }
+    }
+
+    @Test fun lookupChecksTwoApprovedOriginsAndDoesNotMoveTheSessionBeforeConfirmation() {
+        wifi("Home")
+        val saved = registeredHome()
+        var network: String? = home
+        val routes = HomeRoutes(app, launch().lifecycle) { network }
+        val urls = JSONObject().put("external", external.origin).put("cloud", link)
+            .put("internal", "http://192.168.4.22:8123")
+        val visited = mutableListOf<String>()
+        val candidate = runBlocking {
+            saved.internalAddress(routes) { session ->
+                session.checkRoute()
+                visited.add(session.site.origin)
+                urls
+            }
+        }
+        assertEquals(listOf(external.origin, link), visited)
+        assertEquals("http://192.168.4.22:8123/dash?area=1#light", candidate.url)
+        assertNull(store.read())
+        assertEquals(external, saved.dashboard)
+        val conflict = assertFailsWith<ConnectionFailure> {
+            runBlocking {
+                saved.internalAddress(routes) { session ->
+                    if (session.site.origin == link) JSONObject() else urls
+                }
+            }
+        }
+        assertEquals(Problem.LOCAL_ADDRESS, conflict.problem)
+        visited.clear()
+        val changed = assertFailsWith<ConnectionFailure> {
+            runBlocking {
+                saved.internalAddress(routes) { session ->
+                    visited.add(session.site.origin)
+                    network = "wifi:Other"
+                    urls
+                }
+            }
+        }
+        assertEquals(Problem.NETWORK, changed.problem)
+        assertEquals(listOf(external.origin), visited)
+    }
+
+    @Test fun phoneLookupNeedsConfirmationAndRequestsNearbyAccessOnlyAfterApproval() {
+        wifi("Home")
+        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        store.save(registeredHome())
+        val screen = launch()
+        screen.tap(R.id.settings)
+        screen.tap(R.id.editNetwork)
+        assertNotNull(screen.findViewById<View>(R.id.internalAddress))
+        val candidate = checkNotNull(Dashboard.forSetup("http://192.168.4.22:8123/dash?area=1#light"))
+        screen.draft.localCandidate = candidate
+        screen.draft.go(Step.CONFIRM_LOCAL)
+        assertNull(shadowOf(screen).lastRequestedPermission)
+        screen.tap(R.id.onlyHome)
+        assertEquals(Step.LINK, screen.draft.step)
+        assertNull(screen.draft.localCandidate)
+        assertEquals(external.url, store.read()?.dashboard?.url)
+        screen.draft.localCandidate = candidate
+        screen.draft.go(Step.CONFIRM_LOCAL)
+        screen.tap(R.id.acceptInternal)
+        assertTrue(Manifest.permission.ACCESS_LOCAL_NETWORK in
+            shadowOf(screen).lastRequestedPermission.requestedPermissions)
+        assertEquals(external.url, store.read()?.dashboard?.url)
+        assertEquals("sealed-hook", store.read()?.webhook)
+    }
+
+    @Test fun registeredKioskCanReachLookupAndChangingWifiBlocksConfirmation() {
+        wifi("Home")
+        store.save(registeredHome(kiosk = true))
+        val screen = launch()
+        screen.onBackPressedDispatcher.onBackPressed()
+        val menu = (ShadowDialog.getLatestDialog() as AlertDialog).listView
+        val row = (0 until menu.count).first { menu.getItemAtPosition(it) == screen.getString(R.string.connection_security) }
+        menu.performItemClick(null, row, row.toLong())
+        assertNotNull(screen.findViewById<View>(R.id.internalAddress))
+        screen.draft.localCandidate = checkNotNull(Dashboard.forSetup("http://192.168.4.22:8123/dash?area=1#light"))
+        screen.draft.go(Step.CONFIRM_LOCAL)
+        wifi("Other")
+        screen.tap(R.id.acceptInternal)
+        assertEquals(Step.ERROR, screen.draft.step)
+        assertEquals(Problem.NETWORK, screen.draft.failure)
+        assertEquals(external.url, store.read()?.dashboard?.url)
+        assertTrue(checkNotNull(store.read()).display.kiosk)
     }
 
     private fun MainActivity.enterHttp(address: Dashboard = local) {

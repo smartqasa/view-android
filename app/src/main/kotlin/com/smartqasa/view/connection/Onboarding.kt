@@ -48,6 +48,8 @@ internal class Onboarding(
         when (draft.step) {
             Step.SEARCH -> if (granted) discover() else manualAfterDenial()
             Step.MANUAL -> if (granted) submit() else manualAfterDenial()
+            Step.CONFIRM_LOCAL -> if (granted) saveLocalAddress()
+                else draft.fail(Problem.PERMISSION, Step.CONFIRM_LOCAL)
             else -> Unit
         }
     }
@@ -92,6 +94,7 @@ internal class Onboarding(
                 copy(text(R.string.local_info))
                 action(R.id.next, R.string.next, true) { finish(null, null) }
             }
+            Step.CONFIRM_LOCAL -> confirmLocal()
             Step.SECURITY -> security()
             Step.LINK -> linkChoice()
             Step.NETWORK -> network()
@@ -388,12 +391,54 @@ internal class Onboarding(
     private fun linkChoice() = page(R.string.link_title).apply {
         val unrestricted = draft.security == HttpSecurity.LESS_SECURE
         copy(activity.getString(if (unrestricted) R.string.controls_link_info else R.string.link_info, draft.remote))
+        val saved = draft.saved
+        if (draft.networkEdit && saved != null && saved.canFindInternal) {
+            action(R.id.internalAddress, R.string.find_internal) {
+                if (saved.network != routes.currentFor(saved.network)) return@action draft.fail(Problem.NETWORK, Step.LINK)
+                draft.run(Step.LINK, { saved.internalAddress(routes) }) {
+                    draft.localCandidate = it
+                    draft.go(Step.CONFIRM_LOCAL)
+                }
+            }
+        }
         action(R.id.linkChoice, if (unrestricted) R.string.controls_link else R.string.auto_link, true) {
             chooseLocal(withLink = true)
         }
         action(R.id.alwaysLink, R.string.use_link) { finish(null, draft.remote) }
         link(R.id.onlyHome, R.string.only_local) { chooseLocal(withLink = false) }
         if (draft.site?.usesHttp == true) link(R.id.back, R.string.go_back) { back() }
+    }
+
+    private fun confirmLocal() = page(R.string.http_title).apply {
+        val saved = checkNotNull(draft.saved)
+        val candidate = checkNotNull(draft.localCandidate)
+        copy(activity.getString(R.string.http_warning, candidate.origin))
+        copy(text(R.string.internal_detail))
+        action(R.id.acceptInternal, R.string.http_accept, true) {
+            if (saved.network != routes.currentFor(saved.network)) return@action draft.fail(Problem.NETWORK, Step.LINK)
+            if (Build.VERSION.SDK_INT >= 37 && !activity.canReachLocalHomes()) {
+                denied.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            } else saveLocalAddress()
+        }
+        link(R.id.onlyHome, R.string.go_back) { go(Step.LINK) }
+    }
+
+    private fun saveLocalAddress() {
+        val saved = checkNotNull(draft.saved)
+        val candidate = checkNotNull(draft.localCandidate)
+        fun ready(): Boolean {
+            if (saved.network != routes.currentFor(saved.network)) draft.fail(Problem.NETWORK, Step.LINK)
+            else if (!activity.canReachLocalHomes()) draft.fail(Problem.PERMISSION, Step.CONFIRM_LOCAL)
+            else return true
+            return false
+        }
+        if (!ready()) return
+        draft.run(Step.LINK, { saved.forInternalAddress(candidate) }) { updated ->
+            if (!ready()) return@run
+            if (!store.rememberLocalAlias(saved, candidate)) return@run draft.fail(Problem.LOCAL_ADDRESS, Step.LINK)
+            draft.result = updated
+            go(Step.DONE)
+        }
     }
 
     private fun network() = page(R.string.network_title).apply {
@@ -526,6 +571,7 @@ internal class Onboarding(
                 draft.site?.usesHttp == true -> go(Step.SECURITY)
                 else -> previousServer()
             }
+            Step.CONFIRM_LOCAL -> go(Step.LINK)
             else -> exit()
         }
     }

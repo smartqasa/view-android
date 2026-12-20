@@ -9,6 +9,7 @@ enum class Problem(val title: Int, val detail: Int) {
     CERTIFICATE(R.string.bad_certificate, R.string.certificate_help),
     PERMISSION(R.string.permission_title, R.string.permission_help),
     ADDRESS(R.string.bad_path, R.string.path_help),
+    LOCAL_ADDRESS(R.string.no_internal, R.string.no_internal_help),
     ACCOUNT(R.string.denied, R.string.denied_help),
     REDIRECT(R.string.outside, R.string.outside_help),
     NOT_HOME(R.string.not_home, R.string.not_home_help),

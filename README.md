@@ -23,7 +23,17 @@ Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the 
 - **Most secure (recommended)** limits HTTP to the home network you choose. Select the current Wi-Fi name, Ethernet or VPN. Android needs precise location access while View is open to identify Wi-Fi. Choosing Ethernet trusts any wired connection. Choosing VPN trusts any active VPN. Away from home, View opens the same dashboard path through your approved HTTPS Link or waits for the selected network. A matching network name cannot verify the server’s identity.
 - **Less secure** tries your local HTTP address on any network without asking for location. Another network could have a different server at that same address. Only select **Allow HTTP on any network** if you accept that risk. This choice does not make a local address reachable from the internet.
 
-Change your choice in **View settings → Connection security**. Upgrading a saved HTTP connection may prompt you to choose a level once, especially if you previously allowed any network. Your sign-in, device registration and reporting choice stay saved.
+Change your choice in **View settings → Connection security** on a phone or **Back → Connection security** in Kiosk mode. Upgrading a saved HTTP connection may prompt you to choose a level once, especially if you previously allowed any network. Your sign-in, device registration and reporting choice stay saved.
+
+### Find a registered home’s local address
+
+If you originally signed in through an external HTTPS address and approved a separate Home Assistant Link, View can ask both addresses for this home’s local URL. This requires a registered device with a saved home Wi-Fi name. A Link-only setup does not have both addresses to check.
+
+1. Join the saved home Wi-Fi. Open **Connection security** as described above. If both HTTPS addresses are saved but you still need to choose Wi-Fi, select **Use local at home and remote away**, choose your Wi-Fi, then reopen **Connection security**.
+2. Tap **Find this home’s local address**. Both HTTPS connections must report matching addresses, including a private HTTP address such as `http://192.168.1.10:8123`. View checks the reported addresses without sending anything to the local server yet.
+3. Review the address and the HTTP warning. Choose **Continue with HTTP** and allow local network access if Android asks. **Go back** keeps the current connection.
+
+View keeps your dashboard path, sign-in, device registration and preferences. It uses the local address on the selected Wi-Fi and Link elsewhere. Alerts and remote controls continue over HTTPS. HTTP traffic on the LAN remains unencrypted.
 
 ## Use View
 

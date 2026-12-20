@@ -31,6 +31,10 @@
     <string name="local_title">You’re connected locally</string>
     <string name="local_info">This address works on your home network. For access away from home, set up Home Assistant Link and enter its remote address in View settings.</string>
     <string name="link_title">Connect away from home?</string>
+    <string name="find_internal">Find this home’s local address</string>
+    <string name="no_internal">Couldn’t verify a local address</string>
+    <string name="no_internal_help">Your current connection is unchanged. Check that Home Assistant reports a private HTTP address such as http://192.168.1.10:8123 and that both saved HTTPS addresses belong to this home.</string>
+    <string name="internal_detail">Use the address your signed-in home provided on your trusted Wi-Fi. This moves your existing session and device registration to the local address. Remote controls and alerts will use your approved Home Assistant Link.</string>
     <string name="link_info">Check this Home Assistant Link address before approving it. With automatic switching, View uses it when your home network is unavailable or unrecognized. If the local dashboard uses HTTP, alerts and remote controls also need this HTTPS address and internet access.\n\n%1$s</string>
     <string name="use_link">Use remote access everywhere</string>
     <string name="auto_link">Use local at home and remote away</string>
