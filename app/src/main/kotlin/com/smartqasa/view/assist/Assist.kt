@@ -31,6 +31,7 @@ internal class Assist(private val activity: AppCompatActivity) {
     private var mic: Job? = null
     private var stop: (() -> Unit)? = null
     private var conversation: String? = null
+    private var pipelineId: String? = null
     private val speech = Speech()
     private var waiting = false
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -39,9 +40,10 @@ internal class Assist(private val activity: AppCompatActivity) {
         if (ok) ask(null) else ui.status.setText(R.string.audio_denied)
     }
 
-    fun show(connection: Session) {
+    fun show(connection: Session, pipeline: String? = null) {
         if (dialog != null) return
         session = connection
+        pipelineId = pipeline
         ui = AssistBinding.inflate(activity.layoutInflater)
         dialog = MaterialAlertDialogBuilder(activity).setTitle(R.string.assist)
             .setView(ui.root).setNegativeButton(R.string.close, null)
@@ -122,9 +124,9 @@ internal class Assist(private val activity: AppCompatActivity) {
         if (voice) {
             wire.send(JSONObject().put("id", 1).put("type", "assist_pipeline/pipeline/list"))
             val list = wire.read()
-            speak = list.optJSONObject("result")?.let(Pipeline::canSpeak) == true
+            speak = list.optJSONObject("result")?.let { Pipeline.canSpeak(it, pipelineId) } == true
         }
-        wire.send(Pipeline.start(question, conversation, speak))
+        wire.send(Pipeline.start(question, conversation, speak, pipelineId))
         var handler = -1
         var audio: String? = null
         var answered = false
@@ -207,6 +209,7 @@ internal class Assist(private val activity: AppCompatActivity) {
         previous?.dismiss()
         waiting = false
         session = null
+        pipelineId = null
         conversation = null
         cancel()
     }

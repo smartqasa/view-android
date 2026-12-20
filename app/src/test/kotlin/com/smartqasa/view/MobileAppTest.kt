@@ -175,9 +175,38 @@ class MobileAppTest {
             assertEquals(id, message.getInt("id"))
             assertEquals("result", message.getString("type"))
             assertTrue(message.getBoolean("success"))
-            assertEquals(0, message.getJSONObject("result").length())
+            val capabilities = message.getJSONObject("result")
+            assertEquals(1, capabilities.length())
+            assertTrue(capabilities.getBoolean("hasAssist"))
         }
         assertEquals(Request.Refresh, FrontendAuth.request("""{"type":"getExternalAuth","payload":{"callback":"externalAuthSetToken"}}"""))
+    }
+
+    @Test fun frontendAssistCanOnlyOpenTheDialogAndReportDockPresence() {
+        fun show(options: String) = FrontendAuth.request(
+            """{"type":"externalBus","payload":{"id":8,"type":"assist/show","payload":$options}}""")
+        assertEquals(Request.ShowAssist(null), show("""{"pipeline_id":"preferred","start_listening":false}"""))
+        assertEquals(Request.ShowAssist(null), show("""{"pipeline_id":"last_used","start_listening":true}"""))
+        assertEquals(Request.ShowAssist("test-one"), show("""{"pipeline_id":"test-one"}"""))
+        assertNull(show("""{"prompt":"test","submit":true}"""))
+        assertNull(show("""{"pipeline_id":"https://example.org"}"""))
+        assertNull(show("""{"start_listening":"true"}"""))
+        assertNull(show("[]"))
+        for (visible in listOf(true, false)) {
+            assertEquals(Request.AssistDock(visible),
+                FrontendAuth.request("""{"type":"assistDock","payload":{"visible":$visible}}"""))
+        }
+        assertNull(FrontendAuth.request("""{"type":"assistDock","payload":{"visible":"true"}}"""))
+        assertNull(FrontendAuth.request("""{"type":"assist/show","payload":{"id":1}}"""))
+    }
+
+    @Test fun explicitAssistPipelineControlsBothTheRunAndSpeechSelection() {
+        val list = JSONObject("""{"preferred_pipeline":"a","pipelines":[{"id":"a"},{"id":"b","tts_engine":"example"}]}""")
+        assertFalse(Pipeline.canSpeak(list))
+        assertTrue(Pipeline.canSpeak(list, "b"))
+        assertFalse(Pipeline.canSpeak(list, "missing"))
+        assertEquals("b", Pipeline.start("test", null, false, "b").getString("pipeline"))
+        assertEquals("b", Pipeline.start(null, null, true, "b").getString("pipeline"))
     }
 
     @Test fun frontendRejectsInvalidBusMessagesAndDeviceCommands() {

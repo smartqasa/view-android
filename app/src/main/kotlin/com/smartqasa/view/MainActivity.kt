@@ -80,13 +80,7 @@ class MainActivity : AppCompatActivity() {
         ui.reload.setOnClickListener { web?.reload() ?: loadHome() }
         ui.help.setOnClickListener { signInHelp(inKiosk) }
         ui.settings.setOnClickListener { edit() }
-        ui.assist.setOnClickListener {
-            val saved = config ?: return@setOnClickListener
-            val site = selected ?: return@setOnClickListener
-            if (saved.credential.isNullOrEmpty()) {
-                Toast.makeText(this, R.string.reconnect, Toast.LENGTH_LONG).show()
-            } else assist.show(Session(this, saved, site))
-        }
+        ui.assist.setOnClickListener { openHomeAssist(null) }
         ui.retry.setOnClickListener { if (issue == Problem.SESSION) reauthenticate() else loadHome() }
         ui.options.setOnClickListener { if (inKiosk) controls() else edit() }
 
@@ -187,7 +181,12 @@ class MainActivity : AppCompatActivity() {
         ui.browser.addView(view)
         DashboardClient(
             home, inKiosk, ::offline,
-            loading = { if (web === view) loading(it) },
+            loading = { started ->
+                if (web === view) {
+                    if (started) ui.assist.isVisible = true
+                    loading(started)
+                }
+            },
             problem = { if (web === view) showProblem(it) },
             external = { if (web === view && !inKiosk) confirmExternal(it) },
             blocked = { Toast.makeText(this, R.string.blocked, Toast.LENGTH_SHORT).show() },
@@ -198,6 +197,8 @@ class MainActivity : AppCompatActivity() {
             FrontendAuth.install(view, lifecycleScope, saved, home,
                 current = { web === view && saved.route(currentNetwork())?.origin == home.origin },
                 problem = ::showProblem,
+                showAssist = ::openHomeAssist,
+                assistDock = { present -> ui.assist.isVisible = !present },
                 signedOut = {
                     val ended = saved.copy(credential = "")
                     config = ended
@@ -210,6 +211,16 @@ class MainActivity : AppCompatActivity() {
         loading(true)
         view.loadUrl(if (saved.credential == null) home.url else home.forFrontend())
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startMobile()
+    }
+
+    private fun openHomeAssist(pipeline: String?) {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus()) return
+        val saved = config ?: return
+        val site = selected ?: return
+        if (web == null || saved.route(currentNetwork())?.origin != site.origin) return
+        if (saved.credential.isNullOrEmpty()) {
+            Toast.makeText(this, R.string.reconnect, Toast.LENGTH_LONG).show()
+        } else assist.show(Session(this, saved, site), pipeline)
     }
 
     private fun startMobile() {

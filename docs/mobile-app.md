@@ -28,7 +28,11 @@ Only these diagnostic values go in sensor updates. Wi-Fi names, URLs, conversati
 
 ## Assist
 
-View sends typed questions over the authenticated [Assist WebSocket pipeline](https://contributors.home-assistant.io/core/internals/assist-pipelines/). It continues the conversation until the panel closes. The server chooses the preferred pipeline and enforces the user’s permissions.
+Compatible Dash versions place the microphone in the bottom dock. A `smartqasa-assist-dock` window event with a Boolean detail tells View when that control is present. View hides its floating shortcut while the dock provides one and restores it on departure. Older dashboards retain the floating shortcut.
+
+The [Home Assistant Assist action](https://www.home-assistant.io/dashboards/actions/) opens View’s native dialog through `assist/show` while View is in the foreground. Opening the dialog cannot send a prompt, grant permission or start recording, even if the action asks to listen immediately. In a browser, Home Assistant supplies its own dialog.
+
+View sends typed questions over the authenticated [Assist WebSocket pipeline](https://contributors.home-assistant.io/core/internals/assist-pipelines/). It continues the conversation until the panel closes. A specific pipeline ID applies to that dialog. Dash uses the preferred pipeline. View also uses the server preference for `last_used` since it does not store pipeline history. Home Assistant enforces the signed-in user’s permissions.
 
 **Tap to talk** requests microphone access in context. After the server indicates readiness, View sends 16 kHz mono PCM to that same server. Press **Stop listening** to end the input, or **Cancel** to stop the request. Recording stops on a speech endpoint, cancellation, closing, backgrounding or the 30-second recording limit. Cancelling cannot undo an action already taken by Home Assistant. Spoken requests display the transcription and reply. Configured speech output plays from the same home’s TTS proxy. No wake word, background recorder, external transcription service or Android assistant role is added.
 

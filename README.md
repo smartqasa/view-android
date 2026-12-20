@@ -29,7 +29,9 @@ View follows your device’s light or dark setting and uses SmartQasa Dash’s d
 
 ### Assist and device status
 
-Tap **Assist** on the dashboard in either mode. Type a question or tap **Tap to talk**. Allow microphone access only if you want voice. Use **Stop listening** to finish or **Cancel** to stop the active request. Your home’s preferred Assist pipeline controls speech processing, actions and responses. A pipeline may use a cloud provider chosen by the owner.
+In Phone or Kiosk mode, tap the **Assist** microphone in a compatible SmartQasa Dash dock. View shows its own **Assist** button when the dock shortcut is absent. You can also use a Home Assistant dashboard’s Assist action.
+
+Type a question or choose **Tap to talk**. Allow microphone access only if you want voice. Use **Stop listening** to finish or **Cancel** to stop the active request. Your home’s preferred Assist pipeline controls speech processing, actions and responses unless the dashboard specifies a pipeline. A pipeline may use a cloud provider chosen by the owner.
 
 A registered device can report battery, charging, screen activity, display mode and last check-in. Turn **Share device status with this home** off during naming or in settings to stop updates. There is no background tracking or always-on listening. See [Mobile App setup and reporting](docs/mobile-app.md).
 
