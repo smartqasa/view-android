@@ -21,6 +21,7 @@ import com.smartqasa.view.Configuration
 import com.smartqasa.view.R
 import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.AlertService
+import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.mobile.Outcome
 
 /** Nested settings and PIN dialogs must never outlive the current controls session. */
@@ -121,6 +122,14 @@ internal class Controls(
             if (mode.kiosk) row(R.string.remote_display, toggleLabel(saved.remoteDisplay)) { remote(saved, false) }
             row(R.string.remote_audio, toggleLabel(saved.remoteAudio)) { remote(saved, true) }
             row(R.string.maintenance, toggleLabel(saved.commands), maintenance)
+            if (ManagedDevice(activity).isOwner()) {
+                section(R.string.management)
+                row(R.string.device_owner, label(R.string.owner_active)) {
+                    MaterialAlertDialogBuilder(activity).setTitle(R.string.owner_active)
+                        .setMessage(R.string.owner_detail).setPositiveButton(R.string.close, null)
+                        .show().inControls(activity)
+                }
+            }
             if (mode.kiosk) {
                 section(R.string.protection_section)
                 row(R.string.safety, action = protect)

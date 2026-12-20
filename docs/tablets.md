@@ -2,6 +2,8 @@
 
 Choose **Kiosk** and confirm **Use Kiosk**. Declining keeps your previous choice. Use a separate, non-admin Home Assistant account for a shared screen. Both display modes share the same signed-in session. View's PIN protects local controls. Home Assistant still determines what the dashboard user can do.
 
+If View needs device-owner privileges for remote reboot or managed-device recovery, read the [QR enrollment guide](provisioning.md) before initial Android setup. Existing tablets may already have an owner.
+
 ## Device settings
 
 Swipe in from an edge to reveal navigation if needed. Use **Back → Device settings** in Kiosk or **View settings → Device settings** in Phone. The controls also work locally without a network. Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).

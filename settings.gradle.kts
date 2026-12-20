@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "View Android"
-include(":app", ":core")
+include(":app", ":core", ":provisioning")

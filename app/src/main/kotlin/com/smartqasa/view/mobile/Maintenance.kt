@@ -9,13 +9,14 @@ import com.smartqasa.view.Configuration
 import com.smartqasa.view.kiosk.Sound
 import org.json.JSONObject
 
-/** No enrollment flow. This receiver is useful only when an administrator has provisioned View. */
+/** Android assigns this receiver during managed setup. View never claims ownership itself. */
 class ViewAdmin : DeviceAdminReceiver()
 
 internal class ManagedDevice(private val context: Context) {
     private val manager = context.getSystemService(DevicePolicyManager::class.java)
     private val admin = ComponentName(context, ViewAdmin::class.java)
-    fun canReboot() = manager != null && manager.isDeviceOwnerApp(context.packageName) && manager.isAdminActive(admin)
+    fun isOwner() = manager != null && manager.isDeviceOwnerApp(context.packageName) && manager.isAdminActive(admin)
+    fun canReboot() = isOwner()
     fun requestReboot(): Outcome {
         if (!canReboot()) return Outcome.UNSUPPORTED
         return try {

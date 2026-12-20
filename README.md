@@ -49,6 +49,10 @@ With **Kiosk** configured, use **Back → Use View as Home app** and confirm in 
 
 To switch back, open **Back → Change Home app** and choose your usual launcher. **Exit to phone mode** also guides you through this if View is still Home. Cancel to keep your current selection. Device settings provide a separate route under **Apps → Default apps → Home app**. See [recovery and managed tablets](docs/tablets.md).
 
+### Enroll a dedicated device
+
+An installer can [generate a provisioning QR and printable card](docs/provisioning.md) for an authorized, unconfigured Android tablet. Android handles management consent and installation. View accepts fully managed enrollment only. Verify **Device settings → Device owner → SmartQasa View** after setup. Kiosk, the Home app, lockdown and remote maintenance each remain separate choices. For personal devices use ordinary installation.
+
 ### Trouble connecting
 
 | Problem | What to try |
@@ -68,7 +72,7 @@ Use Android Studio with JDK 21 or 25, Android SDK Platform 37.0, Build-Tools 36.
 Open this repository’s root in Studio, sync Gradle, select **app** and run on a virtual device. For a command-line build, set `JAVA_HOME` to your JDK and `ANDROID_HOME` to your SDK. Studio also recognizes the local SDK path in its generated `local.properties`.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew :core:test :app:testDebugUnitTest :provisioning:test :app:lintDebug :app:assembleDebug
 ```
 
 On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`. The debug APK is in `app/build/outputs/apk/debug/`. No server credentials, cloud accounts or release keys are required to build. GitHub Actions runs the same checks on main and on pull requests. It does not publish an APK or deploy anything.
@@ -77,7 +81,8 @@ On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`. The debug APK
 
 - `core` contains platform-independent address validation, navigation, nearby home suggestions and display settings.
 - `app` owns setup, Android network discovery, WebView and resource-based light/dark styling. Android’s splash hands off to a skippable native animation while the screen loads. Disabling system animations skips the custom motion.
-- `app/.../kiosk` contains display, volume, motion, recovery, Home and managed lock task controls. Provisioning a managed device remains an administrator task.
+- `app/.../kiosk` contains display, volume, motion, recovery, Home and managed lock task controls. `app/.../provisioning` responds to Android's system setup callbacks.
+- `provisioning` is a desktop installer tool. Its QR encoder and SDK checks stay out of the Android APK.
 - [Development and test notes](docs/development.md) describe the trust boundaries and emulator checks. [Companion review](docs/companion-review.md) explains how to evaluate upstream improvements selectively.
 
 ## Roadmap

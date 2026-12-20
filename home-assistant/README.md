@@ -69,7 +69,7 @@ With finder enabled, View recognizes a [Companion alarm notification](https://co
 | `clear_cache` | Clears WebView’s memory and disk resource cache and reloads. Leaves cookies, site storage, login and settings intact. Android shares this cache across WebViews in this app. |
 | `reboot` | Requests an Android device reboot. It does not restart Home Assistant. View must already be an active, authorized Android device owner. Ordinary devices report unsupported. |
 
-View declares a permission-protected device admin receiver. It never enrolls itself, elevates privileges or tries another reboot mechanism. Android can refuse the [official reboot request](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#reboot(android.content.ComponentName)), including during a call. Only an administrator working with a managed test device should evaluate this feature.
+Android can refuse the [official reboot request](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#reboot(android.content.ComponentName)), including during a call. [Device Owner enrollment](../docs/provisioning.md) is a separate local installer operation. Home Assistant cannot grant ownership. A new check-in alone cannot prove a reboot occurred.
 
 ## Call directly
 

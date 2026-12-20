@@ -1,4 +1,8 @@
 <resources>
+    <string name="management">Device management</string>
+    <string name="device_owner">Device owner</string>
+    <string name="owner_active">SmartQasa View</string>
+    <string name="owner_detail">Android has confirmed View as the device owner. You can allow remote maintenance to receive reboot requests. To restrict other apps, choose Kiosk and open Kiosk protection. Contact your administrator before removing View or resetting this device.</string>
     <string name="display_section">Display</string>
     <string name="messages_section">Notifications</string>
     <string name="remote_section">Home Assistant controls</string>
