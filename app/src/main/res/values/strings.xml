@@ -22,7 +22,7 @@
     <string name="close">Close</string>
     <string name="http_title">Use an unencrypted connection?</string>
     <string name="http_warning">Anyone who can intercept traffic to %1$s could read or change your sign-in details, session tokens, dashboard actions, device status and Assist messages or audio. Use HTTPS whenever possible. Only continue on a trusted local network.</string>
-    <string name="http_accept">Use local HTTP</string>
+    <string name="http_accept">Choose home network</string>
     <string name="display_mode">Display mode</string>
     <string name="phone">Phone</string>
     <string name="kiosk">Kiosk</string>

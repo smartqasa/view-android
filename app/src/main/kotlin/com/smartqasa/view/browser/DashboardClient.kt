@@ -47,6 +47,10 @@ class DashboardClient(
     }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        if (!permitted()) {
+            problem(Problem.NETWORK)
+            return true
+        }
         val url = request.url.toString()
         if (returned != null && url.startsWith(Authorization.RETURN)) {
             if (request.isForMainFrame && request.method == "GET" &&
@@ -64,7 +68,11 @@ class DashboardClient(
 
     // WebView skips shouldOverrideUrlLoading for POST. This callback runs off the UI thread.
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-        if (returned != null && request.url.toString().startsWith(Authorization.RETURN) || !permitted()) {
+        if (!permitted()) {
+            view.post { problem(Problem.NETWORK) }
+            return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(byteArrayOf()))
+        }
+        if (returned != null && request.url.toString().startsWith(Authorization.RETURN)) {
             return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(byteArrayOf()))
         }
         if (!request.isForMainFrame && request.url.scheme != "http") return null
@@ -74,7 +82,10 @@ class DashboardClient(
     }
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-        if (home.navigate(url, kiosk, false) != Navigation.IN_VIEW) {
+        if (!permitted()) {
+            view.stopLoading()
+            problem(Problem.NETWORK)
+        } else if (home.navigate(url, kiosk, false) != Navigation.IN_VIEW) {
             view.stopLoading()
             problem(Problem.REDIRECT)
         } else loading(true)

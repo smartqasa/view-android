@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class Step {
-    MODE, WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, NAME, UNAVAILABLE, LOCAL, LINK, SECURITY, NETWORK, DONE
+    MODE, WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, NAME, UNAVAILABLE, LOCAL, LINK, NETWORK, DONE
 }
 
 /** Draft state survives rotation and theme changes, never process death. No credentials in saved state. */
@@ -42,7 +42,7 @@ internal class SetupState : ViewModel() {
     var remote: String? = null
     var auto = false
     var networkWarning = false
-    var networkBack = Step.SECURITY
+    var trustedNetwork: String? = null
     var failure = Problem.SERVER
     var retry = Step.LOGIN
     var result: Configuration? = null
@@ -60,7 +60,7 @@ internal class SetupState : ViewModel() {
         manual = existing?.dashboard?.url.orEmpty()
         go(when {
             networkOnly && remote != null -> Step.LINK
-            networkOnly -> Step.SECURITY
+            networkOnly -> Step.NETWORK
             signInAgain -> Step.LOGIN
             existing != null -> Step.WELCOME
             else -> Step.MODE
@@ -84,6 +84,7 @@ internal class SetupState : ViewModel() {
         directEntry = false
         fromManual = false
         networkWarning = false
+        trustedNetwork = null
         auto = false
     }
 

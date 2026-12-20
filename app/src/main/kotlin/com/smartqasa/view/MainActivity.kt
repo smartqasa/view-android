@@ -2,6 +2,7 @@ package com.smartqasa.view
 
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Bundle
@@ -78,14 +79,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var setup: Onboarding
     private var issue: Problem? = null
     private var selected: Dashboard? = null
+    private var attemptedOrigin: String? = null
     private val assist = Assist(this)
     private val routes by lazy { HomeRoutes(this, lifecycle) }
     private val mobile by lazy { MobileApp(this, routes, ::maintenance) { screen.state } }
     private val watcher = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = recheck()
+        override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = recheck()
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = recheck()
         override fun onLost(network: Network) = recheck()
         private fun recheck() {
-            runOnUiThread { if (!isDestroyed && !isFinishing) checkRoute() }
+            runOnUiThread {
+                if (!isFinishing && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) checkRoute()
+            }
         }
     }
     private val homeApp = HomeApp(this, ::exitToPhone)
@@ -115,6 +121,10 @@ class MainActivity : AppCompatActivity() {
         ui.assist.setOnClickListener { openHomeAssist(null) }
         ui.retry.setOnClickListener {
             when {
+                issue == Problem.NETWORK && config?.needsHomeNetwork == true -> {
+                    fun choose() = setup.start(config, networkOnly = true)
+                    if (inKiosk) protection.pin.authorize(::choose) else choose()
+                }
                 issue != Problem.SESSION -> loadHome()
                 inKiosk -> protection.pin.authorize(::reauthenticate)
                 else -> reauthenticate()
@@ -218,7 +228,12 @@ class MainActivity : AppCompatActivity() {
         disposeBrowser()
         issue = null
         ui.problem.isVisible = false
-        val home = routes.resolve(saved) ?: return showProblem(Problem.NETWORK)
+        val home = routes.resolve(saved)
+        attemptedOrigin = home?.origin
+        if (home == null) {
+            if (saved.needsHomeNetwork && !canReachLocalHomes()) return showProblem(Problem.PERMISSION)
+            return showProblem(Problem.NETWORK)
+        }
         selected = home
         ui.origin.text = home.origin
         if (home.local && !canReachLocalHomes()) return showProblem(Problem.PERMISSION)
@@ -241,10 +256,15 @@ class MainActivity : AppCompatActivity() {
                     loading(started)
                 }
             },
-            problem = { if (web === view) showProblem(it) },
+            problem = { reason ->
+                if (web === view) {
+                    if (reason == Problem.NETWORK) checkRoute()
+                    if (web === view) showProblem(reason)
+                }
+            },
             external = { if (web === view && !inKiosk) confirmExternal(it) },
             blocked = { Toast.makeText(this, R.string.blocked, Toast.LENGTH_SHORT).show() },
-            permitted = { saved.network == null || routes.resolve(saved)?.origin == home.origin },
+            permitted = { routes.resolve(saved)?.origin == home.origin },
         ).attach(view)
         if (saved.credential != null) {
             if (saved.credential.isEmpty()) return showProblem(Problem.SESSION)
@@ -364,12 +384,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkRoute() {
+        if (setup.active) return setup.checkRoute()
         val saved = config ?: return
-        if (editing || setup.active) return
+        if (editing) return
+        if (web == null && issue == null) return loadHome()
         if (issue == Problem.OFFLINE && !offline()) return loadHome()
-        if (issue != null && issue != Problem.NETWORK) return
-        if ((saved.network != null || saved.remote != null) &&
-            routes.resolve(saved)?.origin != selected?.origin) loadHome()
+        if (saved.network == null && saved.remote == null) return
+        // A failed page has no WebView. Still switch origins when leaving or returning home.
+        val next = routes.resolve(saved)?.origin
+        if (next != attemptedOrigin || issue == Problem.NETWORK && next != null) loadHome()
     }
 
     private fun offline() = getSystemService(ConnectivityManager::class.java).activeNetwork == null
@@ -384,8 +407,10 @@ class MainActivity : AppCompatActivity() {
     private fun showProblem(problem: Problem) {
         disposeBrowser()
         issue = problem
+        val choose = problem == Problem.NETWORK && config?.needsHomeNetwork == true
         ui.problemTitle.setText(problem.title)
-        ui.problemDetail.setText(problem.detail)
+        ui.problemDetail.setText(if (choose) R.string.upgrade_network_help else problem.detail)
+        ui.retry.setText(if (choose) R.string.choose_network else R.string.retry)
         ui.problem.isVisible = true
         recovery.error(problem)
     }
@@ -463,8 +488,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        setup.resume()
         checkRoute()
+        setup.resume()
         web?.onResume()
         screen.resume()
         if (inKiosk) protection.resume()
@@ -501,7 +526,10 @@ class MainActivity : AppCompatActivity() {
         if (inKiosk) { device.close(); kioskDialog?.dismiss() }
         assist.close()
         mobile.stop()
-        setup.stop()
+        // A paused WebView may retain active sockets. Recreate HTTP sessions only after
+        // checking the foreground network again, including after the device sleeps.
+        if (selected?.usesHttp == true) disposeBrowser()
+        setup.background()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(watcher)
         super.onStop()
     }
@@ -515,6 +543,7 @@ class MainActivity : AppCompatActivity() {
         recovery.stop()
         val previous = web ?: return
         web = null
+        previous.stopLoading()
         ui.browser.removeView(previous)
         Handler(mainLooper).post { previous.destroy() }
     }

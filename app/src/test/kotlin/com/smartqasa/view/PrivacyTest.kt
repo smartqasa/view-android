@@ -174,7 +174,7 @@ class PrivacyTest {
         assertEquals(home.url, routes.resolve(Configuration(home, DisplayMode()))?.url)
         routes.resolve(saved.copy(network = HomeNetwork.ETHERNET))
         routes.resolve(saved.copy(network = HomeNetwork.VPN))
-        routes.resolve(saved.copy(network = HomeNetwork.ANY))
+        routes.resolve(saved.copy(network = "any"))
         assertEquals(0, reads)
         assertEquals(wifi, routes.forSetup())
         assertEquals(local.url, routes.resolve(saved)?.url)

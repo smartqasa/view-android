@@ -52,7 +52,7 @@ class MobileAppTest {
                 server.enqueue(MockResponse.Builder().code(status).body(body).build())
             }
             val local = checkNotNull(Dashboard.forSetup("http://127.0.0.1:" + server.port))
-            val api = HomeAssistant(local)
+            val api = HomeAssistant(local) {} // Isolated loopback fixture.
             reply("""{"access_token":"fixture","refresh_token":"only-test-data","expires_in":1800}""")
             reply("""{"version":"2026.12","components":["mobile_app"]}""")
             val grant = api.authorize("synthetic code")

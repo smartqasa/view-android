@@ -49,19 +49,28 @@ object HomeNetwork {
     const val WIFI = "wifi:"
     const val VPN = "vpn"
     const val ETHERNET = "ethernet"
-    const val ANY = "any"
+    private const val WIRED = "ethernet:"
 
     fun wifi(name: String?): String? = name?.takeIf {
         it.isNotBlank() && it != "<unknown ssid>" && it.none(Char::isISOControl)
     }?.let { WIFI + it }
 
+    // Match the connected subnet and gateway, not the changing DHCP lease or every Ethernet cable.
+    fun wired(subnet: String, gateway: String?) = "$WIRED$subnet/${gateway.orEmpty()}"
+
+    fun isWired(value: String?) = value?.startsWith(WIRED) == true && value.length > WIRED.length
+
+    fun trusted(value: String?): Boolean = isWired(value) ||
+        (value?.startsWith(WIFI) == true && wifi(value.removePrefix(WIFI)) == value)
+
     fun route(home: Dashboard, policy: String?, network: String?, link: String?): Dashboard? {
-        // A missing policy is the original, single-address web profile or an HTTPS-only connection.
-        val atHome = network != null && network != ANY && network == policy
+        // Old "any", missing and transport-only rules never authorize cleartext traffic.
+        val atHome = network != null && network == policy &&
+            (trusted(policy) || (!home.usesHttp && (policy == ETHERNET || policy == VPN)))
         if (link != null && !atHome) {
             return linkOrigin(link)?.let { Dashboard.forSetup(it + home.path) }
         }
-        if (home.usesHttp && policy != null && policy != ANY && !atHome) return null
+        if (home.usesHttp && !atHome) return null
         return home
     }
 }

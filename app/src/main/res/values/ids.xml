@@ -10,9 +10,6 @@
     <item type="id" name="learn" />
     <item type="id" name="retrySearch" />
     <item type="id" name="name" />
-    <item type="id" name="security" />
-    <item type="id" name="trusted" />
-    <item type="id" name="lessSecure" />
     <item type="id" name="homeWifi" />
     <item type="id" name="homeEthernet" />
     <item type="id" name="homeVpn" />

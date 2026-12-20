@@ -9,12 +9,17 @@
 1. Choose **Phone** for regular browsing or **Kiosk** for a dedicated display. Kiosk asks for confirmation. **Go back** cancels without starting setup.
 2. Tap **Find my Home Assistant server** and allow nearby access when Android asks. Choose a server you recognize and check its address with the owner. Discovery never signs you in.
 3. To skip discovery or if nothing appears, tap **Enter address manually**. You can paste an address with its dashboard path. Away from home, paste the remote address from **Home Assistant → Settings → Home Assistant Link → Remote access**. Older versions call this Home Assistant Cloud. See [Nabu Casa’s guide](https://support.nabucasa.com/hc/en-us/articles/40244529243037-How-the-companion-apps-use-Home-Assistant-Link).
-4. Sign in on Home Assistant’s page. Name the device and choose **Register and share status**, or uncheck **Share device status with this home** and choose **Register device**. New connections require Home Assistant’s Mobile App integration. If registration fails, check the integration and retry. Your previous setup stays saved until the new connection is complete.
-5. Follow the connection choices your server offers. For an unencrypted local address, choose **Most secure** and identify a trusted home network. If Home Assistant offers a verified-format Link address, check it before choosing remote access or automatic switching.
+4. For local HTTP, check the address and tap **Choose home network** while at home. Confirm the connected Wi-Fi name or the current Ethernet network. Android needs precise location permission to identify Wi-Fi. Ethernet works without it. If View cannot identify the network, use HTTPS or reconnect to the home network before signing in.
+5. Sign in on Home Assistant’s page. Name the device and choose **Register and share status**, or uncheck **Share device status with this home** and choose **Register device**. New connections require Home Assistant’s Mobile App integration. If registration fails, check the integration and retry. Your previous setup stays saved until the new connection is complete.
+6. If Home Assistant offers an HTTPS Link address, verify it. Choose **Use local at home and remote away** to switch automatically, **Use remote access everywhere** for an HTTPS-only connection, or **Keep my current address** for local access only.
 
 The next launch opens the saved dashboard. Use **View settings → Dashboard path** to choose a different route. Use **Connect to another address** for a new server or a changed remote URL. View keeps one active home.
 
 Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the full address including `http://` and port. View asks before opening a new unencrypted origin. Anyone able to intercept this traffic could see or change it, including your login. Never paste a password, token or sign-in link into setup.
+
+**When you leave home**, View stops using local HTTP. Automatic switching opens the same dashboard path through your approved HTTPS Link and switches back when you return. Without an approved Link, View waits for your home network. A VPN alone never enables HTTP. Network names and wired network addresses can repeat in other places and cannot authenticate a server.
+
+**Upgrading a saved HTTP connection** may prompt you to choose your home network once, especially if you previously allowed any network. Your existing sign-in, registration and reporting choice stay saved. To change the network later, use **View settings → Connection security**.
 
 ## Use View
 

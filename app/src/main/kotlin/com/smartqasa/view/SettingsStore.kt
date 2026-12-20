@@ -39,10 +39,9 @@ class Configuration(
     ) = Configuration(dashboard, display, credential, network, remote, webhook, reports, commands, remoteDisplay,
         remoteAudio, display.kiosk && remoteUpdates, beta, display.kiosk && overnight)
 
-    fun route(current: String?): Dashboard? {
-        if (dashboard.usesHttp && credential != null && network == null && remote == null) return null
-        return HomeNetwork.route(dashboard, network, current, remote)
-    }
+    val needsHomeNetwork get() = dashboard.usesHttp && !HomeNetwork.trusted(network) && linkOrigin(remote) == null
+
+    fun route(current: String?) = HomeNetwork.route(dashboard, network, current, remote)
 
     /** Keep the dashboard on its own route. Push may only use an approved HTTPS origin. */
     fun controlRoute(current: String?): Dashboard? {

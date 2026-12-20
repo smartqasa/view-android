@@ -126,9 +126,7 @@ object FrontendAuth {
                 val result = runCatching {
                     withContext(Dispatchers.IO) {
                         val secret = Vault.open(checkNotNull(config.credential), config.dashboard.origin, config.remote)
-                        if (routes.resolve(config)?.origin != site.origin)
-                            throw ConnectionFailure(Problem.NETWORK)
-                        val api = HomeAssistant(site)
+                        val api = HomeAssistant(site) { routes.check(config, site) }
                         if (revoke) {
                             api.revoke(secret)
                             null

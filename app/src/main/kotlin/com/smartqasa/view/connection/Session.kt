@@ -3,7 +3,6 @@ package com.smartqasa.view.connection
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.Dashboard
-import com.smartqasa.view.discovery.canReachLocalHomes
 import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -22,11 +21,8 @@ import org.json.JSONObject
 /** Each operation stays on the same approved origin even when the active network changes. */
 internal class Session(private val routes: HomeRoutes, val config: Configuration, val site: Dashboard,
     private val push: Boolean = false) {
-    val api = HomeAssistant(site)
-    fun checkRoute() {
-        if (routes.resolve(config, push)?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
-        if (site.local && !routes.app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
-    }
+    val api = HomeAssistant(site, ::checkRoute)
+    fun checkRoute() = routes.check(config, site, push)
 
     fun hook(): String {
         checkRoute()

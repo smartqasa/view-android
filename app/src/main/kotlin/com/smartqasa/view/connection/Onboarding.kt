@@ -40,6 +40,7 @@ internal class Onboarding(
     private val main = Handler(Looper.getMainLooper())
     private var search: HomeSearch? = null
     private var login: WebView? = null
+    private var shownNetwork: String? = null
     private val kiosk get() = draft.mode?.kiosk == true
     private val offline get() = activity.getSystemService(ConnectivityManager::class.java).activeNetwork == null
     private val denied = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -91,7 +92,6 @@ internal class Onboarding(
                 action(R.id.next, R.string.next, true) { afterLocal() }
             }
             Step.LINK -> linkChoice()
-            Step.SECURITY -> security()
             Step.NETWORK -> network()
             Step.DONE -> {
                 val result = checkNotNull(draft.result)
@@ -213,10 +213,14 @@ internal class Onboarding(
                     (saved.dashboard.origin == home.origin || saved.remote == home.origin)) saved.reports else true
             }
             draft.webhook = null
+            draft.grant = null
+            draft.authOrigin = null
+            draft.trustedNetwork = null
+            draft.networkWarning = false
             draft.site = home
             draft.remote = null
             draft.auto = false
-            go(Step.LOGIN)
+            go(if (home.usesHttp) Step.NETWORK else Step.LOGIN)
         }
         if (manual && !home.usesHttp) return proceed()
         val warning = if (home.usesHttp) R.string.http_warning else R.string.known_home
@@ -228,12 +232,19 @@ internal class Onboarding(
             .show()
     }
 
+    // Capture an immutable policy for WebView and worker threads. Never move a login grant
+    // between origins, even when the saved home has an approved HTTPS alternative.
+    private fun loginTarget(): Configuration = if (draft.reauth) checkNotNull(draft.saved)
+        else Configuration(checkNotNull(draft.site), checkNotNull(draft.mode), network = draft.trustedNetwork)
+
     private fun signIn() {
-        val home = if (draft.reauth) {
-            routes.resolve(draft.saved) ?: return draft.fail(Problem.NETWORK)
-        } else checkNotNull(draft.site)
+        val target = loginTarget()
+        val home = routes.resolve(target) ?: return draft.fail(Problem.NETWORK)
         if (offline) return draft.fail(Problem.OFFLINE)
         if (home.local && !activity.canReachLocalHomes()) return draft.fail(Problem.PERMISSION)
+        draft.authOrigin = home.origin
+        draft.grant = null
+        draft.webhook = null
         val request = Authorization(home)
         val ui = SignInBinding.inflate(activity.layoutInflater)
         activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
@@ -262,22 +273,22 @@ internal class Onboarding(
                     val code = request.consume(url)
                     when {
                         code == null -> draft.fail(Problem.SESSION)
-                        draft.reauth && routes.resolve(draft.saved)?.origin != home.origin ->
-                            draft.fail(Problem.NETWORK)
-                        else -> authorize(home, code)
+                        routes.resolve(target)?.origin != home.origin -> draft.fail(Problem.NETWORK)
+                        else -> authorize(target, home, code)
                     }
                 }
             },
-            permitted = { !draft.reauth || routes.resolve(draft.saved)?.origin == home.origin },
+            permitted = { routes.resolve(target)?.origin == home.origin },
         ).attach(web)
         loading(true)
         web.loadUrl(request.url)
     }
 
-    private fun authorize(site: Dashboard, code: String) {
-        draft.run(Step.LOGIN, { HomeAssistant(site).authorize(code) }) { grant ->
+    private fun authorize(target: Configuration, site: Dashboard, code: String) {
+        val api = HomeAssistant(site) { routes.check(target, site) }
+        draft.run(Step.LOGIN, { api.authorize(code) }) { grant ->
+            if (routes.resolve(target)?.origin != site.origin) return@run draft.fail(Problem.NETWORK)
             draft.grant = grant
-            draft.authOrigin = site.origin
             if (draft.legacySignIn) finish(draft.saved?.network, draft.saved?.remote)
             else if (grant.canRegister) draft.go(Step.NAME)
             else draft.go(Step.UNAVAILABLE)
@@ -310,14 +321,18 @@ internal class Onboarding(
             }
             val grant = checkNotNull(draft.grant)
             val original = checkNotNull(draft.site)
-            val selected = if (draft.reauth) routes.resolve(draft.saved) else original
+            val target = loginTarget()
+            val selected = routes.resolve(target)
             if (selected == null || selected.origin != draft.authOrigin) {
                 draft.fail(Problem.NETWORK)
                 return@action
             }
-            val api = HomeAssistant(selected)
+            val api = HomeAssistant(selected) { routes.check(target, selected) }
             val id = store.installationId(original.origin)
-            draft.run(Step.NAME, { api.register(grant, name, id) }, ::afterRegistration)
+            draft.run(Step.NAME, { api.register(grant, name, id) }) {
+                if (routes.resolve(target)?.origin != selected.origin) draft.fail(Problem.NETWORK)
+                else afterRegistration(it)
+            }
         }
         reporting.setOnCheckedChangeListener { _, checked ->
             draft.reports = checked
@@ -342,58 +357,78 @@ internal class Onboarding(
     }
 
     private fun afterLocal() {
-        if (draft.site?.usesHttp == true) draft.go(Step.SECURITY)
-        else finish(null, null)
+        if (draft.networkEdit && draft.site?.usesHttp == true) go(Step.NETWORK)
+        else finish(draft.trustedNetwork, null)
     }
 
     private fun linkChoice() = page(R.string.link_title).apply {
         copy(activity.getString(R.string.link_info, draft.remote))
-        action(R.id.alwaysLink, R.string.use_link, true) { finish(null, draft.remote) }
-        action(R.id.linkChoice, R.string.auto_link) {
+        action(R.id.linkChoice, R.string.auto_link, true) {
             draft.auto = true
-            pickNetwork(Step.LINK)
+            if (draft.trustedNetwork != null) finish(draft.trustedNetwork, draft.remote)
+            else go(Step.NETWORK)
         }
+        action(R.id.alwaysLink, R.string.use_link) { finish(null, draft.remote) }
         link(R.id.onlyHome, R.string.only_local) {
             draft.auto = false
             afterLocal()
         }
     }
 
-    private fun security() = page(R.string.secure_title).apply {
-        copy(text(R.string.secure_info))
-        action(R.id.trusted, R.string.trusted, true) { pickNetwork(Step.SECURITY) }
-        action(R.id.lessSecure, R.string.less_secure) {
-            MaterialAlertDialogBuilder(activity)
-                .setTitle(R.string.less_secure)
-                .setMessage(R.string.less_detail)
-                .setPositiveButton(R.string.allow_any) { _, _ -> finish(HomeNetwork.ANY, null) }
-                .setNegativeButton(R.string.go_back, null)
-                .show()
-        }
-    }
-
-    private fun pickNetwork(back: Step) {
-        draft.networkWarning = false
-        draft.networkBack = back
-        go(Step.NETWORK)
-    }
-
     private fun network() = page(R.string.network_title).apply {
-        copy(text(R.string.network_detail))
+        val site = checkNotNull(draft.site)
+        if (site.usesHttp) copy(activity.getString(R.string.http_network, site.origin), R.color.warning)
         val current = routes.forSetup()
-        if (draft.networkWarning) copy(text(R.string.ssid_missing), R.color.warning)
-        fun trust(id: String) = finish(id, draft.remote.takeIf { draft.auto })
-        if (current?.startsWith(HomeNetwork.WIFI) == true) {
-            button(R.id.homeWifi, activity.getString(R.string.trust_wifi, current.removePrefix(HomeNetwork.WIFI)), true) {
-                if (routes.forSetup() == current) trust(current) else render()
-            }
-        } else {
-            action(R.id.homeWifi, R.string.ssid_permission, true) {
-                location.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+        shownNetwork = current
+        fun trust(id: String) {
+            if (routes.forSetup() != id) return render()
+            if (draft.networkEdit || draft.auto) finish(id, draft.remote.takeIf { draft.auto })
+            else {
+                draft.trustedNetwork = id
+                go(Step.LOGIN)
             }
         }
-        action(R.id.homeEthernet, R.string.trust_ethernet) { trust(HomeNetwork.ETHERNET) }
-        action(R.id.homeVpn, R.string.trust_vpn) { trust(HomeNetwork.VPN) }
+        when {
+            current == HomeNetwork.VPN -> {
+                if (site.usesHttp) copy(text(R.string.http_vpn))
+                else action(R.id.homeVpn, R.string.trust_vpn, true) { trust(current) }
+            }
+            current != null && HomeNetwork.isWired(current) -> {
+                copy(text(R.string.wired_detail))
+                action(R.id.homeEthernet, R.string.trust_ethernet, true) { trust(current) }
+            }
+            else -> {
+                copy(text(R.string.network_detail))
+                if (current?.startsWith(HomeNetwork.WIFI) == true) {
+                    button(R.id.homeWifi, activity.getString(R.string.trust_wifi, current.removePrefix(HomeNetwork.WIFI)), true) {
+                        trust(current)
+                    }
+                } else {
+                    if (draft.networkWarning) copy(text(R.string.ssid_missing), R.color.warning)
+                    action(R.id.homeWifi, R.string.ssid_permission, true) {
+                        location.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                    }
+                }
+            }
+        }
+        link(R.id.back, R.string.go_back) { back() }
+    }
+
+    fun checkRoute() {
+        if (draft.step == Step.NETWORK) {
+            if (shownNetwork != routes.forSetup()) render()
+            return
+        }
+        if (draft.networkEdit || draft.webhook != null) return
+        when (draft.step) {
+            Step.LOGIN, Step.CHECKING, Step.NAME -> Unit
+            else -> return
+        }
+        val origin = draft.authOrigin ?: return
+        if (routes.resolve(loginTarget())?.origin != origin) {
+            draft.grant = null
+            draft.fail(Problem.NETWORK)
+        }
     }
 
     private fun finish(policy: String?, remote: String?) {
@@ -407,11 +442,27 @@ internal class Onboarding(
             draft.fail(Problem.REGISTRATION, Step.LOGIN)
             return
         }
+        if (home.usesHttp && remote == null && !HomeNetwork.trusted(policy)) {
+            draft.fail(Problem.NETWORK, Step.NETWORK)
+            return
+        }
+        // Changing only the network leaves both approved origins untouched. Keep the
+        // sealed credentials and registration verbatim, including for older profiles.
+        if (edit && saved != null && saved.remote == remote) {
+            draft.result = saved.copy(network = policy)
+            go(Step.DONE)
+            return
+        }
         val reports = if (edit) saved?.reports == true else draft.reports
-        draft.run(if (edit) Step.SECURITY else Step.LOGIN, {
+        val retry = when {
+            !edit -> Step.LOGIN
+            draft.remote != null -> Step.LINK
+            else -> Step.NETWORK
+        }
+        draft.run(retry, {
             val secret = when {
                 grant != null -> grant.refresh
-                edit && saved?.credential == "" -> throw ConnectionFailure(Problem.SESSION)
+                edit && saved?.credential == "" -> null
                 edit && !saved?.credential.isNullOrBlank() ->
                     Vault.open(saved.credential, saved.dashboard.origin, saved.remote)
                 else -> {
@@ -420,6 +471,7 @@ internal class Onboarding(
                 }
             }
             val credential = secret?.let { Vault.seal(it, home.origin, remote) }
+                ?: saved?.credential?.takeIf { edit && it.isEmpty() }
             val hook = registration ?: saved?.webhook?.takeIf { edit }?.let {
                 Vault.open(it, "hook:" + saved.dashboard.origin, saved.remote)
             }
@@ -450,17 +502,18 @@ internal class Onboarding(
             Step.SEARCH -> go(Step.WELCOME)
             Step.MANUAL -> go(if (draft.directEntry || draft.denied) Step.WELCOME else Step.SEARCH)
             Step.LOGIN, Step.NAME, Step.UNAVAILABLE, Step.ERROR, Step.CHECKING, Step.LINK, Step.LOCAL -> previousServer()
-            Step.SECURITY -> when {
-                draft.remote != null -> go(Step.LINK)
-                draft.networkEdit -> exit()
-                else -> go(Step.LOCAL)
-            }
-            Step.NETWORK -> go(draft.networkBack)
+            Step.NETWORK -> if (draft.remote != null) go(Step.LINK) else previousServer()
             else -> exit()
         }
     }
 
-    fun stop() {
+    fun background() {
+        if (login != null && draft.authOrigin?.startsWith("http://") == true) {
+            draft.fail(Problem.NETWORK)
+        } else stop()
+    }
+
+    private fun stop() {
         search?.stop()
         search = null
         login?.onPause()
@@ -477,6 +530,7 @@ internal class Onboarding(
         main.removeCallbacksAndMessages(null)
         val web = login ?: return
         login = null
+        web.stopLoading()
         (web.parent as? android.view.ViewGroup)?.removeView(web)
         Handler(Looper.getMainLooper()).post { web.destroy() }
     }

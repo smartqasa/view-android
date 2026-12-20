@@ -18,13 +18,16 @@ class Grant(val access: String, val refresh: String, val expiresIn: Int, val can
 class Registration(val webhook: String, val remote: String?)
 
 /** Run on a worker. All endpoints are relative to the selected origin, never a form or discovery path. */
-class HomeAssistant(private val site: Dashboard) {
+class HomeAssistant(private val site: Dashboard, private val checkRoute: () -> Unit) {
     private fun call(
         endpoint: String,
         body: String? = null,
         access: String? = null,
         json: Boolean = false,
     ): JSONObject {
+        // Authorization includes two requests. Validate here so the config fetch,
+        // registration, token refresh and webhooks all use the same route rule.
+        checkRoute()
         val connection = URL(site.origin + endpoint).openConnection() as HttpURLConnection
         try {
             with(connection) {
@@ -41,8 +44,10 @@ class HomeAssistant(private val site: Dashboard) {
                         if (json) "application/json" else "application/x-www-form-urlencoded")
                     val bytes = body.toByteArray()
                     setFixedLengthStreamingMode(bytes.size)
+                    checkRoute()
                     outputStream.use { it.write(bytes) }
                 }
+                checkRoute()
                 val status = responseCode
                 if (status !in 200..299) throw ConnectionFailure(when {
                     status in 300..399 -> Problem.REDIRECT

@@ -29,12 +29,34 @@ class ConnectionTest {
         assertNull(HomeNetwork.route(local, wifi, "wifi:Other", null))
         assertEquals(local, HomeNetwork.route(local, wifi, wifi, remote))
         assertEquals(remote + local.path, HomeNetwork.route(local, wifi, HomeNetwork.VPN, remote)?.url)
-        assertEquals(local, HomeNetwork.route(local, HomeNetwork.ETHERNET, HomeNetwork.ETHERNET, remote))
-        assertEquals(local, HomeNetwork.route(local, HomeNetwork.ANY, null, null))
+        val wired = HomeNetwork.wired("192.168.1.0/24", "192.168.1.1")
+        assertEquals(local, HomeNetwork.route(local, wired, wired, remote))
+        assertNull(HomeNetwork.route(local, "any", null, null))
         for (bad in listOf("http://example.ui.nabu.casa", remote + ".other.org", remote + "/auth/token",
             "https://hooks.nabu.casa", "https://user@example.ui.nabu.casa", remote + ":8123")) {
             assertNull(HomeNetwork.route(local, wifi, null, bad))
         }
+    }
+
+    @Test fun noLegacyOrUnidentifiedNetworkAuthorizesHttpEvenWithMatchingStrings() {
+        for (unsafe in listOf(null, "any", "invalid", "wifi:", "wifi:<unknown ssid>",
+            HomeNetwork.VPN, HomeNetwork.ETHERNET)) {
+            assertNull(HomeNetwork.route(local, unsafe, unsafe, null))
+            assertEquals(remote + local.path, HomeNetwork.route(local, unsafe, unsafe, remote)?.url)
+        }
+        val tls = checkNotNull(Dashboard.forSetup("https://home.example.org/dashboard"))
+        assertEquals(tls, HomeNetwork.route(tls, null, null, null))
+        assertEquals(tls, HomeNetwork.route(tls, HomeNetwork.VPN, HomeNetwork.VPN, remote))
+    }
+
+    @Test fun returningToTheSameWiredLanRestoresLocalAndOtherNetworksRequireApprovedHttps() {
+        val home = HomeNetwork.wired("192.168.4.0/24", "192.168.4.1")
+        for (other in listOf(HomeNetwork.wired("192.168.5.0/24", "192.168.5.1"),
+            HomeNetwork.wired("192.168.4.0/24", "192.168.4.254"), null, HomeNetwork.wifi("Home"))) {
+            assertNull(HomeNetwork.route(local, home, other, null))
+            assertEquals(remote + local.path, HomeNetwork.route(local, home, other, remote)?.url)
+        }
+        assertEquals(local, HomeNetwork.route(local, home, home, remote))
     }
 
     @Test fun dashboardPathsStayAtTheChosenOriginAndPreserveNavigation() {
