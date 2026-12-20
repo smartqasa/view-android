@@ -22,11 +22,15 @@ object FrontendAuth {
           const bridge = window.externalAppV2;
           bridge.onmessage = event => {
             const result = JSON.parse(event.data);
-            if (result.revoke) window.externalAuthRevokeToken(result.ok);
+            if (result.bus) window.externalBus(result.bus);
+            else if (result.revoke) window.externalAuthRevokeToken(result.ok);
             else window.externalAuthSetToken(result.ok, result.token);
           };
-          // Older frontends call these two methods instead of posting a V2 envelope.
+          // Older frontends call methods instead of posting a V2 envelope.
           window.externalApp = {
+            externalBus(data) {
+              bridge.postMessage(JSON.stringify({type:"externalBus", payload:JSON.parse(data)}));
+            },
             getExternalAuth(data) {
               bridge.postMessage(JSON.stringify({type:"getExternalAuth", payload:JSON.parse(data)}));
             },
@@ -37,14 +41,31 @@ object FrontendAuth {
         }
     """.trimIndent()
 
-    internal fun request(data: String): Boolean? {
+    internal sealed interface Request {
+        data object Refresh : Request
+        data object Revoke : Request
+
+        // HA waits for this result before requesting a token. No optional native actions are exposed.
+        data class Capabilities(val id: Int) : Request {
+            fun reply(): String = JSONObject().put("bus", JSONObject()
+                .put("id", id).put("type", "result").put("success", true)
+                .put("result", JSONObject())).toString()
+        }
+    }
+
+    internal fun request(data: String): Request? {
         if (data.length > 2048) return null
         return runCatching {
             val envelope = JSONObject(data)
-            val callback = envelope.getJSONObject("payload").getString("callback")
+            val payload = envelope.getJSONObject("payload")
             when (envelope.getString("type")) {
-                "getExternalAuth" -> false.takeIf { callback == "externalAuthSetToken" }
-                "revokeExternalAuth" -> true.takeIf { callback == "externalAuthRevokeToken" }
+                "externalBus" -> {
+                    if (payload.optString("type") != "config/get") return null
+                    val id = payload.opt("id") as? Int ?: return null
+                    if (id > 0) Request.Capabilities(id) else null
+                }
+                "getExternalAuth" -> Request.Refresh.takeIf { payload.optString("callback") == "externalAuthSetToken" }
+                "revokeExternalAuth" -> Request.Revoke.takeIf { payload.optString("callback") == "externalAuthRevokeToken" }
                 else -> null
             }
         }.getOrNull()
@@ -63,9 +84,15 @@ object FrontendAuth {
         val allowed = setOf(site.origin)
         var busy = false
         WebViewCompat.addWebMessageListener(view, BRIDGE, allowed) { _, message, source, main, reply ->
-            if (!main || busy || !current() || message.type != WebMessageCompat.TYPE_STRING ||
+            if (!main || !current() || message.type != WebMessageCompat.TYPE_STRING ||
                 Dashboard.parse(source.toString())?.origin != site.origin) return@addWebMessageListener
-            val revoke = request(message.data.orEmpty()) ?: return@addWebMessageListener
+            val request = request(message.data.orEmpty()) ?: return@addWebMessageListener
+            if (request is Request.Capabilities) {
+                reply.postMessage(request.reply())
+                return@addWebMessageListener
+            }
+            if (busy) return@addWebMessageListener
+            val revoke = request == Request.Revoke
             busy = true
             scope.launch {
                 val result = runCatching {

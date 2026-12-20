@@ -4,6 +4,7 @@ import com.smartqasa.view.assist.Pipeline
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.connection.ConnectionFailure
 import com.smartqasa.view.connection.FrontendAuth
+import com.smartqasa.view.connection.FrontendAuth.Request
 import com.smartqasa.view.connection.HomeAssistant
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
@@ -164,9 +165,32 @@ class MobileAppTest {
         assertEquals(site.origin + "/api/tts_proxy/sample", Pipeline.speechUrl(site, "/api/tts_proxy/sample"))
     }
 
+    @Test fun frontendCanNegotiateCapabilitiesBeforeAskingForAToken() {
+        for (id in listOf(1, 42)) {
+            val request = FrontendAuth.request("""{"type":"externalBus","payload":{"type":"config/get","id":$id}}""")
+            check(request is Request.Capabilities)
+            val response = JSONObject(request.reply())
+            assertEquals(1, response.length())
+            val message = response.getJSONObject("bus")
+            assertEquals(id, message.getInt("id"))
+            assertEquals("result", message.getString("type"))
+            assertTrue(message.getBoolean("success"))
+            assertEquals(0, message.getJSONObject("result").length())
+        }
+        assertEquals(Request.Refresh, FrontendAuth.request("""{"type":"getExternalAuth","payload":{"callback":"externalAuthSetToken"}}"""))
+    }
+
+    @Test fun frontendRejectsInvalidBusMessagesAndDeviceCommands() {
+        for (id in listOf("null", "0", "-1", "1.5", "true", "\"1\"", "2147483648")) {
+            assertNull(FrontendAuth.request("""{"type":"externalBus","payload":{"type":"config/get","id":$id}}"""))
+        }
+        assertNull(FrontendAuth.request("""{"type":"externalBus","payload":{"type":"config/get"}}"""))
+        assertNull(FrontendAuth.request("""{"type":"externalBus","payload":{"type":"restart","id":1}}"""))
+        assertNull(FrontendAuth.request("""{"type":"externalBus","payload":{"type":"config/get","id":1}}""" + " ".repeat(2048)))
+    }
+
     @Test fun frontendAcceptsOnlyFixedCallbackNames() {
-        assertEquals(false, FrontendAuth.request("""{"type":"getExternalAuth","payload":{"callback":"externalAuthSetToken"}}"""))
-        assertEquals(true, FrontendAuth.request("""{"type":"revokeExternalAuth","payload":{"callback":"externalAuthRevokeToken"}}"""))
+        assertEquals(Request.Revoke, FrontendAuth.request("""{"type":"revokeExternalAuth","payload":{"callback":"externalAuthRevokeToken"}}"""))
         assertNull(FrontendAuth.request("""{"type":"getExternalAuth","payload":{"callback":"other"}}"""))
         assertNull(FrontendAuth.request("""{"type":"restart"}"""))
     }
