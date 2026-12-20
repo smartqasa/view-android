@@ -125,7 +125,7 @@ object FrontendAuth {
             scope.launch {
                 val result = runCatching {
                     withContext(Dispatchers.IO) {
-                        val secret = Vault.open(checkNotNull(config.credential), config.dashboard.origin, config.remote)
+                        val secret = config.openCredential()
                         val api = HomeAssistant(site) { routes.check(config, site) }
                         if (revoke) {
                             api.revoke(secret)

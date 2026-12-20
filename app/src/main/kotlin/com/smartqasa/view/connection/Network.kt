@@ -17,10 +17,11 @@ import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.discovery.canReachLocalHomes
 import java.net.Inet4Address
 
-/** A service has no screen lifecycle and can never read the Wi-Fi name. */
+/** Background Wi-Fi checks are limited to an explicitly enabled location job with Android permission. */
 internal class HomeRoutes(
     context: Context,
     lifecycle: Lifecycle? = null,
+    private val backgroundLocation: Boolean = false,
     private val network: (Boolean) -> String? = context.applicationContext::currentNetwork,
 ) : DefaultLifecycleObserver {
     val app: Context = context.applicationContext
@@ -38,13 +39,19 @@ internal class HomeRoutes(
         // Preserve existing subnet-specific approvals. New choices use the transport.
         HomeNetwork.isWired(policy) -> app.networkIdentifier(readWifi = false, wiredDetails = true)
         policy == HomeNetwork.ETHERNET || policy == HomeNetwork.VPN -> network(false)
-        policy?.startsWith(HomeNetwork.WIFI) == true && visible -> network(true)
+        policy?.startsWith(HomeNetwork.WIFI) == true && (visible || backgroundLocation &&
+            com.smartqasa.view.mobile.LocationSharing.background(app)) -> network(true)
         else -> null
     }
 
     fun check(saved: Configuration, site: Dashboard, push: Boolean = false) {
         if (resolve(saved, push)?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
         if (site.local && !app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
+    }
+
+    fun checkLookup(saved: Configuration) {
+        if (!saved.canFindInternal || currentFor(saved.network) != saved.network) throw ConnectionFailure(Problem.NETWORK)
+        if (saved.dashboard.local && !app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
     }
 
     fun resolve(saved: Configuration?, push: Boolean = false): Dashboard? {

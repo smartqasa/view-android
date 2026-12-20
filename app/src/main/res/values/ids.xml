@@ -13,12 +13,24 @@
     <item type="id" name="mostSecure" />
     <item type="id" name="lessSecure" />
     <item type="id" name="homeWifi" />
+    <item type="id" name="wifiName" />
+    <item type="id" name="useCloud" />
+    <item type="id" name="shareLocation" />
+    <item type="id" name="skipLocation" />
+    <item type="id" name="allowBackground" />
+    <item type="id" name="skipBackground" />
+    <item type="id" name="allowNotifications" />
+    <item type="id" name="skipNotifications" />
     <item type="id" name="homeEthernet" />
     <item type="id" name="homeVpn" />
     <item type="id" name="login" />
     <item type="id" name="linkChoice" />
     <item type="id" name="alwaysLink" />
     <item type="id" name="internalAddress" />
+    <item type="id" name="homeNetwork" />
+    <item type="id" name="internalUrl" />
+    <item type="id" name="removeInternal" />
+    <item type="id" name="linkSettings" />
     <item type="id" name="acceptInternal" />
     <item type="id" name="onlyHome" />
     <item type="id" name="changeServer" />

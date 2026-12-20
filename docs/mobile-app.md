@@ -37,6 +37,12 @@ View checks the [enabled states](https://contributors.home-assistant.io/companio
 
 Only these diagnostic values go in sensor updates. Wi-Fi names, URLs, conversation text, audio and coordinates are excluded. Android permissions for microphone, location and contacts are unnecessary for reporting.
 
+## Location for automations
+
+The separate location choice starts off. If you opt in, View sends [update_location](https://contributors.home-assistant.io/companion/mobile-app-api/sending-data/#update_location) with latitude, longitude and accuracy to your registration. Android determines the precision. View asks separately about background access on supported versions. The device can sample at dashboard start and periodically while open. With background access, Android schedules a separate job at roughly 15-minute intervals and can delay it. This is periodic reporting, without instant zone crossing events or stored location history in View.
+
+Updates prefer HTTPS. If only local HTTP is available, location can be sent unencrypted on a matching trusted network. With **Less secure** and no HTTPS alternative, location sharing pauses. Unavailable routes and stale fixes are dropped. User permissions, the registration and the route are rechecked before sending. To stop, choose **Device settings → Location for automations → Do not share my location**. Home Assistant keeps any previous history according to its own settings.
+
 ## Assist
 
 Compatible Dash versions place the microphone in the bottom dock. A `smartqasa-assist-dock` window event with a Boolean detail tells View when that control is present. View hides its floating shortcut while the dock provides one and restores it on departure. Older dashboards retain the floating shortcut.
@@ -50,5 +56,7 @@ View sends typed questions over the authenticated [Assist WebSocket pipeline](ht
 ## Notifications and controls
 
 [Remote controls, notifications and Find my phone](../home-assistant/README.md) use the same registered device. Each has a separate local opt-in. The only incoming path is a confirmed event on the authenticated Home Assistant Mobile App WebSocket for this registration. No notification payload is evaluated as code. No background status tracking, public listener, vendor relay or cloud push token is added.
+
+After the dashboard first loads, the notification sheet can enable ordinary messages. With only a local HTTP dashboard, the message subscription runs while the dashboard is open and may expose message text on the LAN. This path drops finder and maintenance messages. Background delivery, Find my phone and remote controls all require HTTPS. The internal URL of a paired home can use HTTP while these features use the external HTTPS route.
 
 Home notifications show the title and message as text. Notification actions, custom destinations, images, TTS and most Companion-specific commands are outside this implementation. Android controls lock screen visibility. View uses private notification visibility and does not log message bodies. The persistent connection can use power and data. **Disconnect** on the status notification switches off both alert options. Foreground settings and maintenance permissions are separate.

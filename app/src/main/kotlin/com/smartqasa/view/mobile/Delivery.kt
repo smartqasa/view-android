@@ -28,6 +28,10 @@ internal object Delivery {
         restart()
     }
 
+    fun messagesChanged() {
+        if (foreground != null) restart()
+    }
+
     fun detach(client: MobileApp) {
         if (foreground !== client) return
         foreground = null
@@ -51,26 +55,34 @@ internal object Delivery {
                 if (saved.credential.isNullOrEmpty() || saved.webhook == null) return@launch
                 val controls = foreground != null && (saved.commands || saved.remoteAudio ||
                     (saved.remoteDisplay || saved.remoteUpdates) && saved.display.kiosk)
-                if (!controls && (alerts == null || !options.any(saved))) return@launch
-                val site = routes.resolve(saved, push = true)
-                if (site == null || site.usesHttp) {
+                val local = saved.localMessagesOnly
+                if (local) {
+                    if (foreground == null || !options.permitted() || !options.enabled(saved, "messages")) return@launch
+                } else if (!controls && (alerts == null || !options.any(saved))) return@launch
+                val site = routes.resolve(saved, push = !local)
+                if (site == null || site.usesHttp != local) {
                     alerts?.state(false)
                     delay(15_000)
                     continue
                 }
                 try {
-                    val session = Session(routes, saved, site, push = true)
+                    val session = Session(routes, saved, site, push = !local)
                     val hook = withContext(Dispatchers.IO) { session.hook() }
                     session.connected { wire ->
                         val push = PushChannel(wire, hook)
                         withTimeout(10_000) { push.subscribe() }
-                        connected = true
-                        alerts?.state(true)
+                        connected = !local
+                        if (!local) alerts?.state(true)
                         while (isActive) {
                             val event = push.nextConfirmed()
                             val current = store.read() ?: break
                             if (current.webhook != saved.webhook || current.credential != saved.credential ||
-                                routes.resolve(current, push = true)?.origin != site.origin) break
+                                routes.resolve(current, push = !local)?.origin != site.origin) break
+                            if (local) {
+                                if (foreground == null || !options.enabled(current, "messages")) break
+                                options.localMessage(current, event)
+                                continue
+                            }
                             val message = event.optString("message")
                             val locate = message == "command_volume_level" && alerts != null &&
                                 notice(event, false, options.enabled(current, "find")) == Notice.MAX_ALARM

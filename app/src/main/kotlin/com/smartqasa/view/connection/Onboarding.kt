@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.R
 import com.smartqasa.view.SettingsStore
@@ -24,9 +25,12 @@ import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.core.NearbyHome
 import com.smartqasa.view.core.linkOrigin
 import com.smartqasa.view.databinding.SignInBinding
+import com.smartqasa.view.databinding.DiscoveredHomeBinding
 import com.smartqasa.view.discovery.HomeSearch
 import com.smartqasa.view.discovery.canReachLocalHomes
 import com.smartqasa.view.fitScreen
+import com.smartqasa.view.mobile.AlertOptions
+import com.smartqasa.view.mobile.LocationSharing
 import com.smartqasa.view.showPrivacyPolicy
 import com.smartqasa.view.signInHelp
 
@@ -40,6 +44,7 @@ internal class Onboarding(
     private val store = SettingsStore(activity.applicationContext)
     private val main = Handler(Looper.getMainLooper())
     private var search: HomeSearch? = null
+    private var foundSheet: BottomSheetDialog? = null
     private var login: WebView? = null
     private var shownNetwork: String? = null
     private val kiosk get() = draft.mode?.kiosk == true
@@ -54,11 +59,24 @@ internal class Onboarding(
         }
     }
     private val location = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (draft.step == Step.NETWORK) {
-            draft.networkWarning = routes.forSetup()?.startsWith(HomeNetwork.WIFI) != true
-            render()
+        when (draft.step) {
+            Step.NETWORK -> {
+                draft.networkWarning = routes.forSetup()?.startsWith(HomeNetwork.WIFI) != true
+                render()
+            }
+            Step.LOCATION -> {
+                if (LocationSharing.permitted(activity) && !LocationSharing.background(activity)) go(Step.BACKGROUND)
+                else draft.afterLocation(LocationSharing.permitted(activity), ::finish)
+            }
+            else -> Unit
         }
     }
+    private val backgroundLocation = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (draft.step == Step.BACKGROUND) draft.afterLocation(LocationSharing.permitted(activity), ::finish)
+    }
+
+    private fun requestLocation() =
+        location.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
 
     private fun text(id: Int) = activity.getString(id)
     private fun page(id: Int) = Page(activity, id)
@@ -67,8 +85,9 @@ internal class Onboarding(
     private fun go(next: Step) = draft.go(next)
     val active get() = draft.step != null
 
-    fun start(saved: Configuration? = null, networkOnly: Boolean = false, signInAgain: Boolean = false) {
-        draft.start(saved, networkOnly, signInAgain)
+    fun start(saved: Configuration? = null, networkOnly: Boolean = false, signInAgain: Boolean = false,
+        locationOnly: Boolean = false) {
+        draft.start(saved, networkOnly, signInAgain, locationOnly)
     }
 
     fun render() {
@@ -92,8 +111,18 @@ internal class Onboarding(
             }
             Step.LOCAL -> page(R.string.local_title).apply {
                 copy(text(R.string.local_info))
-                action(R.id.next, R.string.next, true) { finish(null, null) }
+                draft.remote?.let { link ->
+                    checkOption(R.id.useCloud, activity.getString(R.string.offer_cloud, link), draft.auto)
+                        .setOnCheckedChangeListener { _, checked -> draft.auto = checked }
+                }
+                action(R.id.next, R.string.got_it, true) {
+                    if (draft.webhook.isNullOrBlank()) draft.fail(Problem.REGISTRATION)
+                    else go(Step.LOCATION)
+                }
             }
+            Step.LOCATION -> sharing()
+            Step.BACKGROUND -> backgroundChoice()
+            Step.ADDRESSES -> addresses()
             Step.CONFIRM_LOCAL -> confirmLocal()
             Step.SECURITY -> security()
             Step.LINK -> linkChoice()
@@ -152,7 +181,29 @@ internal class Onboarding(
         val again = page.action(R.id.retrySearch, R.string.find_again) { render() }.apply { isVisible = false }
         page.action(R.id.manual, R.string.manual) { go(Step.MANUAL) }
         page.help()
+        var offered: String? = null
+        var reviewing: String? = null
+        fun review(home: NearbyHome) {
+            val sheet = showHome(home) ?: return
+            reviewing = home.address
+            // The sheet already shows the address. Restore the list if the user swipes it away.
+            list.isVisible = false
+            sheet.setOnDismissListener {
+                if (foundSheet === sheet) {
+                    foundSheet = null
+                    reviewing = null
+                    list.isVisible = true
+                }
+            }
+        }
         fun update(homes: List<NearbyHome>, finished: Boolean, failed: Boolean) {
+            val single = homes.singleOrNull()
+            if (reviewing != null && homes.none { it.address == reviewing }) foundSheet?.dismiss()
+            if (offered != single?.address) {
+                foundSheet?.dismiss()
+                offered = single?.address
+                if (single != null) review(single)
+            }
             list.removeAllViews()
             spinner.isVisible = homes.isEmpty() && !finished
             again.isVisible = finished && homes.isEmpty()
@@ -172,8 +223,7 @@ internal class Onboarding(
             homes.forEach { home ->
                 val label = activity.getString(R.string.home_result, home.name, home.address)
                 page.button(View.generateViewId(), label, homes.size == 1, list) {
-                    val site = Dashboard.forSetup(home.address) ?: return@button
-                    connect(site, manual = false)
+                    review(home)
                 }
             }
         }
@@ -182,6 +232,26 @@ internal class Onboarding(
             homes = found
             update(homes, false, false)
         }) { failed -> update(homes, true, failed) }.also { it.start() }
+    }
+
+    private fun showHome(home: NearbyHome): BottomSheetDialog? {
+        val site = Dashboard.forSetup(home.address) ?: return null
+        val network = routes.activeNetwork
+        val sheet = BottomSheetDialog(activity)
+        val ui = DiscoveredHomeBinding.inflate(activity.layoutInflater)
+        ui.homeName.text = home.name
+        ui.homeAddress.text = site.origin
+        ui.homeWarning.setText(if (site.usesHttp) R.string.found_http else R.string.found_secure)
+        ui.connectHome.setOnClickListener {
+            sheet.dismiss()
+            if (network == null || network != routes.activeNetwork) render()
+            else connect(site, manual = false, reviewed = true)
+        }
+        sheet.setContentView(ui.root)
+        foundSheet?.dismiss()
+        foundSheet = sheet
+        sheet.show()
+        return sheet
     }
 
     private fun manualAfterDenial() {
@@ -209,7 +279,7 @@ internal class Onboarding(
         } else connect(home, manual = true)
     }
 
-    private fun connect(home: Dashboard, manual: Boolean) {
+    private fun connect(home: Dashboard, manual: Boolean, reviewed: Boolean = false) {
         fun proceed() {
             draft.fromManual = manual
             if (draft.site?.origin != home.origin) {
@@ -219,6 +289,7 @@ internal class Onboarding(
             }
             draft.webhook = null
             draft.grant = null
+            draft.shareLocation = false
             draft.authOrigin = null
             draft.security = null
             draft.setupNetwork = if (home.usesHttp) routes.activeNetwork else null
@@ -228,7 +299,7 @@ internal class Onboarding(
             draft.auto = false
             go(Step.LOGIN)
         }
-        if (manual && !home.usesHttp) return proceed()
+        if (reviewed || manual && !home.usesHttp) return proceed()
         val warning = if (home.usesHttp) R.string.http_warning else R.string.known_home
         MaterialAlertDialogBuilder(activity)
             .setTitle(if (home.usesHttp) R.string.http_title else R.string.verify_server)
@@ -355,13 +426,47 @@ internal class Onboarding(
         privacy()
     }
 
-    private fun security() = page(R.string.connection_security).apply {
+    private fun sharing() = page(R.string.share_title).apply {
+        val site = checkNotNull(draft.site)
+        copy(text(R.string.share_detail))
+        val destination = draft.remote?.takeIf { draft.auto || draft.locationEdit } ?: site.origin
+        copy(activity.getString(R.string.share_destination, destination))
+        if (site.usesHttp) copy(text(R.string.share_http), R.color.warning)
+        if (draft.locationEdit && draft.saved?.let { it.localMessagesOnly && !HomeNetwork.trusted(it.network) } == true)
+            copy(text(R.string.location_paused), R.color.warning)
+        action(R.id.shareLocation, R.string.share_location, true) {
+            when {
+                !LocationSharing.permitted(activity) -> requestLocation()
+                !LocationSharing.background(activity) -> go(Step.BACKGROUND)
+                else -> draft.afterLocation(true, ::finish)
+            }
+        }
+        link(R.id.skipLocation, R.string.skip_location) { draft.afterLocation(false, ::finish) }
+        privacy()
+    }
+
+    private fun backgroundChoice() = page(R.string.background_title).apply {
+        val label = if (Build.VERSION.SDK_INT >= 30) activity.packageManager.backgroundPermissionOptionLabel
+            else text(R.string.allow_background)
+        copy(activity.getString(R.string.background_detail, label))
+        action(R.id.allowBackground, R.string.allow_background, true) {
+            if (Build.VERSION.SDK_INT >= 29) backgroundLocation.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            else draft.afterLocation(LocationSharing.permitted(activity), ::finish)
+        }
+        link(R.id.skipBackground, R.string.foreground_only) { draft.afterLocation(LocationSharing.permitted(activity), ::finish) }
+    }
+
+    private fun security() = page(R.string.security_title).apply {
         copy(activity.getString(R.string.http_security_intro, checkNotNull(draft.site).origin))
         val choices = securityLevels(draft.security)
+        val paused = if (draft.shareLocation && !draft.auto)
+            copy(text(R.string.location_paused), R.color.warning).apply {
+                isVisible = draft.security == HttpSecurity.LESS_SECURE
+            } else null
         fun label() = if (draft.security == HttpSecurity.LESS_SECURE) R.string.allow_any else R.string.next
         val next = action(R.id.next, label(), true) {
             if (draft.security == null) return@action
-            if (draft.remote != null) go(Step.LINK) else chooseLocal(withLink = false)
+            if (draft.networkEdit && draft.remote != null) go(Step.LINK) else chooseLocal(withLink = draft.auto)
         }
         next.isEnabled = draft.security != null
         choices.setOnCheckedChangeListener { _, id ->
@@ -371,6 +476,7 @@ internal class Onboarding(
                 else -> null
             }
             next.isEnabled = draft.security != null
+            paused?.isVisible = draft.security == HttpSecurity.LESS_SECURE
             next.setText(label())
         }
         link(R.id.back, R.string.go_back) { back() }
@@ -391,51 +497,94 @@ internal class Onboarding(
     private fun linkChoice() = page(R.string.link_title).apply {
         val unrestricted = draft.security == HttpSecurity.LESS_SECURE
         copy(activity.getString(if (unrestricted) R.string.controls_link_info else R.string.link_info, draft.remote))
-        val saved = draft.saved
-        if (draft.networkEdit && saved != null && saved.canFindInternal) {
-            action(R.id.internalAddress, R.string.find_internal) {
-                if (saved.network != routes.currentFor(saved.network)) return@action draft.fail(Problem.NETWORK, Step.LINK)
-                draft.run(Step.LINK, { saved.internalAddress(routes) }) {
-                    draft.localCandidate = it
-                    draft.go(Step.CONFIRM_LOCAL)
-                }
-            }
-        }
         action(R.id.linkChoice, if (unrestricted) R.string.controls_link else R.string.auto_link, true) {
             chooseLocal(withLink = true)
         }
         action(R.id.alwaysLink, R.string.use_link) { finish(null, draft.remote) }
         link(R.id.onlyHome, R.string.only_local) { chooseLocal(withLink = false) }
-        if (draft.site?.usesHttp == true) link(R.id.back, R.string.go_back) { back() }
+        if (draft.site?.usesHttp == true || draft.editingAddresses) link(R.id.back, R.string.go_back) { back() }
     }
 
-    private fun confirmLocal() = page(R.string.http_title).apply {
+    private fun addresses() = page(R.string.connection_security).apply {
+        val saved = checkNotNull(draft.saved)
+        val rule = draft.homeRule
+        val home = saved.copy(network = rule)
+        copy(activity.getString(R.string.external_url, saved.remote ?: saved.dashboard.origin))
+        val label = when {
+            rule == null -> text(R.string.choose_home_network)
+            rule == HomeNetwork.ETHERNET -> text(R.string.home_ethernet)
+            rule == HomeNetwork.VPN -> text(R.string.home_vpn)
+            HomeNetwork.isWired(rule) -> text(R.string.home_wired)
+            else -> activity.getString(R.string.home_wifi, rule.removePrefix(HomeNetwork.WIFI))
+        }
+        if (rule == null) copy(text(R.string.choose_home_detail))
+        button(R.id.homeNetwork, label, rule == null) {
+            draft.auto = false
+            draft.networkWarning = false
+            go(Step.NETWORK)
+        }
+        if (home.canFindInternal) {
+            copy(text(R.string.internal_hint))
+            val field = input(R.id.internalUrl, R.string.internal_url, draft.internalText, true) { draft.internalText = it }
+            action(R.id.next, R.string.review_internal, true) {
+                val candidate = home.internalCandidate(draft.internalText)
+                if (candidate == null) {
+                    field.error = text(R.string.invalid_internal)
+                    field.editText?.requestFocus()
+                    return@action
+                }
+                draft.localCandidate = candidate
+                go(Step.CONFIRM_LOCAL)
+            }
+            action(R.id.internalAddress, R.string.find_internal) {
+                draft.run(Step.ADDRESSES, { home.internalAddress(routes) }) {
+                    draft.internalText = it.origin
+                    draft.localCandidate = it
+                    draft.go(Step.CONFIRM_LOCAL)
+                }
+            }
+        }
+        if (saved.internalOrigin != null) {
+            link(R.id.removeInternal, R.string.remove_internal) { saveLocalAddress(clear = true) }
+        } else if (saved.remote != null) {
+            link(R.id.linkSettings, R.string.link_settings) { go(Step.LINK) }
+        }
+        link(R.id.back, R.string.go_back) { back() }
+    }
+
+    private fun confirmLocal() = page(R.string.verify_server).apply {
         val saved = checkNotNull(draft.saved)
         val candidate = checkNotNull(draft.localCandidate)
-        copy(activity.getString(R.string.http_warning, candidate.origin))
-        copy(text(R.string.internal_detail))
-        action(R.id.acceptInternal, R.string.http_accept, true) {
-            if (saved.network != routes.currentFor(saved.network)) return@action draft.fail(Problem.NETWORK, Step.LINK)
-            if (Build.VERSION.SDK_INT >= 37 && !activity.canReachLocalHomes()) {
+        if (candidate.usesHttp) {
+            heading(R.string.http_title)
+            copy(activity.getString(R.string.http_warning, candidate.origin), R.color.warning)
+            copy(text(R.string.internal_controls))
+        } else copy(candidate.origin)
+        copy(activity.getString(R.string.internal_detail, saved.remote ?: saved.dashboard.origin))
+        action(R.id.acceptInternal, if (candidate.usesHttp) R.string.http_accept else R.string.save_changes, true) {
+            if (draft.homeRule != routes.currentFor(draft.homeRule)) return@action draft.fail(Problem.NETWORK, Step.ADDRESSES)
+            if (candidate.local && Build.VERSION.SDK_INT >= 37 && !activity.canReachLocalHomes()) {
                 denied.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
             } else saveLocalAddress()
         }
-        link(R.id.onlyHome, R.string.go_back) { go(Step.LINK) }
+        link(R.id.back, R.string.go_back) { go(Step.ADDRESSES) }
     }
 
-    private fun saveLocalAddress() {
+    private fun saveLocalAddress(clear: Boolean = false) {
         val saved = checkNotNull(draft.saved)
-        val candidate = checkNotNull(draft.localCandidate)
+        val candidate = if (clear) null else checkNotNull(draft.localCandidate)
+        val home = saved.copy(network = if (clear) null else draft.homeRule)
         fun ready(): Boolean {
-            if (saved.network != routes.currentFor(saved.network)) draft.fail(Problem.NETWORK, Step.LINK)
-            else if (!activity.canReachLocalHomes()) draft.fail(Problem.PERMISSION, Step.CONFIRM_LOCAL)
+            if (clear) return true
+            if (!home.canFindInternal || home.network != routes.currentFor(home.network)) draft.fail(Problem.NETWORK, Step.ADDRESSES)
+            else if (candidate?.local == true && !activity.canReachLocalHomes()) draft.fail(Problem.PERMISSION, Step.CONFIRM_LOCAL)
             else return true
             return false
         }
         if (!ready()) return
-        draft.run(Step.LINK, { saved.forInternalAddress(candidate) }) { updated ->
+        draft.run(Step.ADDRESSES, { home.forInternalAddress(candidate) }) { updated ->
             if (!ready()) return@run
-            if (!store.rememberLocalAlias(saved, candidate)) return@run draft.fail(Problem.LOCAL_ADDRESS, Step.LINK)
+            AlertOptions(routes.app).rebindInternalUrl(saved, updated)
             draft.result = updated
             go(Step.DONE)
         }
@@ -443,11 +592,20 @@ internal class Onboarding(
 
     private fun network() = page(R.string.network_title).apply {
         val site = checkNotNull(draft.site)
-        if (site.usesHttp) copy(activity.getString(R.string.http_network, site.origin), R.color.warning)
         val current = routes.forSetup()
+        if (site.usesHttp && current?.startsWith(HomeNetwork.WIFI) != true) {
+            copy(activity.getString(R.string.http_network, site.origin), R.color.warning)
+        }
         shownNetwork = current
         fun trust(id: String) {
-            if (routes.forSetup() != id) return render()
+            if (routes.forSetup() != current) {
+                draft.wifiName = null
+                return render()
+            }
+            if (draft.editingAddresses && !draft.auto) {
+                draft.homeRule = id
+                return go(Step.ADDRESSES)
+            }
             finish(id, draft.remote.takeIf { draft.auto })
         }
         when {
@@ -462,14 +620,17 @@ internal class Onboarding(
             else -> {
                 copy(text(R.string.network_detail))
                 if (current?.startsWith(HomeNetwork.WIFI) == true) {
-                    button(R.id.homeWifi, activity.getString(R.string.trust_wifi, current.removePrefix(HomeNetwork.WIFI)), true) {
-                        trust(current)
+                    val name = draft.wifiName ?: current.removePrefix(HomeNetwork.WIFI)
+                    val field = input(R.id.wifiName, R.string.wifi_label, name, false) { draft.wifiName = it }
+                    copy(text(R.string.wifi_warning), R.color.warning)
+                    action(R.id.homeWifi, R.string.next, true) {
+                        val rule = HomeNetwork.wifi(draft.wifiName ?: name)
+                        if (rule == null) field.error = text(R.string.wifi_invalid)
+                        else trust(rule)
                     }
                 } else {
                     if (draft.networkWarning) copy(text(R.string.ssid_missing), R.color.warning)
-                    action(R.id.homeWifi, R.string.ssid_permission, true) {
-                        location.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
-                    }
+                    action(R.id.homeWifi, R.string.ssid_permission, true) { requestLocation() }
                 }
             }
         }
@@ -478,7 +639,10 @@ internal class Onboarding(
 
     fun checkRoute() {
         if (draft.step == Step.NETWORK) {
-            if (shownNetwork != routes.forSetup()) render()
+            if (shownNetwork != routes.forSetup()) {
+                draft.wifiName = null
+                render()
+            }
             return
         }
         if (draft.networkEdit || draft.webhook != null) return
@@ -500,6 +664,9 @@ internal class Onboarding(
         val grant = draft.grant
         val edit = draft.networkEdit
         val registration = draft.webhook
+        val shareLocation = draft.shareLocation
+        val newConnection = !edit && !draft.reauth
+        val internal = saved?.internalOrigin?.takeIf { draft.reauth && saved.dashboard.origin == home.origin }
         if (!edit && !draft.legacySignIn && registration.isNullOrBlank()) {
             draft.fail(Problem.REGISTRATION, Step.LOGIN)
             return
@@ -526,24 +693,22 @@ internal class Onboarding(
             val secret = when {
                 grant != null -> grant.refresh
                 edit && saved?.credential == "" -> null
-                edit && !saved?.credential.isNullOrBlank() ->
-                    Vault.open(saved.credential, saved.dashboard.origin, saved.remote)
+                edit && !saved?.credential.isNullOrBlank() -> saved.openCredential()
                 else -> {
                     check(edit)
                     null
                 }
             }
-            val credential = secret?.let { Vault.seal(it, home.origin, remote) }
+            val credential = secret?.let { Vault.seal(it, home.origin, remote, internal) }
                 ?: saved?.credential?.takeIf { edit && it.isEmpty() }
-            val hook = registration ?: saved?.webhook?.takeIf { edit }?.let {
-                Vault.open(it, "hook:" + saved.dashboard.origin, saved.remote)
-            }
-            val sealedHook = hook?.let { Vault.seal(it, "hook:" + home.origin, remote) }
+            val hook = registration ?: saved?.webhook?.takeIf { edit }?.let { saved.openWebhook() }
+            val sealedHook = hook?.let { Vault.seal(it, "hook:" + home.origin, remote, internal) }
             Configuration(home, mode, credential, policy, remote, sealedHook,
                 hook != null && reports, edit && saved?.commands == true,
                 edit && saved?.remoteDisplay == true, edit && saved?.remoteAudio == true,
-                edit && saved?.remoteUpdates == true, saved?.beta == true, saved?.overnight == true)
+                edit && saved?.remoteUpdates == true, saved?.beta == true, saved?.overnight == true, internal, shareLocation)
         }) {
+            if (newConnection) AlertOptions(routes.app).offerAfterLoad(it)
             draft.result = it
             draft.go(Step.DONE)
         }
@@ -564,14 +729,23 @@ internal class Onboarding(
             Step.WELCOME -> if (draft.saved == null) go(Step.MODE) else exit()
             Step.SEARCH -> go(Step.WELCOME)
             Step.MANUAL -> go(if (draft.directEntry || draft.denied) Step.WELCOME else Step.SEARCH)
-            Step.LOGIN, Step.NAME, Step.UNAVAILABLE, Step.ERROR, Step.CHECKING, Step.SECURITY, Step.LOCAL -> previousServer()
-            Step.LINK -> if (draft.site?.usesHttp == true) go(Step.SECURITY) else previousServer()
-            Step.NETWORK -> when {
-                draft.remote != null -> go(Step.LINK)
+            Step.LOGIN, Step.NAME, Step.UNAVAILABLE, Step.LOCAL -> previousServer()
+            Step.SECURITY -> if (draft.networkEdit) exit() else go(Step.LOCATION)
+            Step.BACKGROUND -> go(Step.LOCATION)
+            Step.LOCATION -> if (draft.locationEdit || draft.site?.local != true) exit() else go(Step.LOCAL)
+            Step.ERROR, Step.CHECKING -> if (draft.editingAddresses) go(Step.ADDRESSES) else previousServer()
+            Step.LINK -> when {
+                draft.editingAddresses -> go(Step.ADDRESSES)
                 draft.site?.usesHttp == true -> go(Step.SECURITY)
                 else -> previousServer()
             }
-            Step.CONFIRM_LOCAL -> go(Step.LINK)
+            Step.NETWORK -> when {
+                draft.editingAddresses && !draft.auto -> go(Step.ADDRESSES)
+                draft.networkEdit && draft.remote != null -> go(Step.LINK)
+                draft.site?.usesHttp == true -> go(Step.SECURITY)
+                else -> previousServer()
+            }
+            Step.CONFIRM_LOCAL -> go(Step.ADDRESSES)
             else -> exit()
         }
     }
@@ -583,6 +757,8 @@ internal class Onboarding(
     }
 
     private fun stop() {
+        foundSheet?.dismiss()
+        foundSheet = null
         search?.stop()
         search = null
         login?.onPause()

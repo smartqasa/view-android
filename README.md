@@ -7,12 +7,13 @@
 ## Connect a home
 
 1. Choose **Phone** for regular browsing or **Kiosk** for a dedicated display. Kiosk asks for confirmation. **Go back** cancels without starting setup.
-2. Tap **Find my Home Assistant server** and allow nearby access when Android asks. Choose a server you recognize and check its address with the owner. Discovery never signs you in.
-3. To skip discovery or if nothing appears, tap **Enter address manually**. You can paste an address with its dashboard path. Away from home, paste the remote address from **Home Assistant → Settings → Home Assistant Link → Remote access**. Older versions call this Home Assistant Cloud. See [Nabu Casa’s guide](https://support.nabucasa.com/hc/en-us/articles/40244529243037-How-the-companion-apps-use-Home-Assistant-Link).
-4. For local HTTP, check the address and make sure you are on a trusted network. Tap **Continue with HTTP** to start sign-in. Both sign-in and device registration use this unencrypted connection. If you switch networks during setup, check the address again and restart sign-in.
-5. Sign in on Home Assistant’s page. Name the device and choose **Register and share status**, or uncheck **Share device status with this home** and choose **Register device**. New connections require Home Assistant’s Mobile App integration. If registration fails, check the integration and retry. Your previous setup stays saved until the new connection is complete.
-6. After registration, choose a [connection security level](#local-http) for local HTTP. HTTPS connections skip this step.
-7. If Home Assistant offers an HTTPS Link address, verify it before approving it. Choose **Use remote access everywhere** for an HTTPS-only connection or **Keep my current address** to continue without Link. With **Most secure**, you can also choose **Use local at home and remote away**. With **Less secure**, you can approve Link just for alerts and remote controls.
+2. Tap **Connect to my Home Assistant server**. Allow nearby access when Android asks. Check the server name and address in the discovery sheet and tap **Connect**. You can also choose **Enter address manually** and paste an address with a dashboard path. An external HTTPS address can be your own domain or a Home Assistant Link URL.
+3. For local HTTP, review the unencrypted connection warning. Sign in on Home Assistant’s page. If the network changes during sign-in or registration, verify the address and restart sign-in.
+4. Name the device. Tap **Register and share status**, or clear **Share device status with this home** and tap **Register device**. New connections require successful Mobile App registration. A failure leaves your previous home saved.
+5. For a local server, **Local by default** confirms the local connection. If Home Assistant offers an HTTPS Link address, you can check it and opt in here. Tap **Got it** to continue. No Link subscription or second sign-in is required for local access.
+6. Choose **Share my location** or **Do not share my location**. Sharing can power automations. Android first asks for foreground location, then you can choose whether to allow background updates. This is separate from status reports and Wi-Fi recognition. See [location for automations](docs/mobile-app.md#location-for-automations).
+7. For HTTP, choose a [connection security level](#local-http). **Most secure** asks for your home network. Check or edit the suggested Wi-Fi name and tap **Next**. HTTPS skips these screens.
+8. When your dashboard opens, choose whether to allow home notifications. Android may ask for permission. Declining leaves the dashboard available. You can change this later in **Device settings**.
 
 The next launch opens the saved dashboard. Use **View settings → Dashboard path** to choose a different route. Use **Connect to another address** for a new server or a changed remote URL. View keeps one active home.
 
@@ -20,24 +21,24 @@ The next launch opens the saved dashboard. Use **View settings → Dashboard pat
 
 Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the full address including `http://` and port. Anyone able to intercept HTTP traffic could read or change it, including your login. Never paste a password, token or sign-in link into setup.
 
-- **Most secure (recommended)** limits HTTP to the home network you choose. Select the current Wi-Fi name, Ethernet or VPN. Android needs precise location access while View is open to identify Wi-Fi. Choosing Ethernet trusts any wired connection. Choosing VPN trusts any active VPN. Away from home, View opens the same dashboard path through your approved HTTPS Link or waits for the selected network. A matching network name cannot verify the server’s identity.
-- **Less secure** tries your local HTTP address on any network without asking for location. Another network could have a different server at that same address. Only select **Allow HTTP on any network** if you accept that risk. This choice does not make a local address reachable from the internet.
+- **Most secure (recommended)** limits HTTP to the home network you choose. Confirm the prefilled Wi-Fi name or enter its exact spelling. You can also choose Ethernet or VPN when connected. Android needs precise location access while View is open to identify Wi-Fi. Choosing Ethernet trusts any wired connection. Choosing VPN trusts any active VPN. Away from home, View opens the same dashboard path through your approved HTTPS Link or waits for the selected network. A matching network name cannot verify the server’s identity.
+- **Less secure** tries your local HTTP address on any network without checking the Wi-Fi name. Another network could have a different server at that same address. Only select **Allow HTTP on any network** if you accept that risk. This choice does not make a local address reachable from the internet.
 
 Change your choice in **View settings → Connection security** on a phone or **Back → Connection security** in Kiosk mode. Upgrading a saved HTTP connection may prompt you to choose a level once, especially if you previously allowed any network. Your sign-in, device registration and reporting choice stay saved.
 
 ### Find a registered home’s local address
 
-If you originally signed in through an external HTTPS address and approved a separate Home Assistant Link, View can ask both addresses for this home’s local URL. This requires a registered device with a saved home Wi-Fi name. A Link-only setup does not have both addresses to check.
+For a device registered through **one HTTPS address**, including a custom domain or a Link URL, you can add a separate internal URL. If you started on your LAN and already see your local dashboard, you can skip these steps.
 
-1. Join the saved home Wi-Fi. Open **Connection security** as described above. If both HTTPS addresses are saved but you still need to choose Wi-Fi, select **Use local at home and remote away**, choose your Wi-Fi, then reopen **Connection security**.
-2. Tap **Find this home’s local address**. Both HTTPS connections must report matching addresses, including a private HTTP address such as `http://192.168.1.10:8123`. View checks the reported addresses without sending anything to the local server yet.
-3. Review the address and the HTTP warning. Choose **Continue with HTTP** and allow local network access if Android asks. **Go back** keeps the current connection.
+1. Open **View settings → Connection security** on a phone or **Back → Connection security** in Kiosk mode. Choose the home Wi-Fi, Ethernet or VPN if needed.
+2. Enter **Internal URL**, for example `http://homeassistant.local:8123`, and tap **Review internal URL**. Or tap **Find this home’s local address** to ask the signed-in server once. If it has no usable suggestion, enter the URL manually.
+3. Confirm that the address is the same Home Assistant installation. For HTTP, review the warning and tap **Continue with HTTP**. Allow nearby access if Android asks. Cancel to leave the saved connection unchanged.
 
-View keeps your dashboard path, sign-in, device registration and preferences. It uses the local address on the selected Wi-Fi and Link elsewhere. Alerts and remote controls continue over HTTPS. HTTP traffic on the LAN remains unencrypted.
+View uses this address on the chosen network and the original HTTPS address elsewhere, or the Link you previously approved. The dashboard path, installation ID, registration, sign-in and preferences stay with the same home. **Remove internal URL** returns to the external address. Alerts and remote controls for a paired connection continue over HTTPS.
 
 ## Use View
 
-Read the [SmartQasa View privacy policy](https://www.smartqasa.com/view-privacy) online or open the offline copy during setup, in **View settings** on a phone, or under **Back → Privacy policy** in Kiosk mode. The [Android permissions review](docs/play-permissions.md) explains each permission and the remaining Play release checks.
+The [bundled privacy policy](app/src/main/res/raw/privacy_policy.html) describes this development build. Open it during setup, in **View settings** on a phone, or under **Back → Privacy policy** in Kiosk mode. The [public policy](https://www.smartqasa.com/view-privacy) needs review before distributing these changes. See the [permissions review](docs/play-permissions.md).
 
 View follows your device’s light or dark setting and uses SmartQasa Dash’s default colors. Your Home Assistant dashboard keeps its own theme.
 
@@ -62,13 +63,13 @@ Open **View settings → Device settings** in Phone or **Back → Device setting
 
 **Remote controls, home notifications and Find my phone are off by default.** Choose them separately on the device. The [optional Home Assistant scripts and dashboard buttons](home-assistant/README.md) adjust sound and display settings, ring a phone, restart View, clear the web cache or request an authorized Android reboot. They use the existing Mobile App registration over HTTPS. No extra integration is required.
 
-Settings commands need the connected dashboard in the foreground. Opting into notifications or Find my phone keeps a visible Android connection service running for alerts. Device sleep or loss of connectivity can interrupt delivery. Find my phone requests maximum alarm volume and leaves it there.
+Settings commands require a connected dashboard in the foreground. With HTTPS, opting into notifications or Find my phone starts a visible connection service. With only a local HTTP connection, ordinary messages work while the dashboard is open. Find my phone and remote commands require HTTPS. Sleep and lost connectivity may interrupt delivery. Find my phone can leave the alarm volume at maximum.
 
 ### Update managed tablets
 
 On an enrolled Android 12+ Kiosk, open **Back → Device settings → View updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
 
-For a local HTTP dashboard, approve Home Assistant Link and choose **Use local at home and remote away** with **Most secure** or **Use Link for alerts and controls** with **Less secure**. View uses the approved HTTPS Link for remote controls and notifications. The local dashboard can keep working during an internet outage. Link commands and GitHub downloads need internet.
+For secure commands with a local HTTP dashboard, start with HTTPS and [add an internal URL](#find-a-registered-homes-local-address), or approve the offered Home Assistant Link address during local setup. The local dashboard can keep working during an internet outage. Remote commands through Link and GitHub downloads need internet.
 
 ### Make View the Home app
 

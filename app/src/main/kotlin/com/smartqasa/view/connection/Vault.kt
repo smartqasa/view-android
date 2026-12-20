@@ -3,6 +3,7 @@ package com.smartqasa.view.connection
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.smartqasa.view.Configuration
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -26,19 +27,29 @@ object Vault {
             .apply { init(spec) }.generateKey()
     }
 
-    fun seal(token: String, origin: String, remote: String?): String {
+    // Preserve the exact binding of installations that predate optional internal URLs.
+    private fun binding(origin: String, remote: String?, internalOrigin: String?) =
+        (origin + "|" + remote.orEmpty() + (internalOrigin?.let { "|internal=$it" } ?: "")).toByteArray()
+
+    fun seal(token: String, origin: String, remote: String?, internalOrigin: String? = null): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key(true))
-        cipher.updateAAD((origin + "|" + remote.orEmpty()).toByteArray())
+        cipher.updateAAD(binding(origin, remote, internalOrigin))
         check(cipher.iv.size == 12)
         return Base64.encodeToString(cipher.iv + cipher.doFinal(token.toByteArray()), Base64.NO_WRAP)
     }
 
-    fun open(blob: String, origin: String, remote: String?): String {
+    fun open(blob: String, origin: String, remote: String?, internalOrigin: String? = null): String {
         val bytes = Base64.decode(blob, Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, 12))
-        cipher.updateAAD((origin + "|" + remote.orEmpty()).toByteArray())
+        cipher.updateAAD(binding(origin, remote, internalOrigin))
         return String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
     }
 }
+
+internal fun Configuration.openCredential() =
+    Vault.open(checkNotNull(credential), dashboard.origin, remote, internalOrigin)
+
+internal fun Configuration.openWebhook() =
+    Vault.open(checkNotNull(webhook), "hook:" + dashboard.origin, remote, internalOrigin)

@@ -1,0 +1,23 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center_horizontal"
+        android:paddingHorizontal="26dp" android:paddingBottom="24dp">
+        <com.google.android.material.bottomsheet.BottomSheetDragHandleView
+            android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <TextView android:id="@+id/homeName" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:gravity="center" android:textStyle="bold"
+            android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+        <ImageView android:layout_width="50dp" android:layout_height="50dp" android:layout_marginTop="18dp"
+            android:src="@drawable/ic_server" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/homeAddress" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="14dp" android:gravity="center"
+            android:textAppearance="?attr/textAppearanceTitleMedium" android:textDirection="ltr" />
+        <TextView android:id="@+id/homeWarning" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center"
+            android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="@color/secondary_text" />
+        <Button android:id="@+id/connectHome" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="20dp"
+            android:minHeight="56dp" android:text="@string/connect" />
+    </LinearLayout>
+</ScrollView>

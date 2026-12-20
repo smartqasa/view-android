@@ -67,7 +67,7 @@ class TrustedNetworkTest {
     private val home = checkNotNull(HomeNetwork.wifi("Home"))
     private val external = checkNotNull(Dashboard.forSetup("https://example.org/dash?area=1#light"))
     private fun registeredHome(kiosk: Boolean = false) = Configuration(external, DisplayMode(kiosk = kiosk),
-        "sealed", home, link, "sealed-hook")
+        "sealed", home, webhook = "sealed-hook")
     private fun launch() = Robolectric.buildActivity(MainActivity::class.java).setup().get()
     private fun MainActivity.tap(id: Int) { findViewById<View>(id).performClick() }
     private fun MainActivity.web(id: Int = R.id.browser) = findViewById<ViewGroup>(id)?.getChildAt(0) as? WebView
@@ -86,13 +86,12 @@ class TrustedNetworkTest {
         if (notify) shadowOf(manager).networkCallbacks.toList().forEach { it.onCapabilitiesChanged(active, caps) }
     }
 
-    @Test fun lookupChecksTwoApprovedOriginsAndDoesNotMoveTheSessionBeforeConfirmation() {
+    @Test fun lookupUsesOnlyTheSignedInServerAndDoesNotMoveTheSessionBeforeConfirmation() {
         wifi("Home")
         val saved = registeredHome()
         var network: String? = home
         val routes = HomeRoutes(app, launch().lifecycle) { network }
-        val urls = JSONObject().put("external", external.origin).put("cloud", link)
-            .put("internal", "http://192.168.4.22:8123")
+        val urls = JSONObject().put("internal", "http://192.168.4.22:8123")
         val visited = mutableListOf<String>()
         val candidate = runBlocking {
             saved.internalAddress(routes) { session ->
@@ -101,18 +100,30 @@ class TrustedNetworkTest {
                 urls
             }
         }
-        assertEquals(listOf(external.origin, link), visited)
+        assertEquals(listOf(external.origin), visited)
         assertEquals("http://192.168.4.22:8123/dash?area=1#light", candidate.url)
         assertNull(store.read())
         assertEquals(external, saved.dashboard)
-        val conflict = assertFailsWith<ConnectionFailure> {
-            runBlocking {
-                saved.internalAddress(routes) { session ->
-                    if (session.site.origin == link) JSONObject() else urls
-                }
+        val linked = Configuration(external, DisplayMode(), "sealed", home, link, "hook",
+            internalOrigin = local.origin)
+        runBlocking {
+            val next = linked.internalAddress(routes) { session ->
+                assertEquals(external.origin, session.site.origin)
+                JSONObject().put("internal", "http://10.0.0.4").put("external", "https://elsewhere.example")
             }
+            assertEquals("http://10.0.0.4", next.origin)
+            assertEquals(link, linked.route(null)?.origin)
+            val cloudLogin = Configuration(checkNotNull(Dashboard.forSetup(link)), DisplayMode(),
+                "sealed", home, webhook = "hook")
+            assertEquals(local.origin, cloudLogin.internalAddress(routes) {
+                assertEquals(link, it.site.origin)
+                JSONObject().put("internal", local.origin)
+            }.origin)
         }
-        assertEquals(Problem.LOCAL_ADDRESS, conflict.problem)
+        val missing = assertFailsWith<ConnectionFailure> {
+            runBlocking { saved.internalAddress(routes) { JSONObject().put("internal", JSONObject.NULL) } }
+        }
+        assertEquals(Problem.LOCAL_ADDRESS, missing.problem)
         visited.clear()
         val changed = assertFailsWith<ConnectionFailure> {
             runBlocking {
@@ -125,6 +136,36 @@ class TrustedNetworkTest {
         }
         assertEquals(Problem.NETWORK, changed.problem)
         assertEquals(listOf(external.origin), visited)
+        assertFailsWith<ConnectionFailure> {
+            runBlocking { saved.internalAddress(routes) { error("Unexpected lookup away from home") } }
+        }
+    }
+
+    @Test fun singleHttpsLoginCanSelectNetworkAndEnterInternalUrlInTheSameVisit() {
+        wifi("Home")
+        store.save(registeredHome().copy(network = null))
+        val screen = launch()
+        screen.tap(R.id.settings)
+        screen.tap(R.id.editNetwork)
+        assertEquals(Step.ADDRESSES, screen.draft.step)
+        assertNull(screen.findViewById<View>(R.id.internalUrl))
+        screen.tap(R.id.homeNetwork)
+        assertEquals("Home", screen.findViewById<EditText>(R.id.wifiName).text.toString())
+        screen.tap(R.id.homeWifi)
+        assertEquals(Step.ADDRESSES, screen.draft.step)
+        val field = screen.findViewById<EditText>(R.id.internalUrl)
+        field.setText("http://public.example.org")
+        screen.tap(R.id.next)
+        assertEquals(Step.ADDRESSES, screen.draft.step)
+        field.setText(local.origin)
+        screen.tap(R.id.next)
+        assertEquals(Step.CONFIRM_LOCAL, screen.draft.step)
+        assertEquals(local.url, screen.draft.localCandidate?.url)
+        screen.tap(R.id.back)
+        assertEquals(local.origin, screen.findViewById<EditText>(R.id.internalUrl).text.toString())
+        screen.tap(R.id.back)
+        assertNull(store.read()?.network)
+        assertNull(store.read()?.internalOrigin)
     }
 
     @Test fun phoneLookupNeedsConfirmationAndRequestsNearbyAccessOnlyAfterApproval() {
@@ -139,8 +180,8 @@ class TrustedNetworkTest {
         screen.draft.localCandidate = candidate
         screen.draft.go(Step.CONFIRM_LOCAL)
         assertNull(shadowOf(screen).lastRequestedPermission)
-        screen.tap(R.id.onlyHome)
-        assertEquals(Step.LINK, screen.draft.step)
+        screen.tap(R.id.back)
+        assertEquals(Step.ADDRESSES, screen.draft.step)
         assertNull(screen.draft.localCandidate)
         assertEquals(external.url, store.read()?.dashboard?.url)
         screen.draft.localCandidate = candidate
@@ -192,6 +233,12 @@ class TrustedNetworkTest {
         draft.go(Step.NAME)
         assertNull(findViewById<View>(R.id.lessSecure))
         draft.registered(Registration("test_fixture_webhook_id", remote)) { _, _ -> error("Missing security choice") }
+        assertEquals(Step.LOCAL, draft.step)
+        if (remote != null) tap(R.id.useCloud)
+        tap(R.id.next)
+        assertEquals(Step.LOCATION, draft.step)
+        assertNull(findViewById<View>(R.id.mostSecure))
+        tap(R.id.skipLocation)
         assertEquals(Step.SECURITY, draft.step)
         assertNull(draft.setupNetwork)
         assertNull(draft.security)
@@ -247,6 +294,10 @@ class TrustedNetworkTest {
             screen.tap(R.id.retry)
             expect(Step.NAME)
             screen.tap(R.id.next)
+            expect(Step.LOCAL)
+            screen.tap(R.id.next)
+            expect(Step.LOCATION)
+            screen.tap(R.id.skipLocation)
             expect(Step.SECURITY)
             assertNotNull(screen.findViewById<View>(R.id.mostSecure))
             assertNotNull(screen.findViewById<View>(R.id.lessSecure))
@@ -268,7 +319,7 @@ class TrustedNetworkTest {
         assertTrue(screen.findViewById<View>(R.id.next).isEnabled)
         screen.tap(R.id.next)
         assertEquals(Step.NETWORK, screen.draft.step)
-        assertEquals(screen.getString(R.string.trust_wifi, "Home"), screen.findViewById<TextView>(R.id.homeWifi).text)
+        assertEquals("Home", screen.findViewById<EditText>(R.id.wifiName).text.toString())
         assertNull(screen.findViewById<View>(R.id.homeEthernet))
         assertNull(screen.findViewById<View>(R.id.homeVpn))
         wifi("Cafe", notify = false)
@@ -294,7 +345,7 @@ class TrustedNetworkTest {
         assertNull(store.read())
     }
 
-    @Test fun lessSecureDoesNotAskForLocationAndLinkCanStillBeOfferedForControls() {
+    @Test fun linkIsOptionalAndChoosingMostSecureGoesStraightToHomeNetwork() {
         wifi("Home")
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         val screen = launch()
@@ -302,15 +353,11 @@ class TrustedNetworkTest {
         screen.registerForTest(link)
         screen.tap(R.id.lessSecure)
         assertEquals(screen.getString(R.string.allow_any), screen.findViewById<TextView>(R.id.next).text)
-        screen.tap(R.id.next)
-        assertEquals(Step.LINK, screen.draft.step)
-        assertEquals(screen.getString(R.string.controls_link), screen.findViewById<TextView>(R.id.linkChoice).text)
         assertNull(shadowOf(screen).lastRequestedPermission)
-        screen.tap(R.id.back)
+        assertTrue(screen.draft.auto)
         assertTrue(screen.findViewById<RadioButton>(R.id.lessSecure).isChecked)
         screen.tap(R.id.mostSecure)
         screen.tap(R.id.next)
-        screen.tap(R.id.linkChoice)
         assertEquals(Step.NETWORK, screen.draft.step)
         screen.tap(R.id.homeWifi)
         assertTrue(Manifest.permission.ACCESS_FINE_LOCATION in shadowOf(screen).lastRequestedPermission.requestedPermissions)
@@ -318,7 +365,7 @@ class TrustedNetworkTest {
         assertNull(screen.findViewById<View>(R.id.homeWifi))
         assertNotNull(screen.findViewById<View>(R.id.homeVpn))
         screen.tap(R.id.back)
-        assertEquals(Step.LINK, screen.draft.step)
+        assertEquals(Step.SECURITY, screen.draft.step)
         assertNull(store.read())
     }
 
@@ -529,7 +576,9 @@ class TrustedNetworkTest {
         state.site = secure
         state.grant = Grant("test", "test", 120, true)
         var finished = false
-        state.registered(Registration("hook", null)) { policy, remote ->
+        state.registered(Registration("hook", null)) { _, _ -> error("Expected the location choice") }
+        assertEquals(Step.LOCATION, state.step)
+        state.afterLocation(false) { policy, remote ->
             assertNull(policy)
             assertNull(remote)
             finished = true

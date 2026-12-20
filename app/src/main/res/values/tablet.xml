@@ -17,7 +17,7 @@
     <string name="alerts_wait">Waiting for a secure connection to your home</string>
     <string name="alerts_allow">View keeps a secure connection to Home Assistant open in the background to receive messages and confirm delivery. Android may show messages on the lock screen. This can use extra battery and data. Tap Disconnect on the status notification to stop both alert features.</string>
     <string name="find_allow">View keeps a secure connection to Home Assistant open in the background to receive and confirm requests. Anyone who can notify this device from your home can ring it for up to 30 seconds. The alarm volume can rise to maximum and stay there. Keep the phone away from your ears. Android sound rules apply. Tap Disconnect on the status notification to stop both alert features.</string>
-    <string name="notice_unavailable">Allow notifications for View in Android settings and check that this home is registered and uses HTTPS.</string>
+    <string name="notice_unavailable">Allow notifications for View in Android settings and check that this device is registered with your home.</string>
     <string name="find_stop">Stop ringing</string>
     <string name="disconnect">Disconnect</string>
     <string name="volume_service">View accessibility volume</string>

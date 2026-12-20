@@ -35,6 +35,7 @@ internal class MobileApp(
     private val prefs = activity.getSharedPreferences("maintenance", Context.MODE_PRIVATE)
     private val gate = Gate(prefs)
     private var updates: Job? = null
+    private var location: Job? = null
     private val connected get() = Delivery.connected
 
     fun start(session: Session) {
@@ -43,6 +44,12 @@ internal class MobileApp(
         if (saved.webhook == null || saved.credential.isNullOrEmpty()) {
             AlertService.sync(activity, saved)
             return
+        }
+        if (LocationSharing.enabled(saved)) location = activity.lifecycleScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                LocationSharing.report(routes, saved, inBackground = false)
+                delay(LocationSharing.INTERVAL)
+            }
         }
         if (saved.reports) updates = activity.lifecycleScope.launch(Dispatchers.IO) {
             val reporting = currentCoroutineContext().job
@@ -123,6 +130,8 @@ internal class MobileApp(
 
     fun stop() {
         Delivery.detach(this)
+        location?.cancel()
+        location = null
         updates?.cancel()
         updates = null
     }

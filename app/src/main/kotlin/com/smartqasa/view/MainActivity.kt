@@ -31,6 +31,7 @@ import com.smartqasa.view.connection.SetupState
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.assist.Assist
 import com.smartqasa.view.mobile.AlertOptions
+import com.smartqasa.view.mobile.LocationSharing
 import com.smartqasa.view.mobile.AlertService
 import com.smartqasa.view.mobile.Command
 import com.smartqasa.view.mobile.Outcome
@@ -111,7 +112,10 @@ class MainActivity : AppCompatActivity() {
         screen = KioskScreen(this, kiosk)
         protection = Protection(this, ::watchBrowser)
         device = Controls(this, screen, { config }, ::updateControls, { protection.locked }, protection::show,
-            ::maintenanceSettings, protection::chooseRecovery)
+            ::maintenanceSettings, protection::chooseRecovery) {
+            disposeBrowser()
+            setup.start(config, locationOnly = true)
+        }
 
         ui.home.setOnClickListener { loadHome() }
         ui.origin.setOnClickListener { loadHome() }
@@ -212,6 +216,7 @@ class MainActivity : AppCompatActivity() {
         editing = false
         fitScreen(ui.root)
         config = saved
+        LocationSharing.schedule(this, saved)
         Updates.schedule(this, saved)
         if (!AlertOptions(this).any(saved)) AlertService.sync(this, saved)
         ui.toolbar.isVisible = !inKiosk
@@ -254,6 +259,9 @@ class MainActivity : AppCompatActivity() {
                 if (web === view) {
                     if (started) ui.assist.isVisible = true
                     loading(started)
+                    if (!started && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        config?.let(device::offerNotifications)
+                    }
                 }
             },
             problem = { reason ->
@@ -277,6 +285,7 @@ class MainActivity : AppCompatActivity() {
                     val ended = (config ?: saved).copy(credential = "")
                     config = ended
                     store.save(ended)
+                    LocationSharing.schedule(this, ended)
                     AlertService.sync(this, ended)
                     showProblem(Problem.SESSION)
                 },
@@ -436,7 +445,7 @@ class MainActivity : AppCompatActivity() {
         val saved = config ?: return
         val choices = buildList {
             addAll(listOf(R.string.dashboard_home, R.string.help, R.string.exit_kiosk, homeChoice))
-            if (saved.remote != null || saved.dashboard.usesHttp) add(R.string.connection_security)
+            if (saved.canEditConnection) add(R.string.connection_security)
             addAll(listOf(R.string.maintenance, R.string.device_controls, R.string.safety, R.string.privacy_policy))
         }
         kioskDialog = MaterialAlertDialogBuilder(this)
@@ -496,9 +505,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        config?.let { LocationSharing.schedule(this, it) }
         checkRoute()
         setup.resume()
         web?.onResume()
+        if (web != null && !ui.loading.isVisible && !setup.active && !editing) config?.let(device::offerNotifications)
         screen.resume()
         if (inKiosk) protection.resume()
     }

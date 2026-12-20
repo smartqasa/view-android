@@ -17,10 +17,13 @@ import androidx.core.content.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.smartqasa.view.databinding.NotificationOfferBinding
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.R
 import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.AlertService
+import com.smartqasa.view.mobile.LocationSharing
 import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.mobile.Outcome
 import com.smartqasa.view.updates.Updates
@@ -38,6 +41,21 @@ internal fun <T : Dialog> T.inControls(host: AppCompatActivity): T {
 }
 
 internal fun AppCompatActivity.note(label: Int) = Toast.makeText(this, label, Toast.LENGTH_LONG).show()
+
+private fun messageDetail(saved: Configuration) =
+    if (saved.localMessagesOnly) R.string.local_notifications else R.string.alerts_allow
+
+internal fun AppCompatActivity.notificationOffer(saved: Configuration, allow: () -> Unit) {
+    if (!AlertOptions(this).takeOffer(saved)) return
+    val sheet = BottomSheetDialog(this)
+    val ui = NotificationOfferBinding.inflate(layoutInflater)
+    ui.notificationDetail.setText(messageDetail(saved))
+    ui.allowNotifications.setOnClickListener { sheet.dismiss(); allow() }
+    ui.skipNotifications.setOnClickListener { sheet.dismiss() }
+    sheet.setContentView(ui.root)
+    sheet.show()
+    sheet.inControls(this)
+}
 
 internal fun AppCompatActivity.confirm(title: Int, message: Int, yes: Int, action: () -> Unit) {
     MaterialAlertDialogBuilder(this).setTitle(title).setMessage(message)
@@ -59,6 +77,7 @@ internal class Controls(
     private val protect: () -> Unit,
     private val maintenance: () -> Unit,
     private val recovery: () -> Unit,
+    private val location: () -> Unit,
 ) {
     val levels = Levels(activity)
     private val options = AlertOptions(activity)
@@ -68,15 +87,16 @@ internal class Controls(
         label(id), label(if (on) R.string.option_on else R.string.option_off))
     private fun confirm(title: Int, text: Int, action: () -> Unit) =
         activity.confirm(title, text, R.string.enable_option, action)
-    private var pending: Pair<String, String?>? = null
+    private data class Pending(val key: String, val registration: String?, val fromSetup: Boolean)
+    private var pending: Pending? = null
 
     private val notices = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val choice = pending
         pending = null
         val saved = read()
-        if (granted && choice != null && saved != null && choice.second == saved.webhook)
-            alerts(saved, choice.first, true)
-        else activity.note(R.string.notice_unavailable)
+        if (granted && choice != null && saved != null && choice.registration == saved.webhook)
+            alerts(saved, choice.key, true, choice.fromSetup)
+        else if (choice?.fromSetup == false) activity.note(R.string.notice_unavailable)
     }
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && read()?.display?.kiosk == true) motion(true)
@@ -116,6 +136,13 @@ internal class Controls(
                 }
                 row(R.string.screen_saver, timerLabel(), ::saver)
                 row(R.string.motion_wake, toggleLabel(screen.useMotion), ::chooseMotion)
+            }
+            if (saved.webhook != null && !saved.credential.isNullOrEmpty()) {
+                section(R.string.automations_section)
+                row(R.string.location_option, toggleLabel(saved.shareLocation && LocationSharing.permitted(activity))) {
+                    close()
+                    location()
+                }
             }
             section(R.string.messages_section)
             row(R.string.notifications, toggleLabel(options.enabled(saved, "messages"))) { toggle(saved, "messages") }
@@ -225,25 +252,34 @@ internal class Controls(
             if (audio) R.string.remote_audio_detail else R.string.remote_display_detail, R.string.remote_enable, change)
     }
 
+    fun offerNotifications(saved: Configuration) = activity.notificationOffer(saved) {
+        if (read()?.webhook == saved.webhook) requestNotifications(saved, "messages", fromSetup = true)
+    }
+
     private fun toggle(saved: Configuration, key: String) {
         if (options.enabled(saved, key)) return alerts(saved, key, false)
-        if (!eligible(saved)) return
         val finder = key == "find"
+        if ((finder || !saved.localMessagesOnly || saved.webhook == null || saved.credential.isNullOrEmpty()) &&
+            !eligible(saved)) return
         confirm(if (finder) R.string.find_phone else R.string.notifications,
-            if (finder) R.string.find_allow else R.string.alerts_allow) {
-            if (Build.VERSION.SDK_INT >= 33 &&
-                activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                pending = key to saved.webhook
-                notices.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else alerts(saved, key, true)
+            if (finder) R.string.find_allow else messageDetail(saved)) {
+            requestNotifications(saved, key, fromSetup = false)
         }
     }
 
-    private fun alerts(saved: Configuration, key: String, active: Boolean) {
+    private fun requestNotifications(saved: Configuration, key: String, fromSetup: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pending = Pending(key, saved.webhook, fromSetup)
+            notices.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else alerts(saved, key, true, fromSetup)
+    }
+
+    private fun alerts(saved: Configuration, key: String, active: Boolean, fromSetup: Boolean = false) {
         if (active && !options.permitted()) { activity.note(R.string.notice_unavailable); return }
         options.set(saved, key, active)
         AlertService.sync(activity, saved)
-        show()
+        if (!fromSetup) show()
     }
 
     private fun motion(enabled: Boolean) {

@@ -30,7 +30,7 @@ private val helpPages = listOf(
     R.string.nabu_help to "https://account.nabucasa.com/forgot-password",
 )
 
-/** Render the same policy as the public page, offline and without a browser or outbound links. */
+/** Render the policy bundled with this build, offline and without a browser or outbound links. */
 internal fun AppCompatActivity.showPrivacyPolicy(): AlertDialog {
     val page = resources.openRawResource(R.raw.privacy_policy).bufferedReader().use { it.readText() }
     val article = page.substringAfter("<article>").substringBefore("</article>")

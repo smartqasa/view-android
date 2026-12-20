@@ -42,7 +42,7 @@ class SetupForm(private val activity: AppCompatActivity) {
             maintenance.setOnClickListener { manage() }
             deviceControls.setOnClickListener { device() }
             ui.changeServer.setOnClickListener { changeServer.invoke() }
-            editNetwork.isVisible = saved.dashboard.usesHttp || saved.remote != null
+            editNetwork.isVisible = saved.canEditConnection
             editNetwork.setOnClickListener { changeNetwork() }
             var confirmed = display.kiosk
             fun updateMode(active: Boolean) {

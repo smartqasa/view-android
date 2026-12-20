@@ -19,19 +19,27 @@ import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 
 /** Each operation stays on the same approved origin even when the active network changes. */
-internal class Session(private val routes: HomeRoutes, val config: Configuration, val site: Dashboard,
-    private val push: Boolean = false) {
+internal class Session private constructor(val config: Configuration, val site: Dashboard, private val guard: () -> Unit) {
+    constructor(routes: HomeRoutes, config: Configuration, site: Dashboard, push: Boolean = false) :
+        this(config, site, { routes.check(config, site, push) })
+
+    companion object {
+        /** Lookup stays on the original signed-in HTTPS server even when replacing an internal URL. */
+        fun forLookup(routes: HomeRoutes, config: Configuration) =
+            Session(config, config.dashboard) { routes.checkLookup(config) }
+    }
+
     val api = HomeAssistant(site, ::checkRoute)
-    fun checkRoute() = routes.check(config, site, push)
+    fun checkRoute() = guard()
 
     fun hook(): String {
         checkRoute()
-        return Vault.open(checkNotNull(config.webhook), "hook:" + config.dashboard.origin, config.remote)
+        return config.openWebhook()
     }
 
     suspend fun <T> connected(block: suspend (Wire) -> T): T {
         val token = withContext(Dispatchers.IO) {
-            val secret = Vault.open(checkNotNull(config.credential), config.dashboard.origin, config.remote)
+            val secret = config.openCredential()
             checkRoute()
             api.refresh(secret).getString("access_token")
         }

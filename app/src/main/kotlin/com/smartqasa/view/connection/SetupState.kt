@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class Step {
     MODE, WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, NAME, UNAVAILABLE, LOCAL, SECURITY, LINK, NETWORK,
-    CONFIRM_LOCAL, DONE
+    LOCATION, BACKGROUND, ADDRESSES, CONFIRM_LOCAL, DONE
 }
 
 internal enum class HttpSecurity { MOST_SECURE, LESS_SECURE }
@@ -30,6 +30,8 @@ internal class SetupState : ViewModel() {
     var mode: DisplayMode? = null
     var saved: Configuration? = null
     var networkEdit = false
+    var locationEdit = false
+    var shareLocation = false
     var reauth = false
     // Only renewing a working pre-registration profile can keep its original access.
     val legacySignIn get() = reauth && saved != null && saved?.webhook == null &&
@@ -45,9 +47,13 @@ internal class SetupState : ViewModel() {
     var webhook: String? = null
     var reports = true
     var remote: String? = null
+    var homeRule: String? = null
+    var internalText = ""
     var localCandidate: Dashboard? = null
+    val editingAddresses get() = networkEdit && saved?.canEditInternal == true
     var auto = false
     var networkWarning = false
+    var wifiName: String? = null
     var setupNetwork: Network? = null
     var security: HttpSecurity? = null
     var failure = Problem.SERVER
@@ -55,15 +61,22 @@ internal class SetupState : ViewModel() {
     var result: Configuration? = null
     private var job: Job? = null
 
-    fun start(existing: Configuration?, networkOnly: Boolean = false, signInAgain: Boolean = false) {
+    fun start(existing: Configuration?, networkOnly: Boolean = false, signInAgain: Boolean = false,
+        locationOnly: Boolean = false) {
         clear()
         mode = existing?.display
         if (existing?.webhook != null) reports = existing.reports
         saved = existing
         networkEdit = networkOnly
+        locationEdit = locationOnly
+        shareLocation = (networkOnly || signInAgain || locationOnly) && existing?.shareLocation == true
         reauth = signInAgain
         site = existing?.dashboard
         remote = existing?.remote
+        if (editingAddresses) {
+            homeRule = existing?.network?.takeIf(HomeNetwork::trusted)
+            internalText = existing?.internalOrigin.orEmpty()
+        }
         if (networkOnly && existing?.dashboard?.usesHttp == true) {
             security = when {
                 existing.network == HomeNetwork.LESS_SECURE -> HttpSecurity.LESS_SECURE
@@ -73,7 +86,9 @@ internal class SetupState : ViewModel() {
         }
         manual = existing?.dashboard?.url.orEmpty()
         go(when {
+            locationOnly -> Step.LOCATION
             networkOnly && site?.usesHttp == true -> Step.SECURITY
+            editingAddresses -> Step.ADDRESSES
             networkOnly && remote != null -> Step.LINK
             networkOnly -> Step.NETWORK
             signInAgain -> Step.LOGIN
@@ -89,11 +104,16 @@ internal class SetupState : ViewModel() {
         saved = null
         result = null
         localCandidate = null
+        homeRule = null
+        internalText = ""
         site = null
         grant = null
         authOrigin = null
         webhook = null
         reports = true
+        shareLocation = false
+        locationEdit = false
+        wifiName = null
         remote = null
         manual = ""
         denied = false
@@ -112,18 +132,27 @@ internal class SetupState : ViewModel() {
         setupNetwork = null
         if (reauth) return finish(saved?.network, saved?.remote)
         remote = registration.remote?.takeIf { it != home.origin }
+        // A discovered private server works without remote access. Never promote a suggested
+        // Cloud URL into an approved route merely because registration returned one.
+        go(if (home.local) Step.LOCAL else Step.LOCATION)
+    }
+
+    fun afterLocation(enabled: Boolean, finish: (String?, String?) -> Unit) {
+        shareLocation = enabled
         when {
-            home.usesHttp -> go(Step.SECURITY)
-            remote != null -> go(Step.LINK)
-            home.local -> go(Step.LOCAL)
-            else -> finish(null, null)
+            locationEdit -> {
+                result = checkNotNull(saved).copy(shareLocation = enabled)
+                go(Step.DONE)
+            }
+            site?.usesHttp == true -> go(Step.SECURITY)
+            else -> finish(null, remote.takeIf { auto })
         }
     }
 
     fun go(next: Step) {
         job?.cancel()
         job = null
-        if (next == Step.LINK) localCandidate = null
+        if (next == Step.ADDRESSES) localCandidate = null
         step = next
         changed?.invoke()
     }

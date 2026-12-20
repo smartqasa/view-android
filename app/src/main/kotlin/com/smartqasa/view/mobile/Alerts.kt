@@ -49,6 +49,36 @@ internal class AlertOptions(private val context: Context) {
         prefs.getString("registration", null) == config.webhook && config.webhook != null &&
         prefs.getBoolean(key, false)
     fun any(config: Configuration) = enabled(config, "messages") || enabled(config, "find")
+    fun offerAfterLoad(config: Configuration) = prefs.edit { putString("offer", config.webhook) }
+    fun takeOffer(config: Configuration): Boolean {
+        if (config.webhook == null || config.webhook != prefs.getString("offer", null) ||
+            config.credential.isNullOrBlank()) return false
+        prefs.edit { remove("offer") }
+        return !enabled(config, "messages")
+    }
+
+    /** Only plain messages may use the active dashboard's HTTP connection, while visible. */
+    fun localMessage(config: Configuration, event: JSONObject) {
+        if (!config.localMessagesOnly || !permitted() ||
+            notice(event, enabled(config, "messages"), false) != Notice.MESSAGE) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel("messages",
+            context.getString(R.string.notifications), NotificationManager.IMPORTANCE_DEFAULT))
+        val message = event.optString("message").take(1800)
+        val title = event.optString("title").take(100).ifBlank { context.getString(R.string.app_name) }
+        val notification = Notification.Builder(context, "messages").setSmallIcon(R.drawable.ic_roof)
+            .setContentTitle(title).setContentText(message).setStyle(Notification.BigTextStyle().bigText(message))
+            .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build()
+        manager.notify(100 + (event.optString("hass_confirm_id").hashCode() and 0x3fffffff), notification)
+    }
+    /** A URL edit re-encrypts the same registration. Never transfer options across registrations. */
+    fun rebindInternalUrl(previous: Configuration, updated: Configuration) {
+        if (previous.dashboard.origin == updated.dashboard.origin && previous.webhook != updated.webhook &&
+            updated.webhook != null && any(previous)) {
+            prefs.edit { putString("registration", updated.webhook) }
+        }
+    }
     fun set(config: Configuration, key: String, active: Boolean) {
         val reset = prefs.getString("origin", null) != config.dashboard.origin ||
             prefs.getString("registration", null) != config.webhook
@@ -89,7 +119,7 @@ class AlertService : Service() {
         val saved = SettingsStore(this).read()
         if (intent?.action == "stop_ring" || saved == null || !options.enabled(saved, "find")) manager.cancel(RING)
         if (intent?.action == "disconnect") options.clear()
-        if (saved == null || !options.any(saved) || !options.permitted() || saved.credential.isNullOrEmpty()) {
+        if (saved == null || saved.localMessagesOnly || !options.any(saved) || !options.permitted() || saved.credential.isNullOrEmpty()) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -168,7 +198,10 @@ class AlertService : Service() {
         internal fun sync(context: Context, saved: Configuration) {
             val options = AlertOptions(context)
             val start = Intent(context, AlertService::class.java)
-            if (options.any(saved) && options.permitted() && !saved.credential.isNullOrEmpty()) {
+            if (saved.localMessagesOnly) {
+                context.stopService(start)
+                Delivery.messagesChanged()
+            } else if (options.any(saved) && options.permitted() && !saved.credential.isNullOrEmpty()) {
                 runCatching { ContextCompat.startForegroundService(context, start) }
                     .onFailure { android.widget.Toast.makeText(context, R.string.notice_unavailable, android.widget.Toast.LENGTH_LONG).show() }
             } else context.stopService(start)

@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.RadioGroup
+import android.widget.Space
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.text.bold
@@ -27,6 +28,7 @@ internal class Page(private val activity: AppCompatActivity, title: Int) {
     private val ui = SetupPageBinding.inflate(activity.layoutInflater)
     private val body = ui.body
     private val density = activity.resources.displayMetrics.density
+    private var anchorAction = false
     private fun dp(value: Int) = (density * value).toInt()
     private fun View.add(margin: Int, parent: LinearLayout = body) {
         parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(margin) })
@@ -34,6 +36,24 @@ internal class Page(private val activity: AppCompatActivity, title: Int) {
 
     init {
         heading(title)
+        val art = when (title) {
+            R.string.welcome -> R.drawable.ic_roof
+            R.string.local_title -> R.drawable.setup_home
+            R.string.device_title -> R.drawable.setup_name
+            R.string.share_title, R.string.background_title -> R.drawable.setup_location
+            R.string.security_title, R.string.network_title -> R.drawable.setup_security
+            else -> null
+        }
+        if (art != null) {
+            anchorAction = true
+            ui.topSpace.visibility = View.INVISIBLE
+            ui.illustration.apply {
+                setImageResource(art)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                val size = dp(if (title == R.string.welcome) 144 else 100)
+                layoutParams = layoutParams.apply { width = size; height = size }
+            }
+        }
         ViewCompat.setAccessibilityHeading(ui.heading, true)
         activity.fitScreen(ui.root)
     }
@@ -75,13 +95,14 @@ internal class Page(private val activity: AppCompatActivity, title: Int) {
                 isSaveEnabled = false
                 setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge)
                 setTextColor(activity.getColor(R.color.ink))
-                setPaddingRelative(dp(10), dp(14), dp(8), dp(14))
+                setBackgroundResource(R.drawable.security_choice)
+                setPaddingRelative(dp(10), dp(14), dp(14), dp(14))
                 text = buildSpannedString {
                     bold { append(activity.getString(title)) }
                     append('\n')
                     append(activity.getString(detail))
                 }
-            }, RadioGroup.LayoutParams(-1, -2))
+            }, RadioGroup.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
         option(R.id.mostSecure, R.string.most_secure, R.string.most_secure_detail)
         option(R.id.lessSecure, R.string.less_secure, R.string.less_secure_detail)
@@ -93,10 +114,12 @@ internal class Page(private val activity: AppCompatActivity, title: Int) {
         add(12)
     }
 
-    fun checkReports(enabled: Boolean) =
+    fun checkReports(enabled: Boolean) = checkOption(R.id.reports, activity.getString(R.string.reports), enabled)
+
+    fun checkOption(fieldId: Int, label: String, enabled: Boolean) =
         com.google.android.material.checkbox.MaterialCheckBox(activity).apply {
-            id = R.id.reports
-            setText(R.string.reports)
+            id = fieldId
+            text = label
             isChecked = enabled
             add(12)
         }
@@ -106,8 +129,13 @@ internal class Page(private val activity: AppCompatActivity, title: Int) {
         add(4)
     }
 
-    fun action(id: Int, label: Int, primary: Boolean = false, action: () -> Unit) =
-        button(id, activity.getString(label), primary, body, action)
+    fun action(id: Int, label: Int, primary: Boolean = false, action: () -> Unit): MaterialButton {
+        if (primary && anchorAction) {
+            body.addView(Space(activity), LinearLayout.LayoutParams(-1, 0, 1f))
+            anchorAction = false
+        }
+        return button(id, activity.getString(label), primary, body, action)
+    }
 
     fun button(id: Int, label: String, primary: Boolean, parent: LinearLayout = body, action: () -> Unit) =
         MaterialButton(activity, null, if (primary) com.google.android.material.R.attr.materialButtonStyle
@@ -137,6 +165,7 @@ internal class Page(private val activity: AppCompatActivity, title: Int) {
         if (url) layout.id = R.id.addressLayout
         layout.hint = activity.getString(label)
         layout.boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+        layout.endIconMode = TextInputLayout.END_ICON_CLEAR_TEXT
         val field = TextInputEditText(layout.context).apply {
             id = fieldId
             inputType = if (url) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or

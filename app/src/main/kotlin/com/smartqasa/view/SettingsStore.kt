@@ -2,6 +2,7 @@ package com.smartqasa.view
 
 import android.content.Context
 import androidx.core.content.edit
+import com.smartqasa.view.connection.internalUrl
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
@@ -22,6 +23,8 @@ class Configuration(
     val remoteUpdates: Boolean = false,
     val beta: Boolean = false,
     val overnight: Boolean = false,
+    val internalOrigin: String? = null,
+    val shareLocation: Boolean = false,
 ) {
     fun copy(
         dashboard: Dashboard = this.dashboard,
@@ -36,18 +39,29 @@ class Configuration(
         remoteUpdates: Boolean = this.remoteUpdates,
         beta: Boolean = this.beta,
         overnight: Boolean = this.overnight,
+        internalOrigin: String? = this.internalOrigin,
+        shareLocation: Boolean = this.shareLocation,
     ) = Configuration(dashboard, display, credential, network, remote, webhook, reports, commands, remoteDisplay,
-        remoteAudio, display.kiosk && remoteUpdates, beta, display.kiosk && overnight)
+        remoteAudio, display.kiosk && remoteUpdates, beta, display.kiosk && overnight, internalOrigin, shareLocation)
 
     val needsSecurityChoice get() = dashboard.usesHttp && !HomeNetwork.hasSecurityChoice(network) && linkOrigin(remote) == null
 
-    fun route(current: String?) = HomeNetwork.route(dashboard, network, current, remote)
+    val canEditInternal get() = !dashboard.usesHttp && !credential.isNullOrBlank() && !webhook.isNullOrBlank()
+    val canEditConnection get() = dashboard.usesHttp || remote != null || canEditInternal
+    val localMessagesOnly get() = dashboard.usesHttp && linkOrigin(remote) == null
+
+    fun route(current: String?): Dashboard? {
+        if (internalOrigin != null && !dashboard.usesHttp && HomeNetwork.trusted(network) && network == current) {
+            return internalUrl(internalOrigin)?.withPath(dashboard.path)
+        }
+        return HomeNetwork.route(dashboard, network, current, remote)
+    }
 
     /** Keep the dashboard on its own route. Push may only use an approved HTTPS origin. */
     fun controlRoute(current: String?): Dashboard? {
         val active = route(current) ?: return null
         if (!active.usesHttp) return active
-        return linkOrigin(remote)?.let { Dashboard.forSetup(it) }
+        return linkOrigin(remote)?.let { Dashboard.forSetup(it) } ?: dashboard.takeUnless { it.usesHttp }
     }
 }
 
@@ -66,7 +80,8 @@ class SettingsStore(context: Context) {
             prefs.getBoolean("reports", false), prefs.getBoolean("commands", false),
             prefs.getBoolean("remoteDisplay", false), prefs.getBoolean("remoteAudio", false),
             prefs.getBoolean("remoteUpdates", false), prefs.getBoolean("beta", false),
-            prefs.getBoolean("overnight", false))
+            prefs.getBoolean("overnight", false), internalUrl(prefs.getString("internalOrigin", null))?.origin,
+            prefs.getBoolean("shareLocation", false))
     }
 
     fun installationId(origin: String): String {
@@ -76,16 +91,10 @@ class SettingsStore(context: Context) {
         }
     }
 
-    internal fun rememberLocalAlias(saved: Configuration, local: Dashboard): Boolean {
-        val installation = prefs.getString("installation:" + saved.dashboard.origin, null) ?: return false
-        val key = "installation:" + local.origin
-        if (prefs.getString(key, installation) != installation) return false
-        prefs.edit { putString(key, installation) }
-        return true
-    }
-
     fun save(config: Configuration) = prefs.edit {
         putString("address", config.dashboard.url)
+        putString("internalOrigin", config.internalOrigin)
+        putBoolean("shareLocation", config.shareLocation)
         putBoolean("kiosk", config.display.kiosk)
         putBoolean("awake", config.display.keepAwake)
         putInt("brightness", config.display.brightness)

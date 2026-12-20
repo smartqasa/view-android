@@ -4,7 +4,7 @@ View registers with Home Assistant’s built-in [Mobile App integration](https:/
 
 ## Enable on the device
 
-1. Give the device a distinctive name when connecting View. Use **HTTPS**, or approve the Home Assistant Link address during local setup and choose **Use local at home and remote away**. On trusted local HTTP, the dashboard stays local and the push connection uses Link over HTTPS. Remote access must be enabled. Link requires internet and View never receives commands over HTTP.
+1. Give the device a distinctive name when connecting View. For commands, sign in over HTTPS and optionally [set a local address](../README.md#find-a-registered-homes-local-address). Or opt into the offered HTTPS Link during local setup. With **Most secure**, the HTTP dashboard stays on the selected home network. Link requires working remote access and internet. View ignores commands on HTTP.
 2. Open **View settings → Device settings** in Phone or **Back → Device settings** in Kiosk. Enable only the features needed. Anyone who can notify this device from the home may be able to use them. Review Home Assistant accounts, scripts and automations first. On shared tablets, [protect local controls](../docs/tablets.md).
 3. Return to the dashboard. View uses the registered device’s [authenticated Mobile App channel](https://contributors.home-assistant.io/companion/mobile-app-api/notifications/). Settings and maintenance commands require the connected dashboard in the foreground with no dialog open. A network change, app switch, sleep, settings screen or lost session can interrupt delivery. No port on the phone accepts incoming commands.
 
@@ -45,7 +45,7 @@ If **Share device status with this home** is enabled, check the device's [matchi
 
 ## Text notifications and Find my phone
 
-Allow Android notifications when View asks. Either feature keeps a visible connection service running. Use **Disconnect** on its notification to turn both off. Reopen View after Android stops the process. Battery restrictions, loss of HTTPS, force-stop or an expired login can prevent delivery. There is no external push relay or offline queue.
+Allow Android notifications when View asks. With HTTPS, either feature keeps a visible connection service running. Use **Disconnect** on its notification to turn both off. With only local HTTP, ordinary text notifications work while the dashboard is open. Find my phone requires HTTPS. Reopen View after Android stops the process. Battery restrictions, loss of connectivity, force-stop or an expired login can prevent delivery. There is no external push relay or offline queue.
 
 Send a plain title and message through the Mobile App notification action for the selected View device. Replace the example action with the notify action listed for your device.
 
