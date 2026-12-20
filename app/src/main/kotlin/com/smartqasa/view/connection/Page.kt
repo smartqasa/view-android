@@ -6,11 +6,15 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.text.bold
+import androidx.core.text.buildSpannedString
 import androidx.core.view.ViewCompat
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.smartqasa.view.R
@@ -61,6 +65,34 @@ internal class Page(private val activity: AppCompatActivity, title: Int) {
     }
 
     fun progress() = ProgressBar(activity).apply { add(20) }
+
+    fun securityLevels(selected: HttpSecurity?) = RadioGroup(activity).apply {
+        orientation = RadioGroup.VERTICAL
+        isSaveEnabled = false
+        fun option(viewId: Int, title: Int, detail: Int) {
+            addView(MaterialRadioButton(activity).apply {
+                id = viewId
+                isSaveEnabled = false
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge)
+                setTextColor(activity.getColor(R.color.ink))
+                setPaddingRelative(dp(10), dp(14), dp(8), dp(14))
+                text = buildSpannedString {
+                    bold { append(activity.getString(title)) }
+                    append('\n')
+                    append(activity.getString(detail))
+                }
+            }, RadioGroup.LayoutParams(-1, -2))
+        }
+        option(R.id.mostSecure, R.string.most_secure, R.string.most_secure_detail)
+        option(R.id.lessSecure, R.string.less_secure, R.string.less_secure_detail)
+        when (selected) {
+            HttpSecurity.MOST_SECURE -> check(R.id.mostSecure)
+            HttpSecurity.LESS_SECURE -> check(R.id.lessSecure)
+            null -> Unit
+        }
+        add(12)
+    }
+
     fun checkReports(enabled: Boolean) =
         com.google.android.material.checkbox.MaterialCheckBox(activity).apply {
             id = R.id.reports

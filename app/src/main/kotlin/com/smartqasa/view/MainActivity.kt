@@ -121,7 +121,7 @@ class MainActivity : AppCompatActivity() {
         ui.assist.setOnClickListener { openHomeAssist(null) }
         ui.retry.setOnClickListener {
             when {
-                issue == Problem.NETWORK && config?.needsHomeNetwork == true -> {
+                issue == Problem.NETWORK && config?.needsSecurityChoice == true -> {
                     fun choose() = setup.start(config, networkOnly = true)
                     if (inKiosk) protection.pin.authorize(::choose) else choose()
                 }
@@ -231,7 +231,7 @@ class MainActivity : AppCompatActivity() {
         val home = routes.resolve(saved)
         attemptedOrigin = home?.origin
         if (home == null) {
-            if (saved.needsHomeNetwork && !canReachLocalHomes()) return showProblem(Problem.PERMISSION)
+            if (saved.needsSecurityChoice && !canReachLocalHomes()) return showProblem(Problem.PERMISSION)
             return showProblem(Problem.NETWORK)
         }
         selected = home
@@ -407,10 +407,10 @@ class MainActivity : AppCompatActivity() {
     private fun showProblem(problem: Problem) {
         disposeBrowser()
         issue = problem
-        val choose = problem == Problem.NETWORK && config?.needsHomeNetwork == true
-        ui.problemTitle.setText(problem.title)
+        val choose = problem == Problem.NETWORK && config?.needsSecurityChoice == true
+        ui.problemTitle.setText(if (choose) R.string.connection_security else problem.title)
         ui.problemDetail.setText(if (choose) R.string.upgrade_network_help else problem.detail)
-        ui.retry.setText(if (choose) R.string.choose_network else R.string.retry)
+        ui.retry.setText(if (choose) R.string.choose_security else R.string.retry)
         ui.problem.isVisible = true
         recovery.error(problem)
     }

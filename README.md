@@ -9,17 +9,21 @@
 1. Choose **Phone** for regular browsing or **Kiosk** for a dedicated display. Kiosk asks for confirmation. **Go back** cancels without starting setup.
 2. Tap **Find my Home Assistant server** and allow nearby access when Android asks. Choose a server you recognize and check its address with the owner. Discovery never signs you in.
 3. To skip discovery or if nothing appears, tap **Enter address manually**. You can paste an address with its dashboard path. Away from home, paste the remote address from **Home Assistant → Settings → Home Assistant Link → Remote access**. Older versions call this Home Assistant Cloud. See [Nabu Casa’s guide](https://support.nabucasa.com/hc/en-us/articles/40244529243037-How-the-companion-apps-use-Home-Assistant-Link).
-4. For local HTTP, check the address and tap **Choose home network** while at home. Confirm the connected Wi-Fi name or the current Ethernet network. Android needs precise location permission to identify Wi-Fi. Ethernet works without it. If View cannot identify the network, use HTTPS or reconnect to the home network before signing in.
+4. For local HTTP, check the address and make sure you are on a trusted network. Tap **Continue with HTTP** to start sign-in. Both sign-in and device registration use this unencrypted connection. If you switch networks during setup, check the address again and restart sign-in.
 5. Sign in on Home Assistant’s page. Name the device and choose **Register and share status**, or uncheck **Share device status with this home** and choose **Register device**. New connections require Home Assistant’s Mobile App integration. If registration fails, check the integration and retry. Your previous setup stays saved until the new connection is complete.
-6. If Home Assistant offers an HTTPS Link address, verify it. Choose **Use local at home and remote away** to switch automatically, **Use remote access everywhere** for an HTTPS-only connection, or **Keep my current address** for local access only.
+6. After registration, choose a [connection security level](#local-http) for local HTTP. HTTPS connections skip this step.
+7. If Home Assistant offers an HTTPS Link address, verify it before approving it. Choose **Use remote access everywhere** for an HTTPS-only connection or **Keep my current address** to continue without Link. With **Most secure**, you can also choose **Use local at home and remote away**. With **Less secure**, you can approve Link just for alerts and remote controls.
 
 The next launch opens the saved dashboard. Use **View settings → Dashboard path** to choose a different route. Use **Connect to another address** for a new server or a changed remote URL. View keeps one active home.
 
-Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the full address including `http://` and port. View asks before opening a new unencrypted origin. Anyone able to intercept this traffic could see or change it, including your login. Never paste a password, token or sign-in link into setup.
+### Local HTTP
 
-**When you leave home**, View stops using local HTTP. Automatic switching opens the same dashboard path through your approved HTTPS Link and switches back when you return. Without an approved Link, View waits for your home network. A VPN alone never enables HTTP. Network names and wired network addresses can repeat in other places and cannot authenticate a server.
+Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the full address including `http://` and port. Anyone able to intercept HTTP traffic could read or change it, including your login. Never paste a password, token or sign-in link into setup.
 
-**Upgrading a saved HTTP connection** may prompt you to choose your home network once, especially if you previously allowed any network. Your existing sign-in, registration and reporting choice stay saved. To change the network later, use **View settings → Connection security**.
+- **Most secure (recommended)** limits HTTP to the home network you choose. Select the current Wi-Fi name, Ethernet or VPN. Android needs precise location access while View is open to identify Wi-Fi. Choosing Ethernet trusts any wired connection. Choosing VPN trusts any active VPN. Away from home, View opens the same dashboard path through your approved HTTPS Link or waits for the selected network. A matching network name cannot verify the server’s identity.
+- **Less secure** tries your local HTTP address on any network without asking for location. Another network could have a different server at that same address. Only select **Allow HTTP on any network** if you accept that risk. This choice does not make a local address reachable from the internet.
+
+Change your choice in **View settings → Connection security**. Upgrading a saved HTTP connection may prompt you to choose a level once, especially if you previously allowed any network. Your sign-in, device registration and reporting choice stay saved.
 
 ## Use View
 
@@ -54,7 +58,7 @@ Settings commands need the connected dashboard in the foreground. Opting into no
 
 On an enrolled Android 12+ Kiosk, open **Back → Device settings → View updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
 
-For a local HTTP dashboard, approve Home Assistant Link and choose **Use local at home and remote away**. On your trusted network the dashboard stays local. View uses the approved HTTPS Link for commands and notifications. The dashboard can keep working during an internet outage. Link commands and GitHub downloads need internet.
+For a local HTTP dashboard, approve Home Assistant Link and choose **Use local at home and remote away** with **Most secure** or **Use Link for alerts and controls** with **Less secure**. View uses the approved HTTPS Link for remote controls and notifications. The local dashboard can keep working during an internet outage. Link commands and GitHub downloads need internet.
 
 ### Make View the Home app
 

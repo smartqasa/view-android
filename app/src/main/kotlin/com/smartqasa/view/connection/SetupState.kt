@@ -1,5 +1,6 @@
 package com.smartqasa.view.connection
 
+import android.net.Network
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,6 +8,7 @@ import com.smartqasa.view.Configuration
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
+import com.smartqasa.view.core.HomeNetwork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,8 +16,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class Step {
-    MODE, WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, NAME, UNAVAILABLE, LOCAL, LINK, NETWORK, DONE
+    MODE, WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, NAME, UNAVAILABLE, LOCAL, SECURITY, LINK, NETWORK, DONE
 }
+
+internal enum class HttpSecurity { MOST_SECURE, LESS_SECURE }
 
 /** Draft state survives rotation and theme changes, never process death. No credentials in saved state. */
 internal class SetupState : ViewModel() {
@@ -42,7 +46,8 @@ internal class SetupState : ViewModel() {
     var remote: String? = null
     var auto = false
     var networkWarning = false
-    var trustedNetwork: String? = null
+    var setupNetwork: Network? = null
+    var security: HttpSecurity? = null
     var failure = Problem.SERVER
     var retry = Step.LOGIN
     var result: Configuration? = null
@@ -57,8 +62,16 @@ internal class SetupState : ViewModel() {
         reauth = signInAgain
         site = existing?.dashboard
         remote = existing?.remote
+        if (networkOnly && existing?.dashboard?.usesHttp == true) {
+            security = when {
+                existing.network == HomeNetwork.LESS_SECURE -> HttpSecurity.LESS_SECURE
+                HomeNetwork.trusted(existing.network) -> HttpSecurity.MOST_SECURE
+                else -> null
+            }
+        }
         manual = existing?.dashboard?.url.orEmpty()
         go(when {
+            networkOnly && site?.usesHttp == true -> Step.SECURITY
             networkOnly && remote != null -> Step.LINK
             networkOnly -> Step.NETWORK
             signInAgain -> Step.LOGIN
@@ -84,8 +97,24 @@ internal class SetupState : ViewModel() {
         directEntry = false
         fromManual = false
         networkWarning = false
-        trustedNetwork = null
+        setupNetwork = null
+        security = null
         auto = false
+    }
+
+    fun registered(registration: Registration, finish: (String?, String?) -> Unit) {
+        val home = checkNotNull(site)
+        check(!networkEdit && grant != null && registration.webhook.isNotBlank())
+        webhook = registration.webhook
+        setupNetwork = null
+        if (reauth) return finish(saved?.network, saved?.remote)
+        remote = registration.remote?.takeIf { it != home.origin }
+        when {
+            home.usesHttp -> go(Step.SECURITY)
+            remote != null -> go(Step.LINK)
+            home.local -> go(Step.LOCAL)
+            else -> finish(null, null)
+        }
     }
 
     fun go(next: Step) {

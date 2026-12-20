@@ -7,12 +7,15 @@ import android.net.IpPrefix
 import android.net.LinkProperties
 import android.net.NetworkCapabilities
 import android.net.RouteInfo
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.widget.EditText
+import android.widget.RadioButton
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.ViewModelProvider
@@ -21,8 +24,12 @@ import com.smartqasa.view.connection.ConnectionFailure
 import com.smartqasa.view.connection.Grant
 import com.smartqasa.view.connection.HomeAssistant
 import com.smartqasa.view.connection.HomeRoutes
+import com.smartqasa.view.connection.HttpSecurity
+import com.smartqasa.view.connection.LoginRoute
+import com.smartqasa.view.connection.Registration
 import com.smartqasa.view.connection.SetupState
 import com.smartqasa.view.connection.Step
+import com.smartqasa.view.core.Authorization
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
@@ -41,6 +48,7 @@ import java.net.InetAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -72,57 +80,154 @@ class TrustedNetworkTest {
         if (notify) shadowOf(manager).networkCallbacks.toList().forEach { it.onCapabilitiesChanged(active, caps) }
     }
 
-    private fun MainActivity.enterHttp() {
+    private fun MainActivity.enterHttp(address: Dashboard = local) {
         tap(R.id.phone)
         tap(R.id.manual)
-        findViewById<EditText>(R.id.address).setText(local.url)
+        findViewById<EditText>(R.id.address).setText(address.url)
         tap(R.id.open)
         assertNull(web(R.id.login))
         (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(Step.NETWORK, draft.step)
-        assertNull(web(R.id.login))
+        assertEquals(Step.LOGIN, draft.step)
+        val login = assertNotNull(web(R.id.login))
+        assertTrue(shadowOf(login).lastLoadedUrl.startsWith(address.origin + "/auth/authorize?"))
+        assertNull(findViewById<View>(R.id.mostSecure))
+        assertNull(findViewById<View>(R.id.homeWifi))
+        assertNull(shadowOf(this).lastRequestedPermission)
     }
 
-    @Test fun signInNeedsConfirmationOfTheCurrentNetworkAndStopsIfItChanges() {
+    private fun MainActivity.registerForTest(remote: String? = null) {
+        draft.grant = Grant("test", "test", 120, true)
+        draft.go(Step.NAME)
+        assertNull(findViewById<View>(R.id.lessSecure))
+        draft.registered(Registration("test_fixture_webhook_id", remote)) { _, _ -> error("Missing security choice") }
+        assertEquals(Step.SECURITY, draft.step)
+        assertNull(draft.setupNetwork)
+        assertNull(draft.security)
+        assertFalse(findViewById<View>(R.id.next).isEnabled)
+        assertNull(findViewById<View>(R.id.homeWifi))
+        assertNull(store.read())
+    }
+
+    private fun loseNetwork() {
+        val active = checkNotNull(manager.activeNetwork)
+        shadowOf(manager).setActiveNetworkInfo(null)
+        shadowOf(manager).networkCallbacks.toList().forEach { it.onLost(active) }
+    }
+
+    @Test fun httpRegistrationMustSucceedBeforeEitherLevelIsOffered() {
+        wifi("Home")
+        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().body("""{"access_token":"access","refresh_token":"refresh","expires_in":120}""").build())
+            server.enqueue(MockResponse.Builder().body("""{"version":"test","components":["mobile_app"]}""").build())
+            server.enqueue(MockResponse.Builder().code(500).build())
+            server.enqueue(MockResponse.Builder().body("""{"webhook_id":"test_fixture_webhook_id"}""").build())
+            val screen = launch()
+            screen.enterHttp(checkNotNull(Dashboard.forSetup("http://127.0.0.1:" + server.port)))
+            val login = assertNotNull(screen.web(R.id.login))
+            val state = Uri.parse(shadowOf(login).lastLoadedUrl).getQueryParameter("state")
+            val callback = object : WebResourceRequest {
+                override fun getUrl() = Uri.parse(Authorization.RETURN + "?code=fixture&state=" + state)
+                override fun getMethod() = "GET"
+                override fun isForMainFrame() = true
+                override fun hasGesture() = false
+                override fun isRedirect() = true
+                override fun getRequestHeaders() = emptyMap<String, String>()
+            }
+            fun expect(step: Step) {
+                for (attempt in 1..500) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    if (screen.draft.step != Step.CHECKING) break
+                    Thread.sleep(10)
+                }
+                assertEquals(step, screen.draft.step)
+            }
+            assertTrue(login.webViewClient.shouldOverrideUrlLoading(login, callback))
+            expect(Step.NAME)
+            screen.findViewById<EditText>(R.id.name).setText("Test Panel")
+            screen.tap(R.id.next)
+            expect(Step.ERROR)
+            assertEquals(Problem.REGISTRATION, screen.draft.failure)
+            assertNull(screen.findViewById<View>(R.id.mostSecure))
+            assertNull(screen.findViewById<View>(R.id.lessSecure))
+            assertNull(store.read())
+            screen.tap(R.id.retry)
+            expect(Step.NAME)
+            screen.tap(R.id.next)
+            expect(Step.SECURITY)
+            assertNotNull(screen.findViewById<View>(R.id.mostSecure))
+            assertNotNull(screen.findViewById<View>(R.id.lessSecure))
+            assertNull(shadowOf(screen).lastRequestedPermission)
+            assertNull(store.read())
+            assertEquals(4, server.requestCount)
+            assertEquals(listOf("/auth/token", "/api/config", "/api/mobile_app/registrations",
+                "/api/mobile_app/registrations"), List(4) { server.takeRequest().url.encodedPath })
+        }
+    }
+
+    @Test fun httpSecurityComesAfterSignInAndRegistrationAndMostSecureRequiresHome() {
         wifi("Home")
         val screen = launch()
         screen.enterHttp()
+        screen.registerForTest()
+        screen.tap(R.id.mostSecure)
+        assertEquals(HttpSecurity.MOST_SECURE, screen.draft.security)
+        assertTrue(screen.findViewById<View>(R.id.next).isEnabled)
+        screen.tap(R.id.next)
+        assertEquals(Step.NETWORK, screen.draft.step)
         assertEquals(screen.getString(R.string.trust_wifi, "Home"), screen.findViewById<TextView>(R.id.homeWifi).text)
         assertNull(screen.findViewById<View>(R.id.homeEthernet))
         assertNull(screen.findViewById<View>(R.id.homeVpn))
         wifi("Cafe", notify = false)
         screen.tap(R.id.homeWifi)
         assertEquals(Step.NETWORK, screen.draft.step)
-        assertNull(screen.web(R.id.login))
+        assertNull(store.read())
+        screen.tap(R.id.back)
+        assertEquals(Step.SECURITY, screen.draft.step)
+        assertTrue(screen.findViewById<RadioButton>(R.id.mostSecure).isChecked)
+    }
+
+    @Test fun initialHttpSignInStopsOnNetworkLossAndNeverSavesTemporaryAccess() {
         wifi("Home")
-        screen.tap(R.id.homeWifi)
-        assertEquals(home, screen.draft.trustedNetwork)
-        val login = assertNotNull(screen.web(R.id.login))
-        assertTrue(shadowOf(login).lastLoadedUrl.startsWith(local.origin + "/auth/authorize?"))
-        wifi("Cafe")
+        val screen = launch()
+        screen.enterHttp()
+        loseNetwork()
         assertEquals(Step.ERROR, screen.draft.step)
         assertEquals(Problem.NETWORK, screen.draft.failure)
         assertNull(screen.web(R.id.login))
         screen.tap(R.id.retry)
         assertNull(screen.web(R.id.login))
+        assertTrue((ShadowDialog.getLatestDialog() as AlertDialog).isShowing)
         assertNull(store.read())
     }
 
-    @Test fun denyingLocationOrConnectingAVpnDoesNotEnableUntrustedSignIn() {
+    @Test fun lessSecureDoesNotAskForLocationAndLinkCanStillBeOfferedForControls() {
         wifi("Home")
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         val screen = launch()
         screen.enterHttp()
+        screen.registerForTest(link)
+        screen.tap(R.id.lessSecure)
+        assertEquals(screen.getString(R.string.allow_any), screen.findViewById<TextView>(R.id.next).text)
+        screen.tap(R.id.next)
+        assertEquals(Step.LINK, screen.draft.step)
+        assertEquals(screen.getString(R.string.controls_link), screen.findViewById<TextView>(R.id.linkChoice).text)
+        assertNull(shadowOf(screen).lastRequestedPermission)
+        screen.tap(R.id.back)
+        assertTrue(screen.findViewById<RadioButton>(R.id.lessSecure).isChecked)
+        screen.tap(R.id.mostSecure)
+        screen.tap(R.id.next)
+        screen.tap(R.id.linkChoice)
+        assertEquals(Step.NETWORK, screen.draft.step)
         screen.tap(R.id.homeWifi)
         assertTrue(Manifest.permission.ACCESS_FINE_LOCATION in shadowOf(screen).lastRequestedPermission.requestedPermissions)
-        assertNull(screen.web(R.id.login))
         wifi("Home", vpn = true)
         assertNull(screen.findViewById<View>(R.id.homeWifi))
-        assertNull(screen.findViewById<View>(R.id.homeVpn))
-        assertNull(screen.web(R.id.login))
-        screen.onBackPressedDispatcher.onBackPressed()
-        assertEquals(Step.MANUAL, screen.draft.step)
+        assertNotNull(screen.findViewById<View>(R.id.homeVpn))
+        screen.tap(R.id.back)
+        assertEquals(Step.LINK, screen.draft.step)
         assertNull(store.read())
     }
 
@@ -166,17 +271,59 @@ class TrustedNetworkTest {
         store.save(Configuration(local, DisplayMode(), network = "any"))
         val screen = launch()
         assertNull(screen.web())
-        assertEquals(screen.getString(R.string.choose_network), screen.findViewById<TextView>(R.id.retry).text)
+        assertEquals(screen.getString(R.string.choose_security), screen.findViewById<TextView>(R.id.retry).text)
         screen.tap(R.id.retry)
-        assertEquals(Step.NETWORK, screen.draft.step)
+        assertEquals(Step.SECURITY, screen.draft.step)
+        assertNull(screen.draft.security)
         assertTrue(screen.draft.networkEdit)
         screen.tap(R.id.back)
         assertEquals(local.url, store.read()?.dashboard?.url)
         assertNull(screen.web())
         screen.tap(R.id.retry)
+        screen.tap(R.id.mostSecure)
+        screen.tap(R.id.next)
         screen.tap(R.id.homeWifi)
         assertEquals(home, store.read()?.network)
         assertEquals(local.url, shadowOf(assertNotNull(screen.web())).lastLoadedUrl)
+    }
+
+    @Test fun lessSecurePersistsWithoutLocationAndCanBeChangedToMostSecure() {
+        wifi("Home")
+        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        store.save(Configuration(local, DisplayMode(), network = "any"))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val screen = controller.get()
+        screen.tap(R.id.retry)
+        screen.tap(R.id.lessSecure)
+        assertEquals("any", store.read()?.network)
+        screen.tap(R.id.next)
+        assertEquals(HomeNetwork.LESS_SECURE, store.read()?.network)
+        assertNull(shadowOf(screen).lastRequestedPermission)
+        assertEquals(local.url, shadowOf(assertNotNull(screen.web())).lastLoadedUrl)
+        controller.pause().stop().destroy()
+        wifi("Cafe")
+        val reopened = launch()
+        assertEquals(local.url, shadowOf(assertNotNull(reopened.web())).lastLoadedUrl)
+        wifi("Home")
+        reopened.tap(R.id.settings)
+        reopened.tap(R.id.editNetwork)
+        assertTrue(reopened.findViewById<RadioButton>(R.id.lessSecure).isChecked)
+        reopened.tap(R.id.mostSecure)
+        reopened.tap(R.id.next)
+        reopened.tap(R.id.homeWifi)
+        assertEquals(home, store.read()?.network)
+        wifi("Cafe")
+        assertNull(reopened.web())
+    }
+
+    @Test fun lessSecureNeverReadsWifiOrExtendsToHttpRemoteControls() {
+        val routes = HomeRoutes(app, launch().lifecycle) { error("Should not request the network name") }
+        val saved = Configuration(local, DisplayMode(), network = HomeNetwork.LESS_SECURE)
+        assertEquals(local, routes.resolve(saved))
+        assertNull(routes.resolve(saved, push = true))
+        val linked = Configuration(local, DisplayMode(), network = HomeNetwork.LESS_SECURE, remote = link)
+        assertEquals(local, routes.resolve(linked))
+        assertEquals(link, routes.resolve(linked, push = true)?.origin)
     }
 
     @Test fun updateOfLegacyNetworkKeepsSealedSecretsRegistrationAndOptOut() {
@@ -186,6 +333,8 @@ class TrustedNetworkTest {
         val screen = launch()
         assertNull(screen.web())
         screen.tap(R.id.retry)
+        screen.tap(R.id.mostSecure)
+        screen.tap(R.id.next)
         screen.tap(R.id.homeWifi)
         val saved = assertNotNull(store.read())
         assertEquals(home, saved.network)
@@ -195,7 +344,36 @@ class TrustedNetworkTest {
         assertNull(saved.route("wifi:Other"))
     }
 
-    @Test fun onlyTheConfirmedEthernetNetworkCanOpenTheHttpLogin() {
+    @Test fun ethernetAndVpnEachRequireTheirOwnExplicitChoice() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+        shadowOf(manager).setNetworkCapabilities(checkNotNull(manager.activeNetwork), caps)
+        store.save(Configuration(local, DisplayMode(), network = "any"))
+        val screen = launch()
+        screen.tap(R.id.retry)
+        screen.tap(R.id.mostSecure)
+        screen.tap(R.id.next)
+        assertNull(screen.findViewById<View>(R.id.homeWifi))
+        screen.tap(R.id.homeEthernet)
+        assertEquals(HomeNetwork.ETHERNET, store.read()?.network)
+        assertNull(shadowOf(screen).lastRequestedPermission)
+        assertNotNull(screen.web())
+        wifi("Home", vpn = true)
+        assertNull(screen.web())
+        screen.tap(R.id.options)
+        screen.tap(R.id.editNetwork)
+        screen.tap(R.id.next)
+        screen.tap(R.id.homeVpn)
+        assertEquals(HomeNetwork.VPN, store.read()?.network)
+        assertNotNull(screen.web())
+        wifi("Home")
+        assertNull(screen.web())
+        wifi("Other", vpn = true)
+        assertNotNull(screen.web())
+    }
+
+    @Test fun previouslyRestrictedEthernetApprovalsStillRequireTheSameGateway() {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         val caps = ShadowNetworkCapabilities.newInstance()
         shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
@@ -211,29 +389,71 @@ class TrustedNetworkTest {
             shadowOf(manager).networkCallbacks.toList().forEach { it.onLinkPropertiesChanged(active, links) }
         }
         wired("192.168.2.1")
+        val pinned = HomeNetwork.wired("192.168.2.0/24", "192.168.2.1")
+        store.save(Configuration(local, DisplayMode(), network = pinned))
         val screen = launch()
-        screen.enterHttp()
-        assertNull(screen.findViewById<View>(R.id.homeWifi))
-        screen.tap(R.id.homeEthernet)
-        assertNotNull(screen.web(R.id.login))
+        assertNotNull(screen.web())
         assertNull(shadowOf(screen).lastRequestedPermission)
         wired("192.168.2.254")
-        assertNull(screen.web(R.id.login))
-        assertEquals(Problem.NETWORK, screen.draft.failure)
+        assertNull(screen.web())
+        assertEquals(pinned, store.read()?.network)
+        wired("192.168.2.1")
+        assertNotNull(screen.web())
     }
 
     @Test fun deviceRegistrationCannotContinueIfTheNetworkChangesAfterSignIn() {
         wifi("Home")
         val screen = launch()
         screen.enterHttp()
-        screen.tap(R.id.homeWifi)
         screen.draft.grant = Grant("test", "test", 120, true)
         screen.draft.go(Step.NAME)
-        wifi("Cafe")
+        loseNetwork()
         assertEquals(Step.ERROR, screen.draft.step)
         assertEquals(Problem.NETWORK, screen.draft.failure)
         assertNull(screen.draft.grant)
         assertNull(store.read())
+    }
+
+    @Test fun firstLoginNeedsItsOriginalNetworkAndReauthenticationUsesTheSavedRule() {
+        wifi("Cafe")
+        val routes = HomeRoutes(app, launch().lifecycle)
+        val saved = Configuration(local, DisplayMode(), network = home, remote = link)
+        val original = checkNotNull(manager.activeNetwork)
+        val login = LoginRoute(routes, local, null, original)
+        assertEquals(local, login.resolve())
+        assertNull(LoginRoute(routes, local, null, null).resolve())
+        val again = LoginRoute(routes, local, saved, original)
+        assertEquals(link, again.resolve()?.origin)
+        assertEquals(Problem.NETWORK, assertFailsWith<ConnectionFailure> { again.check(local) }.problem)
+        wifi("Home")
+        assertEquals(local, again.resolve())
+        loseNetwork()
+        assertEquals(Problem.NETWORK, assertFailsWith<ConnectionFailure> { login.check(local) }.problem)
+    }
+
+    @Test fun tlsSkipsSecurityAndRenewingAnExistingProfileKeepsItsRule() {
+        val state = SetupState()
+        val secure = checkNotNull(Dashboard.forSetup("https://ha.example.org"))
+        state.start(null)
+        state.site = secure
+        state.grant = Grant("test", "test", 120, true)
+        var finished = false
+        state.registered(Registration("hook", null)) { policy, remote ->
+            assertNull(policy)
+            assertNull(remote)
+            finished = true
+        }
+        assertTrue(finished)
+        state.start(Configuration(local, DisplayMode(), network = home, remote = link, webhook = "hook"),
+            signInAgain = true)
+        state.grant = Grant("test", "test", 120, true)
+        finished = false
+        state.registered(Registration("hook", null)) { policy, remote ->
+            assertEquals(home, policy)
+            assertEquals(link, remote)
+            finished = true
+        }
+        assertTrue(finished)
     }
 
     @Test fun changedRouteBlocksTokenExchangeRegistrationAndReportsBeforeTransmission() {

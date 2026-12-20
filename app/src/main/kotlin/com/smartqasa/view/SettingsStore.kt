@@ -39,7 +39,7 @@ class Configuration(
     ) = Configuration(dashboard, display, credential, network, remote, webhook, reports, commands, remoteDisplay,
         remoteAudio, display.kiosk && remoteUpdates, beta, display.kiosk && overnight)
 
-    val needsHomeNetwork get() = dashboard.usesHttp && !HomeNetwork.trusted(network) && linkOrigin(remote) == null
+    val needsSecurityChoice get() = dashboard.usesHttp && !HomeNetwork.hasSecurityChoice(network) && linkOrigin(remote) == null
 
     fun route(current: String?) = HomeNetwork.route(dashboard, network, current, remote)
 

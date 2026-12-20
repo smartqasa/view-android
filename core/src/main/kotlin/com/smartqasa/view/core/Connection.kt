@@ -49,6 +49,8 @@ object HomeNetwork {
     const val WIFI = "wifi:"
     const val VPN = "vpn"
     const val ETHERNET = "ethernet"
+    // A deliberate post-registration choice. Old "any" values still need confirmation.
+    const val LESS_SECURE = "http:allow-any-network"
     private const val WIRED = "ethernet:"
 
     fun wifi(name: String?): String? = name?.takeIf {
@@ -60,13 +62,16 @@ object HomeNetwork {
 
     fun isWired(value: String?) = value?.startsWith(WIRED) == true && value.length > WIRED.length
 
-    fun trusted(value: String?): Boolean = isWired(value) ||
+    fun trusted(value: String?): Boolean = value == ETHERNET || value == VPN || isWired(value) ||
         (value?.startsWith(WIFI) == true && wifi(value.removePrefix(WIFI)) == value)
 
+    fun hasSecurityChoice(policy: String?) = trusted(policy) || policy == LESS_SECURE
+
     fun route(home: Dashboard, policy: String?, network: String?, link: String?): Dashboard? {
-        // Old "any", missing and transport-only rules never authorize cleartext traffic.
-        val atHome = network != null && network == policy &&
-            (trusted(policy) || (!home.usesHttp && (policy == ETHERNET || policy == VPN)))
+        // Less secure applies only to the local HTTP dashboard the user approved.
+        // controlRoute still requires HTTPS, including when Link is used only for alerts.
+        if (home.usesHttp && home.local && policy == LESS_SECURE) return home
+        val atHome = network == policy && trusted(policy)
         if (link != null && !atHome) {
             return linkOrigin(link)?.let { Dashboard.forSetup(it + home.path) }
         }

@@ -22,6 +22,7 @@ import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.core.NearbyHome
+import com.smartqasa.view.core.linkOrigin
 import com.smartqasa.view.databinding.SignInBinding
 import com.smartqasa.view.discovery.HomeSearch
 import com.smartqasa.view.discovery.canReachLocalHomes
@@ -89,8 +90,9 @@ internal class Onboarding(
             }
             Step.LOCAL -> page(R.string.local_title).apply {
                 copy(text(R.string.local_info))
-                action(R.id.next, R.string.next, true) { afterLocal() }
+                action(R.id.next, R.string.next, true) { finish(null, null) }
             }
+            Step.SECURITY -> security()
             Step.LINK -> linkChoice()
             Step.NETWORK -> network()
             Step.DONE -> {
@@ -215,12 +217,13 @@ internal class Onboarding(
             draft.webhook = null
             draft.grant = null
             draft.authOrigin = null
-            draft.trustedNetwork = null
+            draft.security = null
+            draft.setupNetwork = if (home.usesHttp) routes.activeNetwork else null
             draft.networkWarning = false
             draft.site = home
             draft.remote = null
             draft.auto = false
-            go(if (home.usesHttp) Step.NETWORK else Step.LOGIN)
+            go(Step.LOGIN)
         }
         if (manual && !home.usesHttp) return proceed()
         val warning = if (home.usesHttp) R.string.http_warning else R.string.known_home
@@ -234,13 +237,13 @@ internal class Onboarding(
 
     // Capture an immutable policy for WebView and worker threads. Never move a login grant
     // between origins, even when the saved home has an approved HTTPS alternative.
-    private fun loginTarget(): Configuration = if (draft.reauth) checkNotNull(draft.saved)
-        else Configuration(checkNotNull(draft.site), checkNotNull(draft.mode), network = draft.trustedNetwork)
+    private fun loginTarget() = LoginRoute(routes, checkNotNull(draft.site),
+        if (draft.reauth) checkNotNull(draft.saved) else null, draft.setupNetwork)
 
     private fun signIn() {
         val target = loginTarget()
-        val home = routes.resolve(target) ?: return draft.fail(Problem.NETWORK)
         if (offline) return draft.fail(Problem.OFFLINE)
+        val home = target.resolve() ?: return draft.fail(Problem.NETWORK)
         if (home.local && !activity.canReachLocalHomes()) return draft.fail(Problem.PERMISSION)
         draft.authOrigin = home.origin
         draft.grant = null
@@ -273,21 +276,21 @@ internal class Onboarding(
                     val code = request.consume(url)
                     when {
                         code == null -> draft.fail(Problem.SESSION)
-                        routes.resolve(target)?.origin != home.origin -> draft.fail(Problem.NETWORK)
+                        target.resolve()?.origin != home.origin -> draft.fail(Problem.NETWORK)
                         else -> authorize(target, home, code)
                     }
                 }
             },
-            permitted = { routes.resolve(target)?.origin == home.origin },
+            permitted = { target.resolve()?.origin == home.origin },
         ).attach(web)
         loading(true)
         web.loadUrl(request.url)
     }
 
-    private fun authorize(target: Configuration, site: Dashboard, code: String) {
-        val api = HomeAssistant(site) { routes.check(target, site) }
+    private fun authorize(target: LoginRoute, site: Dashboard, code: String) {
+        val api = HomeAssistant(site) { target.check(site) }
         draft.run(Step.LOGIN, { api.authorize(code) }) { grant ->
-            if (routes.resolve(target)?.origin != site.origin) return@run draft.fail(Problem.NETWORK)
+            if (target.resolve()?.origin != site.origin) return@run draft.fail(Problem.NETWORK)
             draft.grant = grant
             if (draft.legacySignIn) finish(draft.saved?.network, draft.saved?.remote)
             else if (grant.canRegister) draft.go(Step.NAME)
@@ -296,9 +299,17 @@ internal class Onboarding(
     }
 
     private fun failure() = page(draft.failure.title).apply {
-        copy(text(draft.failure.detail), R.color.error)
+        val interrupted = draft.failure == Problem.NETWORK && !draft.reauth && !draft.networkEdit
+        if (interrupted) heading(R.string.setup_interrupted)
+        copy(text(if (interrupted) R.string.setup_interrupted_detail else draft.failure.detail), R.color.error)
         draft.site?.let { copy(it.origin) }
-        action(R.id.retry, R.string.retry, true) { go(draft.retry) }
+        action(R.id.retry, R.string.retry, true) {
+            val site = draft.site
+            if (!draft.reauth && !draft.networkEdit && site?.usesHttp == true &&
+                draft.retry == Step.LOGIN && loginTarget().resolve() == null) {
+                connect(site, draft.fromManual)
+            } else go(draft.retry)
+        }
         if (!draft.reauth && !draft.networkEdit) action(R.id.manual, R.string.manual) {
             draft.grant = null
             draft.manual = draft.site?.url.orEmpty()
@@ -322,16 +333,16 @@ internal class Onboarding(
             val grant = checkNotNull(draft.grant)
             val original = checkNotNull(draft.site)
             val target = loginTarget()
-            val selected = routes.resolve(target)
+            val selected = target.resolve()
             if (selected == null || selected.origin != draft.authOrigin) {
                 draft.fail(Problem.NETWORK)
                 return@action
             }
-            val api = HomeAssistant(selected) { routes.check(target, selected) }
+            val api = HomeAssistant(selected) { target.check(selected) }
             val id = store.installationId(original.origin)
             draft.run(Step.NAME, { api.register(grant, name, id) }) {
-                if (routes.resolve(target)?.origin != selected.origin) draft.fail(Problem.NETWORK)
-                else afterRegistration(it)
+                if (target.resolve()?.origin != selected.origin) draft.fail(Problem.NETWORK)
+                else draft.registered(it, ::finish)
             }
         }
         reporting.setOnCheckedChangeListener { _, checked ->
@@ -341,38 +352,48 @@ internal class Onboarding(
         privacy()
     }
 
-    private fun afterRegistration(registration: Registration) {
-        val site = checkNotNull(draft.site)
-        draft.webhook = registration.webhook
-        if (draft.reauth) {
-            finish(draft.saved?.network, draft.saved?.remote)
-            return
+    private fun security() = page(R.string.connection_security).apply {
+        copy(activity.getString(R.string.http_security_intro, checkNotNull(draft.site).origin))
+        val choices = securityLevels(draft.security)
+        fun label() = if (draft.security == HttpSecurity.LESS_SECURE) R.string.allow_any else R.string.next
+        val next = action(R.id.next, label(), true) {
+            if (draft.security == null) return@action
+            if (draft.remote != null) go(Step.LINK) else chooseLocal(withLink = false)
         }
-        draft.remote = registration.remote?.takeIf { it != site.origin }
-        when {
-            draft.remote != null -> draft.go(Step.LINK)
-            site.local -> draft.go(Step.LOCAL)
-            else -> afterLocal()
+        next.isEnabled = draft.security != null
+        choices.setOnCheckedChangeListener { _, id ->
+            draft.security = when (id) {
+                R.id.mostSecure -> HttpSecurity.MOST_SECURE
+                R.id.lessSecure -> HttpSecurity.LESS_SECURE
+                else -> null
+            }
+            next.isEnabled = draft.security != null
+            next.setText(label())
         }
+        link(R.id.back, R.string.go_back) { back() }
     }
 
-    private fun afterLocal() {
-        if (draft.networkEdit && draft.site?.usesHttp == true) go(Step.NETWORK)
-        else finish(draft.trustedNetwork, null)
+    private fun chooseLocal(withLink: Boolean) {
+        draft.auto = withLink
+        draft.networkWarning = false
+        when {
+            draft.site?.usesHttp == true && draft.security == null -> go(Step.SECURITY)
+            draft.security == HttpSecurity.LESS_SECURE ->
+                finish(HomeNetwork.LESS_SECURE, draft.remote.takeIf { withLink })
+            withLink || draft.site?.usesHttp == true -> go(Step.NETWORK)
+            else -> finish(null, null)
+        }
     }
 
     private fun linkChoice() = page(R.string.link_title).apply {
-        copy(activity.getString(R.string.link_info, draft.remote))
-        action(R.id.linkChoice, R.string.auto_link, true) {
-            draft.auto = true
-            if (draft.trustedNetwork != null) finish(draft.trustedNetwork, draft.remote)
-            else go(Step.NETWORK)
+        val unrestricted = draft.security == HttpSecurity.LESS_SECURE
+        copy(activity.getString(if (unrestricted) R.string.controls_link_info else R.string.link_info, draft.remote))
+        action(R.id.linkChoice, if (unrestricted) R.string.controls_link else R.string.auto_link, true) {
+            chooseLocal(withLink = true)
         }
         action(R.id.alwaysLink, R.string.use_link) { finish(null, draft.remote) }
-        link(R.id.onlyHome, R.string.only_local) {
-            draft.auto = false
-            afterLocal()
-        }
+        link(R.id.onlyHome, R.string.only_local) { chooseLocal(withLink = false) }
+        if (draft.site?.usesHttp == true) link(R.id.back, R.string.go_back) { back() }
     }
 
     private fun network() = page(R.string.network_title).apply {
@@ -382,18 +403,14 @@ internal class Onboarding(
         shownNetwork = current
         fun trust(id: String) {
             if (routes.forSetup() != id) return render()
-            if (draft.networkEdit || draft.auto) finish(id, draft.remote.takeIf { draft.auto })
-            else {
-                draft.trustedNetwork = id
-                go(Step.LOGIN)
-            }
+            finish(id, draft.remote.takeIf { draft.auto })
         }
         when {
             current == HomeNetwork.VPN -> {
-                if (site.usesHttp) copy(text(R.string.http_vpn))
-                else action(R.id.homeVpn, R.string.trust_vpn, true) { trust(current) }
+                copy(text(R.string.vpn_detail))
+                action(R.id.homeVpn, R.string.trust_vpn, true) { trust(current) }
             }
-            current != null && HomeNetwork.isWired(current) -> {
+            current == HomeNetwork.ETHERNET -> {
                 copy(text(R.string.wired_detail))
                 action(R.id.homeEthernet, R.string.trust_ethernet, true) { trust(current) }
             }
@@ -425,7 +442,7 @@ internal class Onboarding(
             else -> return
         }
         val origin = draft.authOrigin ?: return
-        if (routes.resolve(loginTarget())?.origin != origin) {
+        if (loginTarget().resolve()?.origin != origin) {
             draft.grant = null
             draft.fail(Problem.NETWORK)
         }
@@ -442,19 +459,20 @@ internal class Onboarding(
             draft.fail(Problem.REGISTRATION, Step.LOGIN)
             return
         }
-        if (home.usesHttp && remote == null && !HomeNetwork.trusted(policy)) {
-            draft.fail(Problem.NETWORK, Step.NETWORK)
+        if (home.usesHttp && !HomeNetwork.hasSecurityChoice(policy) && linkOrigin(remote) == null) {
+            draft.fail(Problem.NETWORK, Step.SECURITY)
             return
         }
         // Changing only the network leaves both approved origins untouched. Keep the
         // sealed credentials and registration verbatim, including for older profiles.
-        if (edit && saved != null && saved.remote == remote) {
+        if (edit && saved != null && saved.dashboard.origin == home.origin && saved.remote == remote) {
             draft.result = saved.copy(network = policy)
             go(Step.DONE)
             return
         }
         val reports = if (edit) saved?.reports == true else draft.reports
         val retry = when {
+            home.usesHttp && !draft.reauth -> Step.SECURITY
             !edit -> Step.LOGIN
             draft.remote != null -> Step.LINK
             else -> Step.NETWORK
@@ -501,8 +519,13 @@ internal class Onboarding(
             Step.WELCOME -> if (draft.saved == null) go(Step.MODE) else exit()
             Step.SEARCH -> go(Step.WELCOME)
             Step.MANUAL -> go(if (draft.directEntry || draft.denied) Step.WELCOME else Step.SEARCH)
-            Step.LOGIN, Step.NAME, Step.UNAVAILABLE, Step.ERROR, Step.CHECKING, Step.LINK, Step.LOCAL -> previousServer()
-            Step.NETWORK -> if (draft.remote != null) go(Step.LINK) else previousServer()
+            Step.LOGIN, Step.NAME, Step.UNAVAILABLE, Step.ERROR, Step.CHECKING, Step.SECURITY, Step.LOCAL -> previousServer()
+            Step.LINK -> if (draft.site?.usesHttp == true) go(Step.SECURITY) else previousServer()
+            Step.NETWORK -> when {
+                draft.remote != null -> go(Step.LINK)
+                draft.site?.usesHttp == true -> go(Step.SECURITY)
+                else -> previousServer()
+            }
             else -> exit()
         }
     }

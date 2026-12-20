@@ -15,7 +15,7 @@ With either option enabled View checks for new releases periodically while open,
 
 ## Use a local dashboard and secure commands
 
-Use a trusted local address during setup. When Home Assistant offers its Link address, verify it and choose **Use local at home and remote away**. Select the trusted Wi-Fi, Ethernet or VPN network. With Wi-Fi, allow the Android access needed to identify the network. If you previously selected local only and the Link address is no longer saved, reconnect through setup to approve it.
+Use a trusted local address during setup. For HTTP, choose **Most secure** after device registration. When Home Assistant offers its Link address, verify it and choose **Use local at home and remote away**. Select the trusted Wi-Fi, Ethernet or VPN network. With Wi-Fi, allow the Android access needed to identify the network. If you prefer **Less secure**, choose **Use Link for alerts and controls** to keep remote commands on HTTPS while the local HTTP address is allowed on any network. If you previously selected local only and the Link address is no longer saved, reconnect through setup to approve it.
 
 On that network the dashboard and Assist keep the local route. An HTTP dashboard leaves local traffic, including login data, exposed to anyone able to monitor or modify that network. The Mobile App command and notification connection uses the approved HTTPS Link address when the dashboard uses HTTP. If the dashboard already uses HTTPS, View uses that secure route. No inbound port or customer router changes are required. Link remote access must be active on that home.
 

@@ -38,15 +38,32 @@ class ConnectionTest {
         }
     }
 
-    @Test fun noLegacyOrUnidentifiedNetworkAuthorizesHttpEvenWithMatchingStrings() {
-        for (unsafe in listOf(null, "any", "invalid", "wifi:", "wifi:<unknown ssid>",
-            HomeNetwork.VPN, HomeNetwork.ETHERNET)) {
+    @Test fun missingOrObsoleteChoicesNeverAuthorizeHttpEvenWithMatchingStrings() {
+        for (unsafe in listOf(null, "any", "invalid", "wifi:", "wifi:<unknown ssid>")) {
             assertNull(HomeNetwork.route(local, unsafe, unsafe, null))
             assertEquals(remote + local.path, HomeNetwork.route(local, unsafe, unsafe, remote)?.url)
         }
         val tls = checkNotNull(Dashboard.forSetup("https://home.example.org/dashboard"))
         assertEquals(tls, HomeNetwork.route(tls, null, null, null))
         assertEquals(tls, HomeNetwork.route(tls, HomeNetwork.VPN, HomeNetwork.VPN, remote))
+    }
+
+    @Test fun explicitlyChosenTransportCanServeAsHome() {
+        for (network in listOf(HomeNetwork.VPN, HomeNetwork.ETHERNET)) {
+            assertEquals(local, HomeNetwork.route(local, network, network, remote))
+            assertNull(HomeNetwork.route(local, network, null, null))
+            assertEquals(remote + local.path, HomeNetwork.route(local, network, "wifi:Home", remote)?.url)
+        }
+    }
+
+    @Test fun lessSecureAllowsOnlyTheConfiguredLocalHttpAddressWithoutANetworkCheck() {
+        for (network in listOf(null, "wifi:Cafe", HomeNetwork.VPN, HomeNetwork.ETHERNET)) {
+            assertEquals(local, HomeNetwork.route(local, HomeNetwork.LESS_SECURE, network, null))
+            assertEquals(local, HomeNetwork.route(local, HomeNetwork.LESS_SECURE, network, remote))
+        }
+        assertNull(Dashboard.forSetup("http://server.example.org:8123"))
+        assertTrue(!HomeNetwork.trusted(HomeNetwork.LESS_SECURE))
+        assertTrue(HomeNetwork.hasSecurityChoice(HomeNetwork.LESS_SECURE))
     }
 
     @Test fun returningToTheSameWiredLanRestoresLocalAndOtherNetworksRequireApprovedHttps() {

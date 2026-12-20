@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -23,6 +24,7 @@ internal class HomeRoutes(
     private val network: (Boolean) -> String? = context.applicationContext::currentNetwork,
 ) : DefaultLifecycleObserver {
     val app: Context = context.applicationContext
+    val activeNetwork: Network? get() = app.getSystemService(ConnectivityManager::class.java).activeNetwork
     @Volatile private var visible = lifecycle != null
 
     init { lifecycle?.addObserver(this) }
@@ -33,8 +35,9 @@ internal class HomeRoutes(
     fun forSetup(): String? = if (visible) network(true) else null
 
     fun currentFor(policy: String?): String? = when {
-        policy == HomeNetwork.ETHERNET -> network(false)?.let { if (HomeNetwork.isWired(it)) policy else it }
-        policy == HomeNetwork.VPN || HomeNetwork.isWired(policy) -> network(false)
+        // Preserve existing subnet-specific approvals. New choices use the transport.
+        HomeNetwork.isWired(policy) -> app.networkIdentifier(readWifi = false, wiredDetails = true)
+        policy == HomeNetwork.ETHERNET || policy == HomeNetwork.VPN -> network(false)
         policy?.startsWith(HomeNetwork.WIFI) == true && visible -> network(true)
         else -> null
     }
@@ -51,14 +54,38 @@ internal class HomeRoutes(
     }
 }
 
+/** The initial login has no saved security level. Limit that approval to the confirmed
+ * server and Android network through registration. Never persist it as a dashboard rule. */
+internal class LoginRoute(
+    private val routes: HomeRoutes,
+    private val home: Dashboard,
+    private val existing: Configuration?,
+    private val setupNetwork: Network?,
+) {
+    fun resolve(): Dashboard? = when {
+        existing != null -> routes.resolve(existing)
+        !home.usesHttp -> home
+        home.local && setupNetwork != null && setupNetwork == routes.activeNetwork -> home
+        else -> null
+    }
+
+    fun check(site: Dashboard) {
+        if (resolve()?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
+        if (site.local && !routes.app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
+    }
+}
+
+private fun Context.currentNetwork(readWifi: Boolean) = networkIdentifier(readWifi, wiredDetails = false)
+
 /** An unreadable SSID never matches a trusted network. */
 @Suppress("DEPRECATION")
-private fun Context.currentNetwork(readWifi: Boolean): String? {
+private fun Context.networkIdentifier(readWifi: Boolean, wiredDetails: Boolean): String? {
     val manager = getSystemService(ConnectivityManager::class.java)
     val active = manager.activeNetwork ?: return null
     val caps = manager.getNetworkCapabilities(active) ?: return null
     if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return HomeNetwork.VPN
     if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+        if (!wiredDetails) return HomeNetwork.ETHERNET
         val routes = manager.getLinkProperties(active)?.routes ?: return null
         val subnet = routes.firstOrNull {
             !it.isDefaultRoute && it.gateway?.isAnyLocalAddress != false && it.destination.address is Inet4Address
