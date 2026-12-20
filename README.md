@@ -1,0 +1,70 @@
+# View Android
+
+[![Android checks](https://github.com/smartqasa/view-android/actions/workflows/checks.yml/badge.svg)](https://github.com/smartqasa/view-android/actions/workflows/checks.yml)
+
+**View** by SmartQasa opens your Home Assistant dashboard, including SmartQasa Dash, on an Android phone or tablet. This is a developer preview built in Kotlin. Home Assistant handles sign-in and decides which dashboards and administration pages you can use.
+
+## Connect a home
+
+1. On your home Wi-Fi, tap **Find my home**. Allow nearby access if Android asks. If several homes appear, check the name and address with the owner before choosing one. Choosing fills in the address. It never signs you in.
+2. You can also paste a dashboard address, including its path. Away from home, paste the remote address from **Home Assistant → Settings → Home Assistant Link → Remote access**. Older versions call this Home Assistant Cloud. See [Nabu Casa’s remote address guide](https://support.nabucasa.com/hc/en-us/articles/40244529243037-How-the-companion-apps-use-Home-Assistant-Link).
+3. Choose **Phone** or **Tablet kiosk** and tap **Open dashboard**. Use your Home Assistant login. The next launch opens the saved address.
+
+View remembers **one address**. If you switch between local and remote addresses or your remote address changes, update it in View settings. Automatic cloud enrollment, address updates and local/remote switching are future work.
+
+Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the full address including `http://` and port. View asks before opening a new unencrypted origin. Anyone able to intercept this traffic could see or change it, including your login. Never paste a password, token or sign-in link into setup.
+
+## Use View
+
+| Mode | Controls |
+| --- | --- |
+| **Phone** | Tap the roof to open your saved dashboard. The toolbar also has sign-in help, reload and settings. Android Back follows page history and exits at the beginning. Tap an outside HTTPS link to confirm opening it in another app. |
+| **Tablet kiosk** | Full screen with optional keep-awake and window brightness. Swipe from an edge to reveal system navigation if needed, then use **Back** for kiosk controls and **Exit to phone mode**. These controls work offline. |
+
+**Anyone with the tablet can exit.** Use a dedicated, non-admin Home Assistant account. Both modes share the same WebView session. Switching modes leaves the account signed in. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
+
+### Make View the Home app
+
+In a configured **Tablet kiosk**, use **Back → Use View as Home app** and confirm in Android. Installing View or choosing the kiosk display mode alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
+
+To switch back, open **Back → Change Home app** and choose your usual launcher. **Exit to phone mode** also guides you through this if View is still Home. Cancel to keep your current selection. Device settings provide a separate route under **Apps → Default apps → Home app**. See [recovery and managed tablets](docs/tablets.md).
+
+### Trouble connecting
+
+| Problem | What to try |
+| --- | --- |
+| Nothing appears nearby | Check Wi-Fi, local network access and whether the network allows multicast. Try **Search again** or paste the address. Discovery currently suggests private IPv4 addresses. Use manual entry for a named HTTPS server. |
+| Offline or unavailable | Reconnect, check that Home Assistant is running, then tap **Try again**. Check the saved address and dashboard path. A local address may only work at home. |
+| Certificate error | Check the address, date and time. Ask the owner to fix the server certificate. View never offers a certificate bypass. |
+| Forgot your Home Assistant login | Ask your home’s owner to reset your user password. Owners can use the [Home Assistant recovery guide](https://www.home-assistant.io/docs/locked_out/). |
+| Forgot your Nabu Casa account password | Use [Nabu Casa recovery](https://account.nabucasa.com/forgot-password). This is a separate account. The dashboard still uses your Home Assistant login. |
+
+**Sign-in help** includes recovery links on phones. Kiosk help stays on the tablet and does not launch other apps.
+
+## Build and run
+
+Use Android Studio with JDK 21 or 25, Android SDK Platform 37.0, Build-Tools 36.0.0 and an Android 8.0 or newer device or emulator with a current WebView. The project targets API 37 and emits JVM 17 bytecode. Robolectric’s Android 17 tests need JDK 21 or newer. The wrapper pins Gradle 9.4.1 and verifies the distribution checksum.
+
+Open this repository’s root in Studio, sync Gradle, select **app** and run on a virtual device. For a command-line build, set `JAVA_HOME` to your JDK and `ANDROID_HOME` to your SDK. Studio also recognizes the local SDK path in its generated `local.properties`.
+
+```sh
+./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`. The debug APK is in `app/build/outputs/apk/debug/`. No server credentials, cloud accounts or release keys are required to build. GitHub Actions runs the same checks on main and on pull requests. It does not publish an APK or deploy anything.
+
+## How it fits together
+
+- `core` contains platform-independent address validation, navigation, nearby home suggestions and display settings.
+- `app` owns setup, Android network discovery, WebView and resource-based light/dark styling. Android’s splash hands off to a skippable native animation while the screen loads. Disabling system animations skips the custom motion.
+- `app/.../kiosk` contains the window controls and opt-in Home selection. Device management is a separate deployment concern.
+- [Development and test notes](docs/development.md) describe the trust boundaries and emulator checks. [Companion review](docs/companion-review.md) explains how to evaluate upstream improvements selectively.
+
+## Roadmap
+
+1. Validate more routers, private HTTPS hostnames, IPv6 discovery, local permissions and real Home Assistant/Dash login and recovery flows.
+2. Evaluate opt-in Home Assistant Link address discovery and safe network switching. Preserve dashboard paths and avoid sending credentials to unverified origins.
+3. Test Home behavior across tablet manufacturers and define a managed lock task pilot with administrator recovery. Assess dimming schedules and screen wake policies separately.
+4. Evaluate additional browser capabilities individually. Push, location tracking, hardware bridges, camera and microphone access, file handling and multi-server profiles are outside this preview.
+
+View is an independent Android shell. It does not bundle Home Assistant Companion or proprietary kiosk software. No project license has been selected. Third-party components retain their own terms.

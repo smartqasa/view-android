@@ -1,0 +1,93 @@
+package com.smartqasa.view.browser
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.net.http.SslError
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import com.smartqasa.view.core.Dashboard
+import com.smartqasa.view.core.Navigation
+import java.io.ByteArrayInputStream
+
+class DashboardClient(
+    private val home: Dashboard,
+    private val kiosk: Boolean,
+    private val offline: () -> Boolean,
+    private val loading: (Boolean) -> Unit,
+    private val problem: (Problem) -> Unit,
+    private val external: (Dashboard) -> Unit,
+    private val blocked: () -> Unit,
+) : WebViewClient() {
+
+    @SuppressLint("SetJavaScriptEnabled") // HA is a web app. There is no native JavaScript bridge.
+    fun attach(view: WebView) {
+        with(view.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
+        view.webChromeClient = WebChromeClient()
+        view.webViewClient = this
+    }
+
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        if (!request.isForMainFrame) return false
+        val url = request.url.toString()
+        when (home.navigate(url, kiosk, request.hasGesture() && !request.isRedirect)) {
+            Navigation.IN_VIEW -> return false
+            Navigation.ASK_BROWSER -> Dashboard.parse(url)?.let(external)
+            Navigation.BLOCK -> if (request.isRedirect) problem(Problem.REDIRECT) else blocked()
+        }
+        return true
+    }
+
+    // WebView skips shouldOverrideUrlLoading for POST. This callback runs off the UI thread.
+    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        if (!request.isForMainFrame && request.url.scheme != "http") return null
+        if (home.navigate(request.url.toString(), kiosk, false) == Navigation.IN_VIEW) return null
+        if (request.isForMainFrame) view.post { problem(Problem.REDIRECT) }
+        return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(byteArrayOf()))
+    }
+
+    override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        if (home.navigate(url, kiosk, false) != Navigation.IN_VIEW) {
+            view.stopLoading()
+            problem(Problem.REDIRECT)
+        } else loading(true)
+    }
+
+    override fun onPageFinished(view: WebView, url: String) = loading(false)
+
+    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+        handler.cancel()
+        if (error.url == view.url || Dashboard.parse(error.url.orEmpty())?.origin == home.origin) {
+            problem(Problem.CERTIFICATE)
+        }
+    }
+
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        if (request.isForMainFrame) problem(Problem.network(error.errorCode, offline()))
+    }
+
+    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, error: WebResourceResponse) {
+        if (request.isForMainFrame) problem(Problem.http(error.statusCode))
+    }
+
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        problem(Problem.WEBVIEW)
+        return true
+    }
+}

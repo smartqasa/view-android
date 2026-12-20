@@ -1,0 +1,4 @@
+<network-security-config>
+    <!-- LAN addresses are chosen at runtime. Dashboard and DashboardClient gate HTTP. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

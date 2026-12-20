@@ -1,0 +1,12 @@
+<resources>
+    <color name="canvas">#131313</color>
+    <color name="panel">#211F1D</color>
+    <color name="ink">#F6F1EB</color>
+    <color name="secondary_text">#D3C9BF</color>
+    <color name="bronze">#E2BA90</color>
+    <color name="hero">#DFB385</color>
+    <color name="roof">#DAB68F</color>
+    <color name="selection">#59432E</color>
+    <color name="outline">#AA9685</color>
+    <bool name="light_surface">false</bool>
+</resources>

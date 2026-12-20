@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.View.Launch" parent="ViewLaunchBase">
+        <item name="android:windowLightNavigationBar">@bool/light_surface</item>
+        <item name="android:navigationBarColor">@color/canvas</item>
+    </style>
+</resources>
