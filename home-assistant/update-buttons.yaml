@@ -1,0 +1,47 @@
+type: vertical-stack
+cards:
+  - type: entities
+    title: Hall tablet
+    entities:
+      - sensor.hall_view_installed_version
+      - sensor.hall_view_latest_version
+      - binary_sensor.hall_view_update_available
+      - sensor.hall_view_update_channel
+      - binary_sensor.hall_view_automatic_updates
+      - binary_sensor.hall_view_remote_updates
+      - sensor.hall_view_update_status
+      - sensor.hall_last_check_in
+  - type: horizontal-stack
+    cards:
+      - type: button
+        name: Check for updates
+        icon: mdi:refresh
+        tap_action:
+          action: perform-action
+          perform_action: script.view_hall_updates
+          data:
+            command: check_update
+        hold_action:
+          action: none
+      - type: button
+        name: Update View
+        icon: mdi:tablet
+        tap_action:
+          action: perform-action
+          perform_action: script.view_hall_updates
+          data:
+            command: update_view
+          confirmation:
+            text: Update the Hall tablet using its selected channel?
+        hold_action:
+          action: none
+      - type: button
+        name: Update all tablets
+        icon: mdi:download-multiple
+        tap_action:
+          action: perform-action
+          perform_action: script.view_all_tablets
+          confirmation:
+            text: Update every tablet in this group using its own channel?
+        hold_action:
+          action: none

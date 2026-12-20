@@ -27,10 +27,13 @@ If Mobile App is unavailable or registration fails, retry or continue without re
 | Screensaver delay | Sensor | Idle minutes, 0 turns the timer off |
 | Browser recovery | Binary sensor | Automatic retry and renderer recovery setting |
 | Display state | Sensor | Dashboard, Screensaver or Blank |
+| View installed version | Sensor | Running View version on a reporting device |
+| View latest version, View update channel, View update status | Sensors | Latest known release, Stable or Beta, and most recent update activity on a managed Kiosk |
+| View update available, View automatic updates, View remote updates | Binary sensors | A newer version was found, overnight checks enabled, and remote updates allowed on a managed Kiosk |
 
-The five display diagnostics require **Kiosk** and **Remote display**. All diagnostics require status sharing. The interactive sensor reports Android's state, so it can remain on when View displays a black screen.
+The five display diagnostics require **Kiosk** and **Remote display**. All diagnostics require status sharing. The interactive sensor reports Android's state, so it can remain on when View displays a black screen. Use the installed version sensor to check an in-place upgrade. Registration metadata can retain the original version. Only consider the update availability reading after a successful check.
 
-View checks the [enabled states](https://contributors.home-assistant.io/companion/mobile-app-api/sensors/) before a report. It registers missing entities with stable IDs and sends one batch for enabled sensors. It samples while the dashboard is active, about every 15 seconds, reports changes and sends a check-in after about five minutes without changes. Connection failures retry while in the foreground. Backgrounding or screen lock can stop reporting before an off transition is observed. Last check-in helps identify stale readings.
+View checks the [enabled states](https://contributors.home-assistant.io/companion/mobile-app-api/sensors/) before a report. It registers missing entities with stable IDs and sends one batch for enabled sensors. It samples while the dashboard is active, about every 15 seconds or every three seconds with remote or automatic updates enabled. It reports changes and sends a check-in after about five minutes without changes. Connection failures retry while in the foreground. Backgrounding or screen lock can stop reporting before an off transition is observed. Last check-in helps identify stale readings.
 
 Only these diagnostic values go in sensor updates. Wi-Fi names, URLs, conversation text, audio and coordinates are excluded. Android permissions for microphone, location and contacts are unnecessary for reporting.
 

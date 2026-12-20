@@ -47,6 +47,13 @@ import com.smartqasa.view.kiosk.Controls
 import com.smartqasa.view.kiosk.Protection
 import com.smartqasa.view.kiosk.RecoveryReceiver
 import com.smartqasa.view.kiosk.note
+import com.smartqasa.view.updates.Trigger
+import com.smartqasa.view.updates.UpdateLog
+import com.smartqasa.view.updates.Updates
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
     private lateinit var ui: ActivityMainBinding
@@ -127,6 +134,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         config = store.read()
+        UpdateLog(this).reconcile(System.currentTimeMillis())
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (isActive) {
+                    config?.takeIf { (it.overnight || it.remoteUpdates) && !editing && !setup.active }?.let {
+                        Updates.request(this@MainActivity, it, Trigger.PERIODIC)
+                    }
+                    delay(900_000L)
+                }
+            }
+        }
         homeApp.restore(state, inKiosk)
         setup = Onboarding(this, draft, cancel = {
             if (config == null) finish() else if (editing) edit() else open(checkNotNull(config))
@@ -183,6 +201,7 @@ class MainActivity : AppCompatActivity() {
         editing = false
         fitScreen(ui.root)
         config = saved
+        Updates.schedule(this, saved)
         if (!AlertOptions(this).any(saved)) AlertService.sync(this, saved)
         ui.toolbar.isVisible = !inKiosk
         ui.origin.text = saved.dashboard.origin
@@ -279,15 +298,21 @@ class MainActivity : AppCompatActivity() {
         config = updated
         store.save(updated)
         if (previous.display != updated.display) screen.configure(updated.display)
-        if (previous.remoteAudio != updated.remoteAudio || previous.remoteDisplay != updated.remoteDisplay)
+        if (previous.overnight != updated.overnight) Updates.schedule(this, updated)
+        if (previous.beta != updated.beta || !previous.remoteUpdates && updated.remoteUpdates ||
+            !previous.overnight && updated.overnight) Updates.request(this, updated, Trigger.CHECK)
+        if (previous.remoteAudio != updated.remoteAudio || previous.remoteDisplay != updated.remoteDisplay ||
+            previous.remoteUpdates != updated.remoteUpdates)
             startMobile()
     }
 
-    private fun maintenance(request: Request): Outcome {
+    private fun maintenance(request: Request, source: Dashboard): Outcome {
         val current = web ?: return Outcome.BUSY
         val saved = config ?: return Outcome.DENIED
-        if (!request.allowed(saved) || selected?.usesHttp != false ||
-            config?.route(currentNetwork())?.origin != selected?.origin) return Outcome.DENIED
+        val network = currentNetwork()
+        if (!request.allowed(saved) || source.usesHttp ||
+            saved.controlRoute(network)?.origin != source.origin ||
+            saved.route(network)?.origin != selected?.origin) return Outcome.DENIED
         return when (request.command) {
             Command.RESTART -> {
                 if (protection.locked) return Outcome.UNSUPPORTED
@@ -300,6 +325,18 @@ class MainActivity : AppCompatActivity() {
                 Outcome.CLEARED
             }
             Command.REBOOT -> ManagedDevice(this).requestReboot()
+            Command.CHECK_UPDATE, Command.UPDATE_VIEW -> Updates.request(this, saved,
+                if (request.command == Command.CHECK_UPDATE) Trigger.CHECK else Trigger.INSTALL, remote = true)
+            Command.CHANNEL_STABLE, Command.CHANNEL_BETA, Command.OVERNIGHT_ON, Command.OVERNIGHT_OFF -> {
+                if (!Updates.supported(this, saved)) return Outcome.UNSUPPORTED
+                val updated = when (request.command) {
+                    Command.CHANNEL_STABLE, Command.CHANNEL_BETA ->
+                        saved.copy(beta = request.command == Command.CHANNEL_BETA)
+                    else -> saved.copy(overnight = request.command == Command.OVERNIGHT_ON)
+                }
+                updateControls(updated)
+                Outcome.APPLIED
+            }
             Command.SCREEN_ON -> { screen.wake(); Outcome.APPLIED }
             Command.SCREEN_OFF, Command.SCREENSAVER -> {
                 screen.show(request.command == Command.SCREEN_OFF)

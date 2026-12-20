@@ -6,6 +6,10 @@ import android.os.PowerManager
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.kiosk.Levels
 import com.smartqasa.view.kiosk.Sound
+import com.smartqasa.view.BuildConfig
+import com.smartqasa.view.updates.UpdateLog
+import com.smartqasa.view.updates.UpdateReport
+import com.smartqasa.view.updates.Updates
 import java.time.Instant
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,6 +46,8 @@ internal data class Status(
     val battery: Int?, val charging: Boolean?, val interactive: Boolean, val kiosk: Boolean,
     val levels: Map<Sound, Int> = emptyMap(),
     val display: DisplayReport? = null,
+    val updates: UpdateReport? = null,
+    val installed: String? = null,
 ) {
     data class DisplayReport(val brightness: Int, val awake: Boolean, val minutes: Int,
         val recovery: Boolean, val state: String)
@@ -61,6 +67,15 @@ internal data class Status(
         addSensor("interactive", "Screen interactive", interactive)
         addSensor("display_mode", "Display mode", if (kiosk) "Kiosk" else "Phone")
         addSensor("last_check_in", "Last check-in", Instant.now().toString(), "timestamp")
+        installed?.let { addSensor("view_installed", "View installed version", it) }
+        updates?.let {
+            addSensor("view_latest", "View latest version", it.latest)
+            addSensor("view_available", "View update available", it.available, "update")
+            addSensor("view_channel", "View update channel", it.channel)
+            addSensor("view_overnight", "View automatic updates", it.automatic)
+            addSensor("view_remote_updates", "View remote updates", it.remote)
+            addSensor("view_update_status", "View update status", it.status)
+        }
         for ((sound, percent) in levels) {
             val name = sound.name.lowercase().replaceFirstChar { it.uppercase() }
             addSensor("volume_" + sound.name.lowercase(), "$name volume", percent)
@@ -89,7 +104,9 @@ internal data class Status(
             val screen = if (mode.kiosk && saved.remoteDisplay) DisplayReport(mode.brightness,
                 mode.keepAwake, prefs.getInt("minutes", 0), prefs.getBoolean("recovery", false), content) else null
             return Status(level, level?.let { runCatching { battery.isCharging }.getOrNull() },
-                context.getSystemService(PowerManager::class.java).isInteractive, mode.kiosk, audio, screen)
+                context.getSystemService(PowerManager::class.java).isInteractive, mode.kiosk, audio, screen,
+                if (Updates.supported(context, saved)) UpdateLog(context).report(saved) else null,
+                BuildConfig.VERSION_NAME)
         }
     }
 }

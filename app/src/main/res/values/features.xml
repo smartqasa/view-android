@@ -22,7 +22,7 @@
     <string name="maintenance">Remote maintenance</string>
     <string name="maintenance_title">Allow remote maintenance?</string>
     <string name="maintenance_consent">While View is open, anyone who can send notifications to this device in Home Assistant could restart View or clear its web cache. On managed devices they could also request a reboot. Only enable this for a home you trust.</string>
-    <string name="maintenance_secure">Remote maintenance requires a registered device and an HTTPS connection.</string>
+    <string name="maintenance_secure">Register this device and use HTTPS or approve Home Assistant Link for remote controls.</string>
     <string name="maintenance_enable">Allow maintenance</string>
     <string name="maintenance_disable">Turn off maintenance</string>
     <string name="maintenance_off">Remote maintenance is off</string>

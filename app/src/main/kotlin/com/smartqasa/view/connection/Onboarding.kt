@@ -400,7 +400,8 @@ internal class Onboarding(
             val sealedHook = hook?.let { Vault.seal(it, "hook:" + home.origin, remote) }
             Configuration(home, mode, credential, policy, remote, sealedHook,
                 hook != null && reports, edit && saved?.commands == true,
-                edit && saved?.remoteDisplay == true, edit && saved?.remoteAudio == true)
+                edit && saved?.remoteDisplay == true, edit && saved?.remoteAudio == true,
+                edit && saved?.remoteUpdates == true, saved?.beta == true, saved?.overnight == true)
         }) {
             draft.result = it
             draft.go(Step.DONE)

@@ -10,6 +10,7 @@ import com.smartqasa.view.kiosk.inControls
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.R
 import com.smartqasa.view.connection.Session
+import com.smartqasa.view.core.Dashboard
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,7 @@ import org.json.JSONObject
 /** Foreground only. New sessions cancel the old subscription and pending updates. */
 internal class MobileApp(
     private val activity: AppCompatActivity,
-    private val execute: (Request) -> Outcome,
+    private val execute: (Request, Dashboard) -> Outcome,
     private val displayState: () -> String,
 ) {
     private val device = ManagedDevice(activity)
@@ -66,20 +67,24 @@ internal class MobileApp(
                         previous = null
                     }
                 }
-                delay(if (previous == null) 30_000 else 15_000)
+                delay(when {
+                    previous == null -> 30_000L
+                    current.remoteUpdates || current.overnight -> 3_000L
+                    else -> 15_000L
+                })
             }
         }
         AlertService.sync(activity, saved)
         Delivery.attach(this)
     }
 
-    suspend fun handle(event: org.json.JSONObject, saved: Configuration) {
+    suspend fun handle(event: org.json.JSONObject, saved: Configuration, source: Dashboard) {
         val request = withContext(Dispatchers.IO) { gate.accept(event, Instant.now().epochSecond, saved) } ?: return
         if (!activity.hasWindowFocus() || !connected) {
             remember(request.command, Outcome.BUSY)
             return
         }
-        val status = runCatching { execute(request) }.getOrDefault(Outcome.FAILED)
+        val status = runCatching { execute(request, source) }.getOrDefault(Outcome.FAILED)
         remember(request.command, status)
     }
 

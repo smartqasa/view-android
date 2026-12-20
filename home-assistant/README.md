@@ -1,14 +1,18 @@
-# Control one View device from Home Assistant
+# Control View devices from Home Assistant
 
 View registers with Home Assistant’s built-in [Mobile App integration](https://www.home-assistant.io/integrations/mobile_app/). Registration and [status entities](../docs/mobile-app.md) work independently of these examples. The optional scripts use Mobile App device actions. The dashboard examples create cards. They do not install another integration or create native button entities.
 
 ## Enable on the device
 
-1. Give the device a distinctive name when connecting View. Use a trusted **HTTPS** connection, including a Home Assistant Link address. Local HTTP can be used for the dashboard but cannot receive maintenance commands.
+1. Give the device a distinctive name when connecting View. Use **HTTPS**, or approve the Home Assistant Link address during local setup and choose **Use local at home and remote away**. On trusted local HTTP, the dashboard stays local and the push connection uses Link over HTTPS. Remote access must be enabled. Link requires internet and View never receives commands over HTTP.
 2. Open **View settings → Device settings** in Phone or **Back → Device settings** in Kiosk. Enable only the features needed. Anyone who can notify this device from the home may be able to use them. Review Home Assistant accounts, scripts and automations first. On shared tablets, [protect local controls](../docs/tablets.md).
 3. Return to the dashboard. View uses the registered device’s [authenticated Mobile App channel](https://contributors.home-assistant.io/companion/mobile-app-api/notifications/). Settings and maintenance commands require the connected dashboard in the foreground with no dialog open. A network change, app switch, sleep, settings screen or lost session can interrupt delivery. No port on the phone accepts incoming commands.
 
 **Remote volume**, **Remote display**, **Remote maintenance**, **Home notifications** and **Find my phone** start off. Each has its own permission. Home Assistant cannot grant itself access, change the PIN, request permissions, enable the camera, replace wallpaper or change the mode, launcher, managed policy or server.
+
+## Update View
+
+Enable **Remote updates** separately on each managed Kiosk. Import the [tablet update blueprint](view-updates.yaml) to check for updates, change channels, schedule automatic updates or install a new version. For one action across a group, import [Update all tablets](view-fleet.yaml) and select only the update scripts. See the [rollout guide](../docs/updates.md) and [dashboard example](update-buttons.yaml).
 
 ## Change device settings
 

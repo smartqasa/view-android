@@ -23,6 +23,8 @@ import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.AlertService
 import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.mobile.Outcome
+import com.smartqasa.view.updates.Updates
+import com.smartqasa.view.updates.updateRows
 
 /** Nested settings and PIN dialogs must never outlive the current controls session. */
 internal fun <T : Dialog> T.inControls(host: AppCompatActivity): T {
@@ -129,6 +131,10 @@ internal class Controls(
                         .setMessage(R.string.owner_detail).setPositiveButton(R.string.close, null)
                         .show().inControls(activity)
                 }
+            }
+            if (Updates.supported(activity, saved)) updateRows(activity, saved, ::eligible) {
+                save(it)
+                show()
             }
             if (mode.kiosk) {
                 section(R.string.protection_section)

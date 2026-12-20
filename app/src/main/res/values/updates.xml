@@ -1,0 +1,17 @@
+<resources>
+    <string name="update_title">View updates</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_install">Update View</string>
+    <string name="update_now">Update now</string>
+    <string name="update_confirm">View will check the selected channel and install a newer signed version if available. The dashboard will briefly close and reopen. Your home and settings stay on this tablet.</string>
+    <string name="update_info">Installed %1$s\n%2$s • %3$s\n\n%4$s</string>
+    <string name="update_channel">Release channel</string>
+    <string name="update_stable">Stable</string>
+    <string name="update_beta">Beta</string>
+    <string name="update_use_beta">Use Beta</string>
+    <string name="update_beta_warning">Beta includes early releases for testing. Switching back to Stable waits for a newer stable release. It cannot undo an update.</string>
+    <string name="update_overnight">Automatic updates</string>
+    <string name="update_overnight_detail">View will check GitHub and install newer signed releases from this channel between 2 and 5 AM, tablet time. Android can defer checks. View will reopen after updating.</string>
+    <string name="update_remote">Remote updates</string>
+    <string name="update_remote_detail">Allow this Home Assistant server to check for updates, choose Stable or Beta, change automatic updates and install signed View releases without another prompt. View will check GitHub periodically. Turn this off here to revoke remote control. Automatic updates have their own switch.</string>
+</resources>

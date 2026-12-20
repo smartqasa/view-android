@@ -36,13 +36,15 @@ private fun verifyTag(value: String, create: Boolean): String {
         .doFinal(value.toByteArray()), Base64.NO_WRAP)
 }
 
+private val kioskPin = Regex("[0-9]{4,10}")
+
 internal class Verifier(
     private val prefs: SharedPreferences,
     private val tag: (String, Boolean) -> String = ::verifyTag,
 ) {
     val enabled get() = prefs.contains("pin")
     fun set(pin: String, recovery: String): Boolean {
-        require(pin.matches(Regex("[0-9]{6,10}")) && recovery.matches(Regex("[0-9]{16}")))
+        require(kioskPin.matches(pin) && recovery.matches(Regex("[0-9]{16}")))
         return prefs.edit().clear().putString("pin", tag(pin, true))
             .putString("recovery", tag(recovery, false)).commit()
     }
@@ -104,7 +106,7 @@ internal class KioskPin(private val activity: AppCompatActivity) {
 
     fun enroll() {
         prompt(activity.getString(R.string.pin_setup), 10) { first ->
-            if (first.length !in 6..10) return@prompt activity.note(R.string.pin_mismatch)
+            if (!kioskPin.matches(first)) return@prompt activity.note(R.string.pin_length)
             prompt(activity.getString(R.string.pin_confirm), 10) { next ->
                 if (first != next) activity.note(R.string.pin_mismatch)
                 else {

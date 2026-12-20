@@ -9,12 +9,18 @@ import android.content.Intent
 import android.os.SystemClock
 import com.smartqasa.view.MainActivity
 import com.smartqasa.view.SettingsStore
+import com.smartqasa.view.updates.UpdateLog
+import com.smartqasa.view.updates.Updates
 
 /** Device-owner recovery only. Ordinary display devices use the system Home role after unlock. */
 class RecoveryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, CRASH)) return
-        if (!allowed(context)) return
+        val updated = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED &&
+            UpdateLog(context).reconcile(System.currentTimeMillis())
+        val saved = SettingsStore(context).read()
+        if (intent.action != CRASH && saved != null) Updates.schedule(context, saved)
+        if (!(updated && saved != null && Updates.supported(context, saved)) && !allowed(context)) return
         if (intent.action == CRASH) {
             val guard = context.getSharedPreferences("restart_guard", Context.MODE_PRIVATE)
             val previous = guard.getLong("previous", 0)

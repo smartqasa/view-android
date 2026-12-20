@@ -21,11 +21,14 @@ import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 
 /** Each operation stays on the same approved origin even when the active network changes. */
-internal class Session(context: Context, val config: Configuration, val site: Dashboard) {
+internal class Session(context: Context, val config: Configuration, val site: Dashboard,
+    private val push: Boolean = false) {
     private val app = context.applicationContext
     val api = HomeAssistant(site)
     fun checkRoute() {
-        if (config.route(app.currentNetwork())?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
+        val network = app.currentNetwork()
+        val expected = if (push) config.controlRoute(network) else config.route(network)
+        if (expected?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
         if (site.local && !app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
     }
 

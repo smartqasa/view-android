@@ -34,13 +34,16 @@ internal class ManagedDevice(private val context: Context) {
 
 internal enum class Command {
     RESTART, CLEAR_CACHE, REBOOT, SCREEN_ON, SCREEN_OFF, SCREENSAVER, BRIGHTNESS, VOLUME,
-    KEEP_AWAKE, SAVER_MINUTES, BROWSER_RECOVERY
+    KEEP_AWAKE, SAVER_MINUTES, BROWSER_RECOVERY,
+    CHECK_UPDATE, UPDATE_VIEW, CHANNEL_STABLE, CHANNEL_BETA, OVERNIGHT_ON, OVERNIGHT_OFF
 }
 internal enum class Outcome { REQUESTED, CLEARED, APPLIED, UNSUPPORTED, DENIED, BUSY, FAILED }
 internal data class Request(val command: Command, val id: String, val value: Int? = null,
     val channel: Sound? = null, val steps: Boolean = false) {
     fun allowed(config: Configuration) = when (command) {
         Command.RESTART, Command.CLEAR_CACHE, Command.REBOOT -> config.commands
+        Command.CHECK_UPDATE, Command.UPDATE_VIEW, Command.CHANNEL_STABLE, Command.CHANNEL_BETA,
+        Command.OVERNIGHT_ON, Command.OVERNIGHT_OFF -> config.display.kiosk && config.remoteUpdates
         Command.VOLUME -> config.remoteAudio
         else -> config.display.kiosk && config.remoteDisplay
     }
@@ -94,7 +97,9 @@ internal class Gate(private val prefs: SharedPreferences) {
         val request = Request(command, id, value, channel, steps)
         if (config != null && !request.allowed(config)) return null
         val setting = command !in setOf(Command.RESTART, Command.CLEAR_CACHE, Command.REBOOT)
+        val update = command == Command.UPDATE_VIEW || command == Command.CHECK_UPDATE
         val key = if (setting) "level:" + (channel?.name ?: command.name) else "last"
+        if (update && now - prefs.getLong(key, 0) < 30) return null
         if (id in seen || now - prefs.getLong(key, 0) < (if (setting) 2 else 10)) return null
         if (command == Command.REBOOT && now - prefs.getLong("reboot", 0) < 300) return null
         val next = (seen + id).takeLast(640).joinToString(",")

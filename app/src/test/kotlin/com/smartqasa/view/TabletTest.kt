@@ -202,6 +202,23 @@ class TabletTest {
         assertFalse(options.any(other))
     }
 
+    @Test fun kioskPinAcceptsFourThroughTenDigitsAndPreservesLeadingZeroes() {
+        val prefs = app.getSharedPreferences("pin-length", 0)
+        val guard = Verifier(prefs) { value, _ -> "test-" + value.reversed() }
+        val recovery = "4985721056938012"
+        for (length in 4..10) {
+            val pin = "0123456789".take(length)
+            assertTrue(guard.set(pin, recovery))
+            assertFalse(guard.check(pin.drop(1), now))
+            assertTrue(guard.check(pin, now))
+        }
+        for (invalid in listOf("", "123", "123a", "12345678901", recovery)) {
+            assertFailsWith<IllegalArgumentException> { guard.set(invalid, recovery) }
+        }
+        assertTrue(guard.check("0123456789", now))
+        assertTrue(guard.check(recovery, now))
+    }
+
     @Test fun offlinePinHasRecoveryAndPersistentBackoff() {
         val prefs = app.getSharedPreferences("fixture", 0)
         fun verifier() = Verifier(prefs) { value, _ -> "test-" + value.reversed() }
