@@ -7,11 +7,14 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
+import androidx.core.text.HtmlCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat.Type
 import androidx.core.view.updatePadding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.smartqasa.view.kiosk.inControls
 
 fun ComponentActivity.fitScreen(root: View) {
     ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -26,6 +29,17 @@ private val helpPages = listOf(
     R.string.owner_help to "https://www.home-assistant.io/docs/locked_out/",
     R.string.nabu_help to "https://account.nabucasa.com/forgot-password",
 )
+
+/** Render the same policy as the public page, offline and without a browser or outbound links. */
+internal fun AppCompatActivity.showPrivacyPolicy(): AlertDialog {
+    val page = resources.openRawResource(R.raw.privacy_policy).bufferedReader().use { it.readText() }
+    val article = page.substringAfter("<article>").substringBefore("</article>")
+    return MaterialAlertDialogBuilder(this)
+        .setTitle(R.string.privacy_policy)
+        .setMessage(HtmlCompat.fromHtml(article, HtmlCompat.FROM_HTML_MODE_LEGACY).trim())
+        .setPositiveButton(R.string.close, null)
+        .show().inControls(this)
+}
 
 fun Activity.signInHelp(kiosk: Boolean): AlertDialog {
     val dialog = MaterialAlertDialogBuilder(this)

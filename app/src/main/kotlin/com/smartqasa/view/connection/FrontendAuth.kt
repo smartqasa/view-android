@@ -97,8 +97,8 @@ object FrontendAuth {
         }.getOrNull()
     }
 
-    fun install(
-        view: WebView, scope: CoroutineScope, config: Configuration, site: Dashboard,
+    internal fun install(
+        view: WebView, scope: CoroutineScope, config: Configuration, site: Dashboard, routes: HomeRoutes,
         current: () -> Boolean, problem: (Problem) -> Unit, signedOut: () -> Unit,
         showAssist: (String?) -> Unit, assistDock: (Boolean) -> Unit,
     ) {
@@ -107,7 +107,6 @@ object FrontendAuth {
             problem(Problem.WEBVIEW)
             return
         }
-        val app = view.context.applicationContext
         val allowed = setOf(site.origin)
         var busy = false
         WebViewCompat.addWebMessageListener(view, BRIDGE, allowed) { _, message, source, main, reply ->
@@ -127,7 +126,7 @@ object FrontendAuth {
                 val result = runCatching {
                     withContext(Dispatchers.IO) {
                         val secret = Vault.open(checkNotNull(config.credential), config.dashboard.origin, config.remote)
-                        if (config.route(app.currentNetwork())?.origin != site.origin)
+                        if (routes.resolve(config)?.origin != site.origin)
                             throw ConnectionFailure(Problem.NETWORK)
                         val api = HomeAssistant(site)
                         if (revoke) {

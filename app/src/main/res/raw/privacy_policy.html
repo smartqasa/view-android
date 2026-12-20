@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartQasa View Privacy Policy | SmartQasa LLC</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #faf9f7; --ink: #20282b; --accent: #87522d; --line: #d9d4cd; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #171b1e; --ink: #f3f1ed; --accent: #e7b687; --line: #414649; }
+    }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 1.08rem/1.65 system-ui, sans-serif; }
+    main { margin: auto; max-width: 43rem; padding: clamp(1.25rem, 5vw, 4rem) 1.25rem 4rem; overflow-wrap: anywhere; }
+    h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.12; letter-spacing: -.035em; margin: 0 0 .8em; }
+    h2 { font-size: 1.32rem; line-height: 1.3; margin: 1.8em 0 .5em; color: var(--accent); }
+    article { border-top: 1px solid var(--line); padding-top: .3rem; }
+    p { margin: .85em 0; }
+    @media print { body { background: white; color: black; font-size: 11pt; } h1, h2 { break-after: avoid; color: black; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>SmartQasa View Privacy Policy</h1>
+  <article>
+    <p><strong>SmartQasa LLC · Updated December 20, 2026</strong></p>
+    <p>SmartQasa View for Android opens a dashboard on the Home Assistant server you choose. You sign in with your Home Assistant account. You do not need a separate SmartQasa account.</p>
+    <p>View connects directly to your chosen server or the remote address you approve. It has no built-in advertising or analytics service. Your server administrator and people with access to your home may see the information you send, depending on their permissions. SmartQasa staff can access a customer’s server only when authorized for support or maintenance.</p>
+
+    <h2>Connecting to your home</h2>
+    <p>When you search nearby, View uses your local network to find Home Assistant servers and show their names and addresses. You can also enter an address manually. Your server receives connection details such as your IP address, sign-in requests, dashboard activity and commands.</p>
+    <p>Home Assistant handles your password on its sign-in page. View uses session tokens to keep you signed in. Android’s built-in browser stores site data such as cookies and cached dashboard content. Dashboards can load resources from other providers. Home Assistant Link, integrations and external pages you open may process information under their own policies.</p>
+    <p><strong>Use HTTPS whenever possible.</strong> If you accept a local HTTP connection, someone on the network could read or change your login, tokens, dashboard traffic, device reports and Assist requests, including audio. A familiar Wi-Fi name does not guarantee a secure connection.</p>
+    <p><strong>Trusted Wi-Fi.</strong> Android requires precise location permission to read the Wi-Fi name. If you choose this option, View saves the name on your device. While open, View compares it with your current network to choose the server address. View does not send Wi-Fi names or request GPS coordinates. Background alerts can use an approved remote address without reading the Wi-Fi name.</p>
+
+    <h2>Device registration and status</h2>
+    <p>View requires device registration for new connections. Earlier preview versions allowed some connections without registration. When you register, View sends Home Assistant the device name, manufacturer, model, Android version, app name, app ID, app version and a random ID specific to this installation and server address. Your home uses these details to recognize the device and deliver enabled features.</p>
+    <p><strong>Share device status with this home</strong> is optional and selected by default for a new home. Uncheck it before registering to keep these reports off. While enabled and the dashboard is active, View reports battery level, charging, screen activity, Phone or Kiosk mode and check-in time. Remote volume can add volume levels. Remote display can add brightness, keep-awake, screensaver timing, browser recovery and display state. These details can reveal when the device is in use.</p>
+
+    <h2>Assist and the microphone</h2>
+    <p>View sends typed requests to your home. When you choose <strong>Tap to talk</strong> and allow microphone access, View streams your voice to Home Assistant for up to 30 seconds. You can stop or cancel. Leaving the app stops recording. View keeps the conversation in memory and does not save an audio recording.</p>
+    <p>Your home’s configured speech or AI providers may receive audio, text or replies. Ask the administrator which providers are in use and how long they keep requests. Canceling cannot recall information already sent.</p>
+
+    <h2>Notifications and remote controls</h2>
+    <p>Home notifications and Find my phone are separate choices, both off by default. Either keeps a secure connection open in the background, with a status notification. View receives messages and sends delivery confirmations to your home. Android may display messages on the lock screen. Find my phone rings the device and may leave alarm volume at maximum. It does not locate the device on a map.</p>
+    <p>Remote controls require HTTPS and separate permission. While the dashboard is open, authorized senders in your home can use enabled controls to change volume or display settings, restart View, clear the web cache or request a managed device reboot. View stores recent command IDs, timing and the last result locally to prevent repeats and show the outcome.</p>
+
+    <h2>Camera, pictures and device controls</h2>
+    <p><strong>Wake on motion</strong> uses the front camera only while the kiosk screensaver is visible. View checks brightness changes on the tablet and discards frames from memory. It does not save or transmit camera images or record sound for this feature.</p>
+    <p>View saves a local copy of the screensaver picture you choose through Android. Choose <strong>Use SmartQasa design</strong> to remove the copy. If you also set it as wallpaper, replace that separately in Android.</p>
+    <p>The optional <strong>View accessibility volume</strong> service separates spoken feedback from media volume. The service does not read the screen, capture keys, perform gestures or collect or send accessibility events. If you enable both Remote volume and status sharing, your home can see available volume levels, including the spoken feedback level.</p>
+    <p>View can check whether it is the Home app. On an enrolled, fully managed tablet, the administrator can enable kiosk restrictions, recovery and reboot. When the administrator chooses to manage allowed apps, View reads names and package IDs of launchable apps to set the Android allowlist. That list stays on the device.</p>
+
+    <h2>Storage and deletion</h2>
+    <p>View uses Android Keystore to protect saved sign-in and registration credentials and to verify your kiosk PIN and recovery code. View keeps these protected records, server addresses, dashboard paths, installation IDs, preferences, command records and selected pictures in app storage until replaced or cleared. View excludes its app data from Android backup and device transfer.</p>
+    <p>Turn off status sharing in <strong>View settings</strong> and save. Use <strong>Device settings</strong> to disable optional features. <strong>Disconnect</strong> on the status notification stops both alert features. You can revoke permissions in Android settings.</p>
+    <p>To remove data, sign out of Home Assistant first. In Phone mode, choose <strong>View settings → Clear local data</strong>, or clear View’s storage in Android. On a managed tablet, contact the administrator. Switching modes leaves you signed in.</p>
+    <p>Clearing local data does not revoke server access or erase existing registrations, messages, history or backups held elsewhere. Ask your Home Assistant administrator to revoke sessions, remove the Mobile App device and delete server records. The administrator and connected providers set their own retention periods.</p>
+
+    <h2>Support and privacy requests</h2>
+    <p>If you email SmartQasa, we use your email address, message and any attachments to respond. We keep support correspondence as long as needed to provide support and meet legal obligations.</p>
+    <p>Contact SmartQasa LLC at <strong>support@smartqasa.net</strong> with questions or requests to access or delete information we hold. Please leave out passwords, access tokens, PINs and recovery codes.</p>
+  </article>
+</main>
+</body>
+</html>

@@ -1,6 +1,5 @@
 package com.smartqasa.view.connection
 
-import android.content.Context
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.Dashboard
@@ -21,12 +20,11 @@ import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 
 /** Each operation stays on the same approved origin even when the active network changes. */
-internal class Session(context: Context, val config: Configuration, val site: Dashboard) {
-    private val app = context.applicationContext
+internal class Session(private val routes: HomeRoutes, val config: Configuration, val site: Dashboard) {
     val api = HomeAssistant(site)
     fun checkRoute() {
-        if (config.route(app.currentNetwork())?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
-        if (site.local && !app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
+        if (routes.resolve(config)?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
+        if (site.local && !routes.app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
     }
 
     fun hook(): String {

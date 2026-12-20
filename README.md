@@ -7,9 +7,9 @@
 ## Connect a home
 
 1. Choose **Phone** for regular browsing or **Kiosk** for a dedicated display. Kiosk asks for confirmation. **Go back** cancels without starting setup.
-2. Tap **Connect to my Home Assistant server**. On home Wi-Fi, allow nearby access when Android asks. Choose a server you recognize and check its address with the owner. Discovery never signs you in.
-3. If nothing appears, tap **Enter address manually**. You can paste an address with its dashboard path. Away from home, paste the remote address from **Home Assistant → Settings → Home Assistant Link → Remote access**. Older versions call this Home Assistant Cloud. See [Nabu Casa’s guide](https://support.nabucasa.com/hc/en-us/articles/40244529243037-How-the-companion-apps-use-Home-Assistant-Link).
-4. Sign in on Home Assistant’s page. Name the device and tap **Next**. View registers it with the built-in Mobile App integration. If registration is unavailable, retry or choose to continue without it. View keeps the previous setup until the new sign-in succeeds and you finish setup.
+2. Tap **Find my Home Assistant server** and allow nearby access when Android asks. Choose a server you recognize and check its address with the owner. Discovery never signs you in.
+3. To skip discovery or if nothing appears, tap **Enter address manually**. You can paste an address with its dashboard path. Away from home, paste the remote address from **Home Assistant → Settings → Home Assistant Link → Remote access**. Older versions call this Home Assistant Cloud. See [Nabu Casa’s guide](https://support.nabucasa.com/hc/en-us/articles/40244529243037-How-the-companion-apps-use-Home-Assistant-Link).
+4. Sign in on Home Assistant’s page. Name the device and choose **Register and share status**, or uncheck **Share device status with this home** and choose **Register device**. New connections require Home Assistant’s Mobile App integration. If registration fails, check the integration and retry. Your previous setup stays saved until the new connection is complete.
 5. Follow the connection choices your server offers. For an unencrypted local address, choose **Most secure** and identify a trusted home network. If Home Assistant offers a verified-format Link address, check it before choosing remote access or automatic switching.
 
 The next launch opens the saved dashboard. Use **View settings → Dashboard path** to choose a different route. Use **Connect to another address** for a new server or a changed remote URL. View keeps one active home.
@@ -17,6 +17,8 @@ The next launch opens the saved dashboard. Use **View settings → Dashboard pat
 Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the full address including `http://` and port. View asks before opening a new unencrypted origin. Anyone able to intercept this traffic could see or change it, including your login. Never paste a password, token or sign-in link into setup.
 
 ## Use View
+
+Read the [SmartQasa View privacy policy](https://www.smartqasa.com/view-privacy) online or open the offline copy during setup, in **View settings** on a phone, or under **Back → Privacy policy** in Kiosk mode. The [Android permissions review](docs/play-permissions.md) explains each permission and the remaining Play release checks.
 
 View follows your device’s light or dark setting and uses SmartQasa Dash’s default colors. Your Home Assistant dashboard keeps its own theme.
 

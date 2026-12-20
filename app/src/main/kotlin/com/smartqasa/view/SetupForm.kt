@@ -37,6 +37,7 @@ class SetupForm(private val activity: AppCompatActivity) {
             path.doAfterTextChanged { pathLayout.error = null }
             clear.isVisible = true
             reports.isVisible = saved.webhook != null
+            reportDetail.isVisible = reports.isVisible
             reports.isChecked = saved.reports
             maintenance.setOnClickListener { manage() }
             deviceControls.setOnClickListener { device() }
@@ -69,6 +70,7 @@ class SetupForm(private val activity: AppCompatActivity) {
             brightness.setLabelFormatter(::brightnessLabel)
             brightness.addOnChangeListener { _, value, _ -> brightnessValue.text = brightnessLabel(value) }
             help.setOnClickListener { activity.signInHelp(kiosk = false) }
+            privacyPolicy.setOnClickListener { activity.showPrivacyPolicy() }
             open.setOnClickListener {
                 val site = saved.dashboard.withPath(path.text.toString())
                 if (site == null) {

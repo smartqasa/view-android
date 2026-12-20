@@ -36,7 +36,7 @@ import com.smartqasa.view.mobile.Outcome
 import com.smartqasa.view.mobile.Request
 import com.smartqasa.view.mobile.MobileApp
 import com.smartqasa.view.mobile.ManagedDevice
-import com.smartqasa.view.connection.currentNetwork
+import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.databinding.ActivityMainBinding
 import com.smartqasa.view.discovery.canReachLocalHomes
@@ -72,7 +72,8 @@ class MainActivity : AppCompatActivity() {
     private var issue: Problem? = null
     private var selected: Dashboard? = null
     private val assist = Assist(this)
-    private val mobile by lazy { MobileApp(this, ::maintenance) { screen.state } }
+    private val routes by lazy { HomeRoutes(this, lifecycle) }
+    private val mobile by lazy { MobileApp(this, routes, ::maintenance) { screen.state } }
     private val watcher = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = recheck()
         override fun onLost(network: Network) = recheck()
@@ -128,7 +129,7 @@ class MainActivity : AppCompatActivity() {
 
         config = store.read()
         homeApp.restore(state, inKiosk)
-        setup = Onboarding(this, draft, cancel = {
+        setup = Onboarding(this, draft, routes, cancel = {
             if (config == null) finish() else if (editing) edit() else open(checkNotNull(config))
         }, complete = ::saveAndOpen)
         draft.changed = setup::render
@@ -173,7 +174,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun reauthenticate() {
         val saved = config ?: return
-        if (saved.route(currentNetwork()) == null) return showProblem(Problem.NETWORK)
+        if (routes.resolve(saved) == null) return showProblem(Problem.NETWORK)
         disposeBrowser()
         setup.start(saved, signInAgain = true)
     }
@@ -198,7 +199,7 @@ class MainActivity : AppCompatActivity() {
         disposeBrowser()
         issue = null
         ui.problem.isVisible = false
-        val home = saved.route(currentNetwork()) ?: return showProblem(Problem.NETWORK)
+        val home = routes.resolve(saved) ?: return showProblem(Problem.NETWORK)
         selected = home
         ui.origin.text = home.origin
         if (home.local && !canReachLocalHomes()) return showProblem(Problem.PERMISSION)
@@ -224,12 +225,12 @@ class MainActivity : AppCompatActivity() {
             problem = { if (web === view) showProblem(it) },
             external = { if (web === view && !inKiosk) confirmExternal(it) },
             blocked = { Toast.makeText(this, R.string.blocked, Toast.LENGTH_SHORT).show() },
-            permitted = { saved.network == null || saved.route(currentNetwork())?.origin == home.origin },
+            permitted = { saved.network == null || routes.resolve(saved)?.origin == home.origin },
         ).attach(view)
         if (saved.credential != null) {
             if (saved.credential.isEmpty()) return showProblem(Problem.SESSION)
-            FrontendAuth.install(view, lifecycleScope, saved, home,
-                current = { web === view && saved.route(currentNetwork())?.origin == home.origin },
+            FrontendAuth.install(view, lifecycleScope, saved, home, routes,
+                current = { web === view && routes.resolve(saved)?.origin == home.origin },
                 problem = ::showProblem,
                 showAssist = ::openHomeAssist,
                 assistDock = { present -> ui.assist.isVisible = !present },
@@ -252,16 +253,16 @@ class MainActivity : AppCompatActivity() {
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus()) return
         val saved = config ?: return
         val site = selected ?: return
-        if (screen.covered || web == null || saved.route(currentNetwork())?.origin != site.origin) return
+        if (screen.covered || web == null || routes.resolve(saved)?.origin != site.origin) return
         if (saved.credential.isNullOrEmpty()) {
             Toast.makeText(this, R.string.reconnect, Toast.LENGTH_LONG).show()
-        } else assist.show(Session(this, saved, site), pipeline)
+        } else assist.show(Session(routes, saved, site), pipeline)
     }
 
     private fun startMobile() {
         val saved = config ?: return
         val site = selected ?: return
-        if (web != null && !editing && !setup.active) mobile.start(Session(this, saved, site))
+        if (web != null && !editing && !setup.active) mobile.start(Session(routes, saved, site))
     }
 
     private fun maintenanceSettings() {
@@ -287,7 +288,7 @@ class MainActivity : AppCompatActivity() {
         val current = web ?: return Outcome.BUSY
         val saved = config ?: return Outcome.DENIED
         if (!request.allowed(saved) || selected?.usesHttp != false ||
-            config?.route(currentNetwork())?.origin != selected?.origin) return Outcome.DENIED
+            routes.resolve(saved)?.origin != selected?.origin) return Outcome.DENIED
         return when (request.command) {
             Command.RESTART -> {
                 if (protection.locked) return Outcome.UNSUPPORTED
@@ -331,7 +332,7 @@ class MainActivity : AppCompatActivity() {
         if (issue == Problem.OFFLINE && !offline()) return loadHome()
         if (issue != null && issue != Problem.NETWORK) return
         if ((saved.network != null || saved.remote != null) &&
-            saved.route(currentNetwork())?.origin != selected?.origin) loadHome()
+            routes.resolve(saved)?.origin != selected?.origin) loadHome()
     }
 
     private fun offline() = getSystemService(ConnectivityManager::class.java).activeNetwork == null
@@ -371,7 +372,7 @@ class MainActivity : AppCompatActivity() {
     private fun openControls() {
         val homeChoice = if (homeApp.isCurrent()) R.string.change_home else R.string.use_home
         val choices = arrayOf(R.string.dashboard_home, R.string.help, R.string.exit_kiosk, homeChoice,
-            R.string.maintenance, R.string.device_controls, R.string.safety)
+            R.string.maintenance, R.string.device_controls, R.string.safety, R.string.privacy_policy)
         kioskDialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.controls)
             .setItems(choices.map { getString(it) }.toTypedArray()) { _, index ->
@@ -383,6 +384,7 @@ class MainActivity : AppCompatActivity() {
                     R.string.maintenance -> maintenanceSettings()
                     R.string.device_controls -> device.show()
                     R.string.safety -> protection.show()
+                    R.string.privacy_policy -> kioskDialog = showPrivacyPolicy()
                 }
             }
             .setNegativeButton(R.string.close, null)

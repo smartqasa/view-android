@@ -1,6 +1,6 @@
 <resources>
     <string name="assist">Assist</string>
-    <string name="assist_intro">Type a question or tap to talk to Home Assistant.</string>
+    <string name="assist_intro">View sends your text or microphone audio to Home Assistant. Your home may use cloud services to process it. Recording starts only when you tap to talk and allow access.</string>
     <string name="ask">Ask your home</string>
     <string name="send">Send</string>
     <string name="talk">Tap to talk</string>
@@ -15,10 +15,11 @@
     <string name="assist_says">Assist · %1$s</string>
     <string name="reconnect">To use this feature, connect again through View settings. Your current home is still saved.</string>
     <string name="reports">Share device status with this home</string>
-    <string name="report_detail">Battery, charging, screen on or off, display mode and last check-in. You can turn this off in View settings.</string>
+    <string name="report_detail">Optional. While the dashboard is active, View sends battery level, charging, screen activity, display mode and check-in time to your home. Remote volume or display adds those settings if enabled. Uncheck to stop sharing and keep device registration.</string>
+    <string name="register_device">Register device</string>
+    <string name="register_with_status">Register and share status</string>
     <string name="no_mobile">Device registration isn’t available</string>
-    <string name="no_mobile_help">Ask your owner to enable the Mobile App integration. Your dashboard and Assist can still work without device status or remote controls.</string>
-    <string name="continue_without">Continue without registration</string>
+    <string name="no_mobile_help">View requires device registration for a new connection. Ask your Home Assistant administrator to enable the Mobile App integration, then try signing in again.</string>
     <string name="maintenance">Remote maintenance</string>
     <string name="maintenance_title">Allow remote maintenance?</string>
     <string name="maintenance_consent">While View is open, anyone who can send notifications to this device in Home Assistant could restart View or clear its web cache. On managed devices they could also request a reboot. Only enable this for a home you trust.</string>

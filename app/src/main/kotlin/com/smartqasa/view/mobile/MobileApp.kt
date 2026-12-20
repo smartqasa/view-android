@@ -9,6 +9,7 @@ import com.smartqasa.view.Configuration
 import com.smartqasa.view.kiosk.inControls
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.R
+import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.connection.Session
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -25,13 +26,13 @@ import org.json.JSONObject
 /** Foreground only. New sessions cancel the old subscription and pending updates. */
 internal class MobileApp(
     private val activity: AppCompatActivity,
+    val routes: HomeRoutes,
     private val execute: (Request) -> Outcome,
     private val displayState: () -> String,
 ) {
     private val device = ManagedDevice(activity)
     private val prefs = activity.getSharedPreferences("maintenance", Context.MODE_PRIVATE)
     private val gate = Gate(prefs)
-    val context: Context get() = activity.applicationContext
     private var updates: Job? = null
     private val connected get() = Delivery.connected
 

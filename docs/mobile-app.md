@@ -4,15 +4,15 @@ View uses the [built-in Mobile App API](https://contributors.home-assistant.io/c
 
 ## Registration
 
-After Home Assistant verifies the login, choose a recognizable device name and tap **Next**. View calls the registration endpoint automatically using app ID `com.smartqasa.view`, an installation-specific random ID for the server origin, and the name, platform, app version, manufacturer and model. Android version and View version appear together in the software metadata. Home Assistant may create a device tracker as part of registration. View does not send location updates.
+After Home Assistant verifies the login, choose a recognizable device name. Tap **Register and share status**, or uncheck reporting and tap **Register device**. View sends app ID `com.smartqasa.view`, an installation-specific random ID for the server origin, and the name, platform, app version, manufacturer and model. Android version and View version appear together in the software metadata. Home Assistant may create a device tracker as part of registration. View does not send location updates.
 
 The same installation and origin reuse the ID when registration is retried. Returning to the dashboard, changing display mode, updating the APK in place or switching between addresses during automatic routing does not repeat registration. A fresh install, clearing data or separately setting up a different origin can create another device. Use the saved automatic route when possible. Remove obsolete entries through Home Assistant.
 
-If Mobile App is unavailable or registration fails, retry or continue without registration. Dashboard access and Assist still use the verified session. Device reporting, Link discovery from the registration response, notifications and remote controls require registration. Reconnect through settings once Mobile App is available.
+New connections require successful Mobile App registration. If the integration is unavailable, enable it on the server and sign in again. If registration fails, retry or go back. View keeps the previous configuration until setup completes. Older profiles without registration can still open and renew their existing session. Connecting a new address requires registration. Signing in identifies the Home Assistant user, and registration identifies this installation. Home Assistant still determines the user’s permissions.
 
 ## Diagnostic entities
 
-**Share device status with this home** is selected by default during naming. Uncheck it there or turn it off and save in View settings. Existing entities keep their last value when updates stop.
+**Share device status with this home** is selected by default for a new home. Uncheck it while naming the device or turn it off and save in View settings. View keeps the existing choice for the same home. Existing entities keep their last value when updates stop.
 
 | Entity | Type | Value |
 | --- | --- | --- |

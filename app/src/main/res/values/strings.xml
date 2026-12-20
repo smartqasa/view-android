@@ -13,6 +13,7 @@
     <string name="permission_title">Allow local access</string>
     <string name="permission_help">To reach a nearby home, allow Nearby devices for View in Android Settings → Apps → View → Permissions. You can still enter a remote address.</string>
     <string name="help">Sign-in help</string>
+    <string name="privacy_policy">Privacy policy</string>
     <string name="help_text">Sign in with your Home Assistant username and password, even when away. Forgot either? Ask your home’s owner for help. Only the owner can reset another user’s password.\n\nYour Nabu Casa account is separate. Resetting it won’t change your home password.\n\nFind your remote address in Home Assistant under Settings → Home Assistant Link → Remote access.</string>
     <string name="help_kiosk">Use your Home Assistant login. If you forgot it, ask your home’s owner to help. For the separate Nabu Casa account, use Forgot your password on the Nabu Casa website from your phone.</string>
     <string name="owner_help">Home Assistant owner help</string>
@@ -20,7 +21,7 @@
     <string name="nabu_help">Reset Nabu Casa password</string>
     <string name="close">Close</string>
     <string name="http_title">Use an unencrypted connection?</string>
-    <string name="http_warning">Your login and dashboard traffic to %1$s can be read or changed on the network. Use HTTPS whenever possible. Only continue on a trusted local network.</string>
+    <string name="http_warning">Anyone who can intercept traffic to %1$s could read or change your sign-in details, session tokens, dashboard actions, device status and Assist messages or audio. Use HTTPS whenever possible. Only continue on a trusted local network.</string>
     <string name="http_accept">Use local HTTP</string>
     <string name="display_mode">Display mode</string>
     <string name="phone">Phone</string>

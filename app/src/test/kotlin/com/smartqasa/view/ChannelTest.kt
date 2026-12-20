@@ -6,6 +6,7 @@ import android.widget.TextView
 import com.smartqasa.view.assist.Assist
 import com.smartqasa.view.assist.Pipeline
 import com.smartqasa.view.connection.ChannelIO
+import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
@@ -71,7 +72,7 @@ class ChannelTest {
         val assist = Assist(screen)
         controller.setup()
         val site = checkNotNull(Dashboard.forSetup("https://test.example.org"))
-        assist.show(Session(screen, Configuration(site, DisplayMode()), site))
+        assist.show(Session(HomeRoutes(screen, screen.lifecycle), Configuration(site, DisplayMode()), site))
         val wire = Fixture(
             """{"id":1,"type":"result","success":true,"result":{"preferred_pipeline":"p","pipelines":[{"id":"p","tts_engine":"test"}]}}""",
             """{"id":2,"type":"result","success":true}""",

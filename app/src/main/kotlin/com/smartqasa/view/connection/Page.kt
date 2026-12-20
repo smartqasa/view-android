@@ -61,12 +61,11 @@ internal class Page(private val activity: AppCompatActivity, title: Int) {
     }
 
     fun progress() = ProgressBar(activity).apply { add(20) }
-    fun checkReports(enabled: Boolean, toggle: (Boolean) -> Unit) =
+    fun checkReports(enabled: Boolean) =
         com.google.android.material.checkbox.MaterialCheckBox(activity).apply {
             id = R.id.reports
             setText(R.string.reports)
             isChecked = enabled
-            setOnCheckedChangeListener { _, checked -> toggle(checked) }
             add(12)
         }
     fun results() = LinearLayout(activity).apply {

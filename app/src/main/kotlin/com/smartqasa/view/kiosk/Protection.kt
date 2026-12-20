@@ -104,11 +104,17 @@ internal class Protection(private val activity: AppCompatActivity, private val r
     }
 
     /** Limit changes to launchable apps in this owner's lock-task policy. Never hide or uninstall apps. */
-    @Suppress("DEPRECATION")
     private fun allowlist() {
         if (!owner) return activity.note(R.string.owner_only)
         if (locked) return activity.note(R.string.stop_first)
         if (!pin.verifier.enabled) return activity.note(R.string.lock_required)
+        activity.confirm(R.string.manage_apps, R.string.manage_info, R.string.show_apps) {
+            if (owner && !locked && pin.verifier.enabled) chooseApps()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun chooseApps() {
         val packages = activity.packageManager
         val existing = policy.getLockTaskPackages(admin).toSet()
         val apps = packages.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
@@ -116,24 +122,22 @@ internal class Protection(private val activity: AppCompatActivity, private val r
             .distinctBy { it.activityInfo.packageName }.sortedBy { it.loadLabel(packages).toString() }
         val selected = existing.toMutableSet()
         val rows = apps.map { it.loadLabel(packages).toString() + "\n" + it.activityInfo.packageName }.toTypedArray()
-        activity.confirm(R.string.manage_apps, R.string.manage_info, R.string.manage_apps) {
-            MaterialAlertDialogBuilder(activity).setTitle(R.string.manage_apps)
-                .setMultiChoiceItems(rows, BooleanArray(apps.size) { apps[it].activityInfo.packageName in existing }) {
-                    _, index, on ->
-                    val id = apps[index].activityInfo.packageName
-                    if (on) selected.add(id) else selected.remove(id)
-                }.setNegativeButton(R.string.go_back, null)
-                .setPositiveButton(R.string.apply_value) { _, _ ->
-                    pin.authorize {
-                        val applied = runCatching {
-                            check(owner && !locked && policy.getLockTaskPackages(admin).toSet() == existing)
-                            selected.add(packageName)
-                            policy.setLockTaskPackages(admin, selected.toTypedArray())
-                            policy.getLockTaskPackages(admin).toSet() == selected
-                        }.getOrDefault(false)
-                        activity.note(if (applied) R.string.manage_applied else R.string.not_supported)
-                    }
-                }.show().inControls(activity)
-        }
+        MaterialAlertDialogBuilder(activity).setTitle(R.string.manage_apps)
+            .setMultiChoiceItems(rows, BooleanArray(apps.size) { apps[it].activityInfo.packageName in existing }) {
+                _, index, on ->
+                val id = apps[index].activityInfo.packageName
+                if (on) selected.add(id) else selected.remove(id)
+            }.setNegativeButton(R.string.go_back, null)
+            .setPositiveButton(R.string.apply_value) { _, _ ->
+                pin.authorize {
+                    val applied = runCatching {
+                        check(owner && !locked && policy.getLockTaskPackages(admin).toSet() == existing)
+                        selected.add(packageName)
+                        policy.setLockTaskPackages(admin, selected.toTypedArray())
+                        policy.getLockTaskPackages(admin).toSet() == selected
+                    }.getOrDefault(false)
+                    activity.note(if (applied) R.string.manage_applied else R.string.not_supported)
+                }
+            }.show().inControls(activity)
     }
 }

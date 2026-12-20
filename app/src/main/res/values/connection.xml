@@ -7,8 +7,8 @@
     <string name="confirm_yes">Use Kiosk</string>
     <string name="go_back">Go back</string>
     <string name="welcome">Welcome to View</string>
-    <string name="welcome_info">Connect to Home Assistant to open your dashboard. Join your home Wi-Fi to find it nearby.</string>
-    <string name="connect_server">Connect to my Home Assistant server</string>
+    <string name="welcome_info">View uses local network access to find nearby Home Assistant servers and connect to the one you choose. You can enter a remote address without searching.</string>
+    <string name="connect_server">Find my Home Assistant server</string>
     <string name="learn_more">Learn more</string>
     <string name="learn_detail">View can find your home on this network. You can also enter an address from anywhere with remote access. Only sign in to a server you recognize.</string>
     <string name="search_title">Searching your home network</string>
@@ -17,7 +17,7 @@
     <string name="none_found">Can’t find your home?</string>
     <string name="manual">Enter address manually</string>
     <string name="manual_title">What’s your Home Assistant address?</string>
-    <string name="manual_info">Enter a local address including the port, or paste your remote address from Home Assistant Link (Nabu Casa).</string>
+    <string name="manual_info">Enter a local address with its port or paste a remote address, such as Home Assistant Link (Nabu Casa). View needs local network access to reach a nearby server.</string>
     <string name="connect">Connect</string>
     <string name="verify_server">Connect to this server?</string>
     <string name="known_home">Only sign in if you recognize this address. Check with the owner if you’re unsure.\n\n%1$s</string>
@@ -25,9 +25,9 @@
     <string name="next">Next</string>
     <string name="device_title">Name this device</string>
     <string name="device_label">Device name</string>
-    <string name="device_info">Register View in Home Assistant so you can recognize this device. This shares its name, model and Android version. View sends no location updates.</string>
+    <string name="device_info">View requires registration with your Home Assistant server. It sends the name below, manufacturer, model, Android version, app name, ID and version, and a random ID specific to this installation and server.</string>
     <string name="register_failed">Couldn’t register this device</string>
-    <string name="register_failed_help">Check the Mobile App integration or skip device registration to open your dashboard.</string>
+    <string name="register_failed_help">Registration is required for a new connection. Check the Mobile App integration in Home Assistant and try again. Any previous connection stays saved.</string>
     <string name="local_title">You’re connected locally</string>
     <string name="local_info">This address works on your home network. For access away from home, set up Home Assistant Link and enter its remote address in View settings.</string>
     <string name="link_title">Connect away from home?</string>
@@ -42,7 +42,7 @@
     <string name="less_detail">View will try your local HTTP address on any network. Do this only if you understand the risk.</string>
     <string name="allow_any">Allow on any network</string>
     <string name="network_title">What’s your home network?</string>
-    <string name="network_detail">Choose the network you trust. Android needs precise location while using View to read a Wi-Fi name. View never sends that name to your home.</string>
+    <string name="network_detail">Choose the network you trust. To recognize home Wi-Fi, View needs Android’s precise location permission while in use. View saves the Wi-Fi name on this device and compares it when choosing your server address. It never sends the name or requests GPS coordinates.</string>
     <string name="ssid_permission">Identify my home Wi-Fi</string>
     <string name="ssid_missing">Join your home Wi-Fi, enable location and allow precise location while using View. Then try again.</string>
     <string name="trust_wifi">Use Wi-Fi “%1$s”</string>

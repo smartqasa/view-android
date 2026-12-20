@@ -2,7 +2,7 @@ package com.smartqasa.view.mobile
 
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.connection.Session
-import com.smartqasa.view.connection.currentNetwork
+import com.smartqasa.view.connection.HomeRoutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,9 +42,9 @@ internal object Delivery {
     private fun restart() {
         worker?.cancel()
         connected = false
-        val context = (foreground?.context ?: alerts?.applicationContext) ?: return
-        val store = SettingsStore(context)
-        val options = AlertOptions(context)
+        val routes = foreground?.routes ?: alerts?.let { HomeRoutes(it) } ?: return
+        val store = SettingsStore(routes.app)
+        val options = AlertOptions(routes.app)
         worker = scope.launch {
             while (isActive) {
                 val saved = store.read() ?: return@launch
@@ -52,14 +52,14 @@ internal object Delivery {
                 val controls = foreground != null && (saved.commands || saved.remoteAudio ||
                     saved.remoteDisplay && saved.display.kiosk)
                 if (!controls && (alerts == null || !options.any(saved))) return@launch
-                val site = saved.route(context.currentNetwork())
+                val site = routes.resolve(saved)
                 if (site == null || site.usesHttp) {
                     alerts?.state(false)
                     delay(15_000)
                     continue
                 }
                 try {
-                    val session = Session(context, saved, site)
+                    val session = Session(routes, saved, site)
                     val hook = withContext(Dispatchers.IO) { session.hook() }
                     session.connected { wire ->
                         val push = PushChannel(wire, hook)

@@ -26,9 +26,13 @@ internal class SetupState : ViewModel() {
     var saved: Configuration? = null
     var networkEdit = false
     var reauth = false
+    // Only renewing a working pre-registration profile can keep its original access.
+    val legacySignIn get() = reauth && saved != null && saved?.webhook == null &&
+        saved?.dashboard?.origin == site?.origin
     var manual = ""
     var name = Build.MODEL.orEmpty().take(60)
     var denied = false
+    var directEntry = false
     var fromManual = false
     var site: Dashboard? = null
     var grant: Grant? = null
@@ -77,6 +81,7 @@ internal class SetupState : ViewModel() {
         remote = null
         manual = ""
         denied = false
+        directEntry = false
         fromManual = false
         networkWarning = false
         auto = false

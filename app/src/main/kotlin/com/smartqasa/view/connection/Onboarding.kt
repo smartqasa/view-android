@@ -26,11 +26,13 @@ import com.smartqasa.view.databinding.SignInBinding
 import com.smartqasa.view.discovery.HomeSearch
 import com.smartqasa.view.discovery.canReachLocalHomes
 import com.smartqasa.view.fitScreen
+import com.smartqasa.view.showPrivacyPolicy
 import com.smartqasa.view.signInHelp
 
 internal class Onboarding(
     private val activity: AppCompatActivity,
     private val draft: SetupState,
+    private val routes: HomeRoutes,
     private val cancel: () -> Unit,
     private val complete: (Configuration) -> Unit,
 ) {
@@ -49,7 +51,7 @@ internal class Onboarding(
     }
     private val location = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (draft.step == Step.NETWORK) {
-            draft.networkWarning = activity.currentNetwork()?.startsWith(HomeNetwork.WIFI) != true
+            draft.networkWarning = routes.forSetup()?.startsWith(HomeNetwork.WIFI) != true
             render()
         }
     }
@@ -57,6 +59,7 @@ internal class Onboarding(
     private fun text(id: Int) = activity.getString(id)
     private fun page(id: Int) = Page(activity, id)
     private fun Page.help() = link(R.id.help, R.string.help) { activity.signInHelp(kiosk) }
+    private fun Page.privacy() = link(R.id.privacyPolicy, R.string.privacy_policy) { activity.showPrivacyPolicy() }
     private fun go(next: Step) = draft.go(next)
     val active get() = draft.step != null
 
@@ -80,8 +83,8 @@ internal class Onboarding(
             Step.NAME -> nameDevice()
             Step.UNAVAILABLE -> page(R.string.no_mobile).apply {
                 copy(text(R.string.no_mobile_help))
-                action(R.id.next, R.string.continue_without, true) { afterRegistration(null) }
-                link(R.id.retry, R.string.retry) { go(Step.LOGIN) }
+                action(R.id.retry, R.string.retry, true) { go(Step.LOGIN) }
+                link(R.id.back, R.string.go_back) { back() }
             }
             Step.LOCAL -> page(R.string.local_title).apply {
                 copy(text(R.string.local_info))
@@ -110,19 +113,27 @@ internal class Onboarding(
                 go(Step.WELCOME)
             }
         }
+        privacy()
     }
 
     private fun welcome() = page(R.string.welcome).apply {
         copy(text(R.string.welcome_info))
         action(R.id.search, R.string.connect_server, true) {
             draft.denied = false
+            draft.directEntry = false
             go(Step.SEARCH)
+        }
+        action(R.id.manual, R.string.manual) {
+            draft.directEntry = true
+            draft.denied = false
+            go(Step.MANUAL)
         }
         link(R.id.learn, R.string.learn_more) {
             MaterialAlertDialogBuilder(activity).setTitle(R.string.intro)
                 .setMessage(R.string.learn_detail).setPositiveButton(R.string.close, null).show()
         }
         help()
+        privacy()
     }
 
     private fun discover() {
@@ -196,6 +207,12 @@ internal class Onboarding(
     private fun connect(home: Dashboard, manual: Boolean) {
         fun proceed() {
             draft.fromManual = manual
+            if (draft.site?.origin != home.origin) {
+                val saved = draft.saved
+                draft.reports = if (saved?.webhook != null &&
+                    (saved.dashboard.origin == home.origin || saved.remote == home.origin)) saved.reports else true
+            }
+            draft.webhook = null
             draft.site = home
             draft.remote = null
             draft.auto = false
@@ -213,7 +230,7 @@ internal class Onboarding(
 
     private fun signIn() {
         val home = if (draft.reauth) {
-            draft.saved?.route(activity.currentNetwork()) ?: return draft.fail(Problem.NETWORK)
+            routes.resolve(draft.saved) ?: return draft.fail(Problem.NETWORK)
         } else checkNotNull(draft.site)
         if (offline) return draft.fail(Problem.OFFLINE)
         if (home.local && !activity.canReachLocalHomes()) return draft.fail(Problem.PERMISSION)
@@ -245,13 +262,13 @@ internal class Onboarding(
                     val code = request.consume(url)
                     when {
                         code == null -> draft.fail(Problem.SESSION)
-                        draft.reauth && draft.saved?.route(activity.currentNetwork())?.origin != home.origin ->
+                        draft.reauth && routes.resolve(draft.saved)?.origin != home.origin ->
                             draft.fail(Problem.NETWORK)
                         else -> authorize(home, code)
                     }
                 }
             },
-            permitted = { !draft.reauth || draft.saved?.route(activity.currentNetwork())?.origin == home.origin },
+            permitted = { !draft.reauth || routes.resolve(draft.saved)?.origin == home.origin },
         ).attach(web)
         loading(true)
         web.loadUrl(request.url)
@@ -261,7 +278,7 @@ internal class Onboarding(
         draft.run(Step.LOGIN, { HomeAssistant(site).authorize(code) }) { grant ->
             draft.grant = grant
             draft.authOrigin = site.origin
-            if (draft.reauth && draft.saved?.webhook == null) finish(draft.saved?.network, draft.saved?.remote)
+            if (draft.legacySignIn) finish(draft.saved?.network, draft.saved?.remote)
             else if (grant.canRegister) draft.go(Step.NAME)
             else draft.go(Step.UNAVAILABLE)
         }
@@ -271,7 +288,6 @@ internal class Onboarding(
         copy(text(draft.failure.detail), R.color.error)
         draft.site?.let { copy(it.origin) }
         action(R.id.retry, R.string.retry, true) { go(draft.retry) }
-        if (draft.retry == Step.NAME) action(R.id.skip, R.string.continue_without) { afterRegistration(null) }
         if (!draft.reauth && !draft.networkEdit) action(R.id.manual, R.string.manual) {
             draft.grant = null
             draft.manual = draft.site?.url.orEmpty()
@@ -283,9 +299,10 @@ internal class Onboarding(
     private fun nameDevice() = page(R.string.device_title).apply {
         copy(text(R.string.device_info))
         val input = input(R.id.name, R.string.device_label, draft.name, false) { draft.name = it }
-        checkReports(draft.reports) { draft.reports = it }
+        val reporting = checkReports(draft.reports)
         copy(text(R.string.report_detail))
-        action(R.id.next, R.string.next, true) {
+        fun registerLabel() = if (draft.reports) R.string.register_with_status else R.string.register_device
+        val register = action(R.id.next, registerLabel(), true) {
             val name = draft.name.trim()
             if (name.isBlank()) {
                 input.error = text(R.string.device_label)
@@ -293,7 +310,7 @@ internal class Onboarding(
             }
             val grant = checkNotNull(draft.grant)
             val original = checkNotNull(draft.site)
-            val selected = if (draft.reauth) draft.saved?.route(activity.currentNetwork()) else original
+            val selected = if (draft.reauth) routes.resolve(draft.saved) else original
             if (selected == null || selected.origin != draft.authOrigin) {
                 draft.fail(Problem.NETWORK)
                 return@action
@@ -302,16 +319,21 @@ internal class Onboarding(
             val id = store.installationId(original.origin)
             draft.run(Step.NAME, { api.register(grant, name, id) }, ::afterRegistration)
         }
+        reporting.setOnCheckedChangeListener { _, checked ->
+            draft.reports = checked
+            register.setText(registerLabel())
+        }
+        privacy()
     }
 
-    private fun afterRegistration(registration: Registration?) {
+    private fun afterRegistration(registration: Registration) {
         val site = checkNotNull(draft.site)
-        draft.webhook = registration?.webhook
+        draft.webhook = registration.webhook
         if (draft.reauth) {
             finish(draft.saved?.network, draft.saved?.remote)
             return
         }
-        draft.remote = registration?.remote?.takeIf { it != site.origin }
+        draft.remote = registration.remote?.takeIf { it != site.origin }
         when {
             draft.remote != null -> draft.go(Step.LINK)
             site.local -> draft.go(Step.LOCAL)
@@ -358,12 +380,12 @@ internal class Onboarding(
 
     private fun network() = page(R.string.network_title).apply {
         copy(text(R.string.network_detail))
-        val current = activity.currentNetwork()
+        val current = routes.forSetup()
         if (draft.networkWarning) copy(text(R.string.ssid_missing), R.color.warning)
         fun trust(id: String) = finish(id, draft.remote.takeIf { draft.auto })
         if (current?.startsWith(HomeNetwork.WIFI) == true) {
             button(R.id.homeWifi, activity.getString(R.string.trust_wifi, current.removePrefix(HomeNetwork.WIFI)), true) {
-                if (activity.currentNetwork() == current) trust(current) else render()
+                if (routes.forSetup() == current) trust(current) else render()
             }
         } else {
             action(R.id.homeWifi, R.string.ssid_permission, true) {
@@ -381,6 +403,10 @@ internal class Onboarding(
         val grant = draft.grant
         val edit = draft.networkEdit
         val registration = draft.webhook
+        if (!edit && !draft.legacySignIn && registration.isNullOrBlank()) {
+            draft.fail(Problem.REGISTRATION, Step.LOGIN)
+            return
+        }
         val reports = if (edit) saved?.reports == true else draft.reports
         draft.run(if (edit) Step.SECURITY else Step.LOGIN, {
             val secret = when {
@@ -421,7 +447,7 @@ internal class Onboarding(
             Step.MODE -> exit()
             Step.WELCOME -> if (draft.saved == null) go(Step.MODE) else exit()
             Step.SEARCH -> go(Step.WELCOME)
-            Step.MANUAL -> go(if (draft.denied) Step.WELCOME else Step.SEARCH)
+            Step.MANUAL -> go(if (draft.directEntry || draft.denied) Step.WELCOME else Step.SEARCH)
             Step.LOGIN, Step.NAME, Step.UNAVAILABLE, Step.ERROR, Step.CHECKING, Step.LINK, Step.LOCAL -> previousServer()
             Step.SECURITY -> when {
                 draft.remote != null -> go(Step.LINK)

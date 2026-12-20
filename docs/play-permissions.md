@@ -1,0 +1,69 @@
+# SmartQasa View · Android permissions and Google Play review
+
+SmartQasa LLC · December 20, 2026 · `com.smartqasa.view` · target API 37
+
+This review covers the Android source, the merged release manifest, the release dependency graph, the bundled [privacy policy](../app/src/main/res/raw/privacy_policy.html) and the debug APK’s hardware filters. The proposed answers below need verification against the build chosen for distribution. Google decides whether to accept declarations.
+
+## Privacy policy and app behavior
+
+The [public privacy policy](https://www.smartqasa.com/view-privacy) is live. Play Console saved the URL as a draft change on December 20, 2026. The full text on the public page matched the local copy. The policy is available offline during setup, in Phone settings and in the Kiosk controls in the reviewed source. Verify that the build selected for distribution includes these changes.
+
+New connections require successful Home Assistant Mobile App registration. Existing connections keep their saved choices. For a new home, the status option starts checked. The action reads **Register and share status** until the user unchecks reporting, then **Register device**. No status report should be sent just because the box is checked. Confirm the disclosure and affirmative action before transmission on the final build. See [Google Play’s consent requirements](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en).
+
+## Release priorities
+
+1. **Resolve unencrypted local connections before distributing the Play build.** View restricts HTTP to specific local address formats and asks for confirmation. Sign-in, session tokens, dashboard actions, registration, reports and Assist text or voice can still cross those connections in cleartext. Alerts and remote controls already require HTTPS. A recognized Wi-Fi name does not authenticate a server. Prefer HTTPS throughout the Play build, including local access. Test upgrades of stored HTTP profiles and provide a path to a trusted HTTPS endpoint before enforcing this. Do not represent the current build as always encrypted. See [Google Play User Data](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en) and [Android cleartext risks](https://developer.android.com/privacy-and-security/risks/cleartext-communications).
+2. **Review the accessibility service separately.** Its only purpose is an independent control for spoken feedback. View is a dashboard app. Keep the accessibility tool designation off. The app shows a separate explanation with a choice before opening Android settings, but users reach it through device settings. Google requires prominent disclosure in normal use. Review that placement, evaluate a narrower alternative or exclude this service from Play builds if unnecessary. If retained, document it in the listing, complete the declaration and record both accept and decline paths with the feature in use. [Google Play accessibility guidance](https://support.google.com/googleplay/android-developer/answer/10964491?hl=en)
+3. **Justify ongoing alerts.** The manifest includes a special-use service description. Show why a delayed job cannot deliver a live alert or ring request. Demonstrate user activation, the visible notification, a received message, ringing, stopping the ring and disconnecting. Test notification revocation, channel blocking, battery restrictions and loss of connectivity on real devices. [Foreground service declarations](https://support.google.com/googleplay/android-developer/answer/13392821?hl=en) and [Android service types](https://developer.android.com/develop/background-work/services/fgs/service-types)
+4. **Check the release date against upcoming rules.** Google lists January 27, 2027 for the API 37 precise-location declaration and location button requirements, and August 25, 2027 for the local-network declaration. Recheck at submission. Document repeated Wi-Fi matching and why an occasional location result cannot identify the Wi-Fi network. Explain discovery, manual local URLs and ongoing direct access to a user-selected server. Assess the Android system picker before filing. [Permission policy and dates](https://support.google.com/googleplay/android-developer/answer/9888170?hl=en)
+
+## Android permissions
+
+The bundle requests **14 Android permissions**. The AndroidX-generated private signature permission for non-exported receivers is separate. Every Android permission has a corresponding feature. Retain each only while its feature ships.
+
+| Permission | When View uses it | Review and user control |
+| --- | --- | --- |
+| `INTERNET` | Browser, Home Assistant API, Assist and alert connections | Required for dashboards, including local network connections. Review HTTP above. |
+| `ACCESS_NETWORK_STATE` | Check connectivity and network changes | Used for routing and recovery. No coordinates. |
+| `ACCESS_LOCAL_NETWORK` | Discover nearby servers and connect to local addresses on API 37 | Requested on demand. A remote address can be entered directly, before searching. [Android local network access](https://developer.android.com/privacy-and-security/local-network-permission) |
+| `ACCESS_WIFI_STATE` | Read the Wi-Fi name when selecting or matching trusted Wi-Fi | The name is kept on device. A service-only session cannot read it. Wi-Fi hardware is optional. |
+| `ACCESS_COARSE_LOCATION` | Requested with precise permission when identifying trusted Wi-Fi | Android requires the pair on relevant versions. Approximate access alone does not enable this Wi-Fi check. [Android runtime location guidance](https://developer.android.com/develop/sensors-and-location/location/permissions/runtime) |
+| `ACCESS_FINE_LOCATION` | Read the current Wi-Fi name with permission during setup or active Wi-Fi routing | No GPS requests or background location permission. A missing name never counts as a match. Ethernet, VPN and single HTTPS routes skip the name lookup. [Android Wi-Fi information](https://developer.android.com/reference/android/net/wifi/WifiInfo) |
+| `RECORD_AUDIO` | Send speech to the chosen Home Assistant Assist pipeline | Tap to talk and runtime approval. Recording stops on cancellation, leaving the app, speech endpoint or a 30-second limit. Typing remains available. The configured speech provider may be remote. |
+| `CAMERA` | Optional kiosk motion wake | Consent then runtime permission. Front camera frames are sampled in memory only during the visible screensaver. Blanking, pausing and waking stop analysis. |
+| `MODIFY_AUDIO_SETTINGS` | System volume controls, approved remote volume and Find my phone | Changes affect Android audio. Find my phone can leave alarm volume at maximum. No access to call content or call logs. |
+| `SET_WALLPAPER` | Apply the selected picture to Android wallpaper | Confirm the target. The picker grants access to the selected image only. Reset wallpaper separately. |
+| `RECEIVE_BOOT_COMPLETED` | Optional recovery on a fully managed kiosk | Checks local opt-in, Device Owner and kiosk mode. No ordinary boot enrollment or alarm subscription. |
+| `POST_NOTIFICATIONS` | Home messages, finder and connection status | Separate switches, off initially. Android 13+ requests permission after the feature explanation. |
+| `FOREGROUND_SERVICE` | Direct alert connection while the dashboard is closed | User initiated, with a status notification. Disconnect disables both alert choices. |
+| `FOREGROUND_SERVICE_SPECIAL_USE` | Live, authenticated connection for home alerts and the audible finder | No vendor push relay. Requires review and evidence for both uses. |
+
+## Other Android access
+
+- **Accessibility** uses a system-protected service binding. Its XML disables screen retrieval, key filtering and gestures. No event types are requested. If enabled, the accessibility volume level can be included in reports only when remote volume and status sharing are both on.
+- **Managed devices** use system-protected Device Admin and provisioning components. The ordinary app install does not grant Device Owner. Admin and PIN checks guard changes to the allowed apps. Android handles enrollment. The optional Home role is separate.
+- **Package visibility** is limited to launcher and Home intents. View checks the current launcher, and an enrolled owner can list launchable apps after confirmation for the on-device allowlist. No all-packages permission. [Android package visibility](https://developer.android.com/training/package-visibility/declaring)
+- **Other exclusions** include contacts, SMS, phone numbers, call logs, background location, broad photo or file access, notification listener, exact alarms, overlay access and advertising ID. No separate analytics, advertising or crash-reporting SDK appeared in the reviewed runtime dependencies. Review scripts and integrations delivered by the selected home separately.
+
+## Data safety working notes
+
+Treat data sent to a user-selected Home Assistant server as off-device for the initial inventory. Google distinguishes collection, sharing, user-directed transfers, service providers and processing on the device. Confirm the scope of the embedded Home Assistant pages and any customer-managed providers. A permission alone does not establish collection. Use the [Google Play Data safety definitions](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) before submitting answers.
+
+| Flow | Candidate disclosure and purpose | Choice and retention |
+| --- | --- | --- |
+| Sign-in and dashboard | Account identifiers, authentication, dashboard interactions and commands for account access and app functionality. Consider embedded pages, IP handling and external resources. | Existing Home Assistant account. View does not provide separate SmartQasa account creation. Administrator and provider retention varies. |
+| Registration | Device or other IDs, device name and platform metadata for identification and delivery | Required for new connections. A registration can exist even if later setup is canceled. Remove obsolete devices on the server. |
+| Device reports | Diagnostics, device activity and check-in times. Inspect how status and command receipts are classified. | Optional, preselected for a new home. Uncheck before registering or change and save in View settings. Prior readings may remain on the server. |
+| Assist | Voice recordings and typed user content for processing a request | Optional. Home Assistant may use cloud speech or AI providers. Do not assume ephemeral processing without confirming the entire path. |
+| Notifications and commands | Incoming message text and commands, outgoing receipt IDs and enabled status values for reliable delivery | Separate opt-ins. Android controls lock-screen visibility. Local command history is bounded. |
+| On-device features | Trusted Wi-Fi name, motion frames, selected screensaver picture, kiosk PIN verifier and list of launchable apps | No automatic transfer to the home for these features. Camera frames are discarded. Wallpaper, managed policies and original photos are separate from View storage. |
+| Support correspondence | Email address, message and voluntary attachments for responding to requests | Kept as needed for support and legal obligations. Deletion requests go to support@smartqasa.net. Distinguish direct email from app transmission. |
+
+Home Assistant authenticates the user before [device registration](https://contributors.home-assistant.io/companion/mobile-app-api/setup/). Registration identifies the installation. Home Assistant account permissions still control access. Do not use registration as proof that a particular device or user was approved by an administrator.
+
+## Before submission
+
+- Before each release, compare the [public policy](https://www.smartqasa.com/view-privacy) in a signed-out browser with the copy in the app. Google requires [public access and in-app text or a link](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en).
+- Verify opt-out on a dedicated test home. Registration should succeed with no sensor updates when unchecked. Test existing opt-outs, denied permissions, disabled Mobile App integration, a failed retry, changing networks and clearing local data. Confirm a stored installation continues after an update.
+- Use a demonstration home for policy videos. Keep personal dashboards, sign-in secrets and recovery codes out of recordings. Supply reviewer access privately in Play Console.
+- Inspect the exact signed distribution artifact and exercise it on a phone and managed tablet. The local build and automated tests do not establish policy approval or hardware behavior.
