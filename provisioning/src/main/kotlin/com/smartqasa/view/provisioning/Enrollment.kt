@@ -3,6 +3,7 @@ package com.smartqasa.view.provisioning
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.ReaderException
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
@@ -85,14 +86,30 @@ internal fun payload(url: String, digest: String, lab: Boolean): String {
 }
 
 internal fun png(text: String): ByteArray {
-    val qr = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 1080, 1080,
-        mapOf(EncodeHintType.MARGIN to 5, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M))
+    // Some valid QR masks create false finder patterns for camera readers. Try the writer's
+    // preferred pattern first, then the eight standard masks. Never skip a full image round trip.
+    for (mask in -1..7) {
+        val encoded = render(text, mask)
+        try {
+            if (decode(encoded) == text) return encoded
+        } catch (_: ReaderException) {
+            continue
+        }
+    }
+    error("QR verification failed for every mask.")
+}
+
+private fun render(text: String, mask: Int): ByteArray {
+    val hints = mutableMapOf<EncodeHintType, Any>(
+        EncodeHintType.MARGIN to 5, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M)
+    if (mask >= 0) hints[EncodeHintType.QR_MASK_PATTERN] = mask
+    val qr = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 1080, 1080, hints)
     val image = BufferedImage(qr.width, qr.height, BufferedImage.TYPE_BYTE_BINARY)
     for (y in 0 until qr.height) for (x in 0 until qr.width)
         image.setRGB(x, y, if (qr[x, y]) 0xff101010.toInt() else 0xffffffff.toInt())
     val encoded = ByteArrayOutputStream()
     check(ImageIO.write(image, "png", encoded))
-    return encoded.toByteArray().also { check(decode(it) == text) { "QR verification failed." } }
+    return encoded.toByteArray()
 }
 
 internal fun decode(bytes: ByteArray): String {
