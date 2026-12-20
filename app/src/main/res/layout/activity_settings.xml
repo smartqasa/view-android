@@ -61,6 +61,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:hint="@string/address"
+                app:errorTextColor="@color/error"
                 app:endIconMode="clear_text"
                 app:helperText="@string/address_help">
                 <com.google.android.material.textfield.TextInputEditText
@@ -134,7 +135,7 @@
                         android:id="@+id/brightnessValue"
                         style="@style/SupportingText"
                         android:layout_width="wrap_content"
-                        android:textColor="@color/bronze" />
+                        android:textColor="@color/accent" />
                 </LinearLayout>
                 <com.google.android.material.slider.Slider
                     android:id="@+id/brightness"

@@ -16,6 +16,8 @@ Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the 
 
 ## Use View
 
+View follows your device’s light or dark setting and uses SmartQasa Dash’s default colors. Your Home Assistant dashboard keeps its own theme.
+
 | Mode | Controls |
 | --- | --- |
 | **Phone** | Tap the roof to open your saved dashboard. The toolbar also has sign-in help, reload and settings. Android Back follows page history and exits at the beginning. Tap an outside HTTPS link to confirm opening it in another app. |

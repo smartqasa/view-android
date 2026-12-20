@@ -4,7 +4,9 @@
 
 View runs one Android activity. Its entry point ignores incoming addresses and intent extras. A saved configuration opens the dashboard. Otherwise the activity shows the setup form. The native splash shows a small bronze V. Once Android removes it, the animation runs over the already loading screen. Tap to skip. Returning to a live activity or recreating it for a theme change does not schedule another intro.
 
-Android supplies the light or dark palette. The activity is recreated on a system night-mode change, reads the same preferences and reapplies the kiosk window settings. The new WebView reopens the configured route with the existing cookie and DOM storage profile. In-progress edits or unsaved page state may be lost. WebView conveys [the system theme to web content](https://developer.android.com/develop/ui/views/layout/webapps/dark-theme) through `prefers-color-scheme`. View does not inject CSS or invert pages. A dashboard with a fixed theme can look different from the surrounding app.
+Android selects the [light](../app/src/main/res/values/colors.xml) or [dark](../app/src/main/res/values-night/colors.xml) SmartQasa Dash palette. The launch artwork, system bars and setup share the same background. The V, roof, buttons and selected mode use the accent. Update both palettes and the contrast checks in `DeviceBehaviorTest` together when the defaults change.
+
+The activity is recreated on a system night-mode change, reads the same preferences and reapplies the kiosk window settings. The new WebView reopens the configured route with the existing cookie and DOM storage profile. In-progress edits or unsaved page state may be lost. WebView conveys [the system theme to web content](https://developer.android.com/develop/ui/views/layout/webapps/dark-theme) through `prefers-color-scheme`. View does not inject CSS or invert pages. A dashboard with a fixed theme can look different from the surrounding app.
 
 ## Network and sessions
 

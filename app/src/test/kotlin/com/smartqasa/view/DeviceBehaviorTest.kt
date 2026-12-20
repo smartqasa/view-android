@@ -22,6 +22,7 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.ColorUtils
+import com.google.android.material.button.MaterialButton
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import org.junit.runner.RunWith
@@ -172,6 +173,34 @@ class DeviceBehaviorTest {
         assertNull(prefs.read())
     }
 
+    @Test @Config(qualifiers = "night")
+    fun setupAndRecoveryUseDashColorsWhenTheDeviceChangesTheme() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val setup = controller.get()
+        checkPalette(setup, false)
+        val open = setup.findViewById<MaterialButton>(R.id.open)
+        assertEquals(setup.getColor(R.color.accent), open.backgroundTintList?.defaultColor)
+        assertEquals(setup.getColor(R.color.canvas), open.currentTextColor)
+        assertEquals(setup.getColor(R.color.accent), setup.findViewById<TextView>(R.id.phone).currentTextColor)
+
+        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123"))
+        prefs.save(Configuration(local, DisplayMode()))
+        val recovery = Robolectric.buildActivity(MainActivity::class.java).setup()
+        fun checkRecovery(screen: MainActivity, light: Boolean) {
+            checkPalette(screen, light)
+            val title = screen.findViewById<TextView>(R.id.problemTitle)
+            assertEquals(screen.getString(R.string.permission_title), title.text)
+            assertEquals(screen.getColor(R.color.error), title.currentTextColor)
+            assertEquals(screen.getColor(R.color.accent),
+                screen.findViewById<MaterialButton>(R.id.retry).backgroundTintList?.defaultColor)
+            assertEquals(local.url, prefs.read()?.dashboard?.url)
+        }
+        checkRecovery(recovery.get(), false)
+        RuntimeEnvironment.setQualifiers("+notnight")
+        checkRecovery(recovery.configurationChange().get(), true)
+    }
+
     @Test @Config(qualifiers = "notnight")
     fun changingThemeRecreatesKioskWithoutReplayingLaunchOrLosingTheHome() {
         val controller = kiosk()
@@ -194,6 +223,15 @@ class DeviceBehaviorTest {
         val base = screen.getColor(R.color.canvas)
         val ink = screen.getColor(R.color.ink)
         assertEquals(light, Color.red(base) > 128)
+        val accent = screen.getColor(R.color.accent)
+        val selected = screen.getColor(R.color.raised)
+        assertEquals(Color.parseColor(if (light) "#F2F0EB" else "#111111"), base)
+        assertEquals(Color.parseColor(if (light) "#845D20" else "#D0B27C"), accent)
+        assertEquals(Color.parseColor(if (light) "#252828" else "#F1EEE8"), ink)
+        assertTrue(ColorUtils.calculateContrast(accent, selected) >= 4.5)
+        for (color in listOf(R.color.accent, R.color.secondary_text, R.color.error, R.color.warning)) {
+            assertTrue(ColorUtils.calculateContrast(screen.getColor(color), base) >= 4.5)
+        }
         assertTrue(ColorUtils.calculateContrast(ink, base) > 7)
         val night = screen.resources.configuration.uiMode and DeviceConfiguration.UI_MODE_NIGHT_MASK
         assertEquals(!light, night == DeviceConfiguration.UI_MODE_NIGHT_YES)

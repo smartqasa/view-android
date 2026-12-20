@@ -7,7 +7,9 @@ import android.os.Handler
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.widget.Toast
+import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -37,6 +39,11 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(state: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(state)
+        val canvas = getColor(R.color.canvas)
+        val bars = if (resources.getBoolean(R.bool.light_surface)) {
+            SystemBarStyle.light(canvas, getColor(R.color.night_canvas))
+        } else SystemBarStyle.dark(canvas)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         ui = ActivityMainBinding.inflate(layoutInflater)
         kiosk = KioskController(window)
 

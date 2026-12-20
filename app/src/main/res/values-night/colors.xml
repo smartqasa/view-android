@@ -1,12 +1,14 @@
 <resources>
-    <color name="canvas">#131313</color>
-    <color name="panel">#211F1D</color>
-    <color name="ink">#F6F1EB</color>
-    <color name="secondary_text">#D3C9BF</color>
-    <color name="bronze">#E2BA90</color>
-    <color name="hero">#DFB385</color>
-    <color name="roof">#DAB68F</color>
-    <color name="selection">#59432E</color>
-    <color name="outline">#AA9685</color>
+    <!-- SmartQasa Dash default colors. Use handle for interactive outlines and line for dividers. -->
+    <color name="canvas">@color/night_canvas</color>
+    <color name="panel">#292725</color>
+    <color name="raised">#33302D</color>
+    <color name="ink">#F1EEE8</color>
+    <color name="secondary_text">#C1BDB6</color>
+    <color name="accent">#D0B27C</color>
+    <color name="line">#403D39</color>
+    <color name="handle">#96918A</color>
+    <color name="error">#EFB4AA</color>
+    <color name="warning">#FFC15A</color>
     <bool name="light_surface">false</bool>
 </resources>

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.view.View
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
@@ -15,7 +14,6 @@ import androidx.core.view.updatePadding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 fun ComponentActivity.fitScreen(root: View) {
-    enableEdgeToEdge()
     ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
         val safe = insets.getInsets(Type.systemBars() or Type.displayCutout() or Type.ime())
         view.updatePadding(left = safe.left, top = safe.top, right = safe.right, bottom = safe.bottom)

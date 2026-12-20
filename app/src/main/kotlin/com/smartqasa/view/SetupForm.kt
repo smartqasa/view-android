@@ -26,7 +26,7 @@ class SetupForm(private val activity: AppCompatActivity, private val onSave: (Co
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!::ui.isInitialized || !ui.root.isAttachedToWindow) return@registerForActivityResult
         when {
-            !granted -> ui.searchStatus.setText(R.string.permission_help)
+            !granted -> showStatus(R.string.permission_help, R.color.warning)
             pendingSearch -> findHomes()
             else -> submit()
         }
@@ -77,23 +77,29 @@ class SetupForm(private val activity: AppCompatActivity, private val onSave: (Co
 
     private fun findHomes() {
         ui.homes.removeAllViews()
-        ui.searchStatus.setText(R.string.searching)
+        showStatus(R.string.searching)
         ui.search.isEnabled = false
         val session = HomeSearch(activity, ::showHomes) { failed ->
             search = null
             ui.search.isEnabled = true
             ui.search.setText(R.string.find_again)
             if (ui.homes.isEmpty()) {
-                ui.searchStatus.setText(if (failed) R.string.discovery_failed else R.string.no_homes)
+                if (failed) showStatus(R.string.discovery_failed, R.color.error)
+                else showStatus(R.string.no_homes)
             }
         }
         search = session
         session.start()
     }
 
+    private fun showStatus(message: Int, color: Int = R.color.secondary_text) {
+        ui.searchStatus.setText(message)
+        ui.searchStatus.setTextColor(activity.getColor(color))
+    }
+
     internal fun showHomes(homes: List<NearbyHome>) {
         ui.homes.removeAllViews()
-        ui.searchStatus.setText(if (homes.isEmpty()) R.string.searching else R.string.choose_home)
+        showStatus(if (homes.isEmpty()) R.string.searching else R.string.choose_home)
         homes.forEach { candidate ->
             ui.homes.addView(MaterialButton(activity).apply {
                 text = activity.getString(R.string.home_result, candidate.name, candidate.address)
@@ -103,7 +109,7 @@ class SetupForm(private val activity: AppCompatActivity, private val onSave: (Co
                     ui.address.setText(candidate.address)
                     ui.address.setSelection(candidate.address.length)
                     ui.homes.removeAllViews()
-                    ui.searchStatus.setText(R.string.verify_address)
+                    showStatus(R.string.verify_address)
                     ui.open.requestFocus()
                 }
             })
@@ -121,7 +127,7 @@ class SetupForm(private val activity: AppCompatActivity, private val onSave: (Co
         if (search != null) {
             stopSearch()
             ui.homes.removeAllViews()
-            ui.searchStatus.setText(R.string.nearby_intro)
+            showStatus(R.string.nearby_intro)
         }
     }
 

@@ -1,0 +1,16 @@
+<resources>
+    <!-- SmartQasa Dash default colors. Use handle for interactive outlines and line for dividers. -->
+    <color name="canvas">#F2F0EB</color>
+    <!-- Also keeps light navigation icons readable on the Android 8.0 launch screen. -->
+    <color name="night_canvas">#111111</color>
+    <color name="panel">#FFFEFA</color>
+    <color name="raised">#E9E6DE</color>
+    <color name="ink">#252828</color>
+    <color name="secondary_text">#595D5B</color>
+    <color name="accent">#845D20</color>
+    <color name="line">#D5D4CE</color>
+    <color name="handle">#656963</color>
+    <color name="error">#A52A22</color>
+    <color name="warning">#925400</color>
+    <bool name="light_surface">true</bool>
+</resources>

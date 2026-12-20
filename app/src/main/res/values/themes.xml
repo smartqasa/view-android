@@ -1,15 +1,4 @@
 <resources>
-    <color name="canvas">#F2EEEA</color>
-    <color name="panel">#FFFDFB</color>
-    <color name="ink">#1D1C1F</color>
-    <color name="secondary_text">#58514C</color>
-    <color name="bronze">#765336</color>
-    <color name="hero">#99734F</color>
-    <color name="roof">#947B61</color>
-    <color name="selection">#E6D4C1</color>
-    <color name="outline">#8E7D70</color>
-    <bool name="light_surface">true</bool>
-
     <style name="Theme.View.Launch" parent="ViewLaunchBase" />
 
     <style name="ViewLaunchBase" parent="Theme.SplashScreen">
@@ -17,22 +6,39 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/launch_background</item>
         <item name="android:windowLightStatusBar">@bool/light_surface</item>
         <item name="android:statusBarColor">@color/canvas</item>
-        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@color/night_canvas</item>
         <item name="postSplashScreenTheme">@style/Theme.View</item>
     </style>
 
     <style name="Theme.View" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/canvas</item>
         <item name="android:colorBackground">@color/canvas</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/secondary_text</item>
+        <item name="android:textColorLink">@color/accent</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorControlActivated">@color/accent</item>
         <item name="colorSurface">@color/panel</item>
+        <item name="colorSurfaceVariant">@color/raised</item>
+        <item name="colorSurfaceContainer">@color/panel</item>
+        <item name="colorSurfaceContainerHigh">@color/panel</item>
+        <item name="colorSurfaceContainerHighest">@color/raised</item>
+        <item name="colorOnBackground">@color/ink</item>
         <item name="colorOnSurface">@color/ink</item>
         <item name="colorOnSurfaceVariant">@color/secondary_text</item>
-        <item name="colorPrimary">@color/bronze</item>
-        <item name="colorOnPrimary">@color/panel</item>
-        <item name="colorSecondaryContainer">@color/selection</item>
-        <item name="colorOnSecondaryContainer">@color/ink</item>
-        <item name="colorOutline">@color/outline</item>
-        <item name="colorControlActivated">@color/bronze</item>
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">@color/canvas</item>
+        <item name="colorPrimaryContainer">@color/raised</item>
+        <item name="colorOnPrimaryContainer">@color/ink</item>
+        <item name="colorSecondary">@color/accent</item>
+        <item name="colorOnSecondary">@color/canvas</item>
+        <item name="colorSecondaryContainer">@color/raised</item>
+        <item name="colorOnSecondaryContainer">@color/accent</item>
+        <item name="colorOutline">@color/handle</item>
+        <item name="colorOutlineVariant">@color/line</item>
+        <item name="colorControlActivated">@color/accent</item>
+        <item name="colorError">@color/error</item>
+        <item name="colorOnError">@color/canvas</item>
     </style>
 
     <style name="FieldTitle" parent="TextAppearance.Material3.TitleMedium">

@@ -35,7 +35,7 @@ fun Activity.showLaunchBrand(splash: SplashScreen) {
 
 private class LaunchBrand(context: Context) : View(context) {
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.ink) }
-    private val bronze = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.hero) }
+    private val bronze = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.accent) }
     private val wordmark = requireNotNull(AppCompatResources.getDrawable(context, R.drawable.smartqasa))
     private var frame = 0f
     private var animator: ValueAnimator? = null

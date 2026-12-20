@@ -2,7 +2,7 @@
     android:width="108dp" android:height="108dp"
     android:viewportWidth="206" android:viewportHeight="206">
     <group android:translateX="-665" android:translateY="-733">
-        <path android:fillColor="@color/roof" android:fillType="evenOdd"
+        <path android:fillColor="@color/accent" android:fillType="evenOdd"
             android:pathData="M709,827 L752,795.9 Q758,791.3 764.4,794.3 L792.8,807.4 V794.2 H805.1 V813.2 L828.6,824.3 Q819.5,823.5 813.6,820.8 L762.4,799.6 Q759,798.1 756,799.8 Z M797,798.8 V809.3 L800.4,810.9 V798.8 Z" />
         <group android:translateX="34">
             <path android:fillColor="@color/ink" android:fillType="evenOdd"
