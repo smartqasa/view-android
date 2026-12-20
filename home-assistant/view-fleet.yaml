@@ -1,0 +1,31 @@
+blueprint:
+  name: SmartQasa View • Update all tablets
+  description: >
+    Select only the per-tablet scripts created with SmartQasa View tablet updates.
+    Each tablet uses its own channel. Run this script to request installation on the
+    selected tablets. Check installed versions afterwards and retry offline tablets.
+  domain: script
+  source_url: https://github.com/smartqasa/view-android/blob/main/home-assistant/view-fleet.yaml
+  input:
+    tablets:
+      name: View update scripts
+      description: Choose one update script for each tablet in this group.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: script
+mode: single
+sequence:
+  - repeat:
+      for_each: !input tablets
+      sequence:
+        - action: script.turn_on
+          continue_on_error: true
+          target:
+            entity_id: "{{ repeat.item }}"
+          data:
+            variables:
+              command: update_view
+        - delay:
+            seconds: 3

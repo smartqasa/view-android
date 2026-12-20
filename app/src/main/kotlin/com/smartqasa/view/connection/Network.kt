@@ -29,14 +29,16 @@ internal class HomeRoutes(
 
     fun forSetup(): String? = if (visible) network(true) else null
 
-    fun resolve(saved: Configuration?): Dashboard? {
+    fun currentFor(policy: String?): String? = when (policy) {
+        null, HomeNetwork.ANY -> null
+        HomeNetwork.ETHERNET, HomeNetwork.VPN -> network(false)
+        else -> if (policy.startsWith(HomeNetwork.WIFI) && visible) network(true) else null
+    }
+
+    fun resolve(saved: Configuration?, push: Boolean = false): Dashboard? {
         if (saved == null) return null
-        val current = when (val policy = saved.network) {
-            null, HomeNetwork.ANY -> null
-            HomeNetwork.ETHERNET, HomeNetwork.VPN -> network(false)
-            else -> if (policy.startsWith(HomeNetwork.WIFI) && visible) network(true) else null
-        }
-        return saved.route(current)
+        val current = currentFor(saved.network)
+        return if (push) saved.controlRoute(current) else saved.route(current)
     }
 }
 

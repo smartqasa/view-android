@@ -45,6 +45,12 @@ Open **View settings → Device settings** in Phone or **Back → Device setting
 
 Settings commands need the connected dashboard in the foreground. Opting into notifications or Find my phone keeps a visible Android connection service running for alerts. Device sleep or loss of connectivity can interrupt delivery. Find my phone requests maximum alarm volume and leaves it there.
 
+### Update managed tablets
+
+On an enrolled Android 12+ Kiosk, open **Back → Device settings → View updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
+
+For a local HTTP dashboard, approve Home Assistant Link and choose **Use local at home and remote away**. On your trusted network the dashboard stays local. View uses the approved HTTPS Link for commands and notifications. The dashboard can keep working during an internet outage. Link commands and GitHub downloads need internet.
+
 ### Make View the Home app
 
 With **Kiosk** configured, use **Back → Use View as Home app** and confirm in Android. Installing View or choosing the kiosk display mode alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.

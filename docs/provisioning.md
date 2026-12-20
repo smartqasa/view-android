@@ -34,7 +34,7 @@ Open the matching **View-Enrollment-…html** in `provisioning/build/qr/` and pr
 2. Check the management disclosures and app identity. Continue only if View is the expected administrator for this dedicated device. Android downloads, checks and installs View. Follow the setup prompts. Stop if you see a different app, checksum error or unexpected reset request.
 3. Open View. Choose **Kiosk**, confirm and connect to Home Assistant normally. Assign a recognizable device name.
 4. Use **Back → Device settings**. Under **Device management**, verify **Device owner** reads **SmartQasa View**. The row appears only when Android reports both active administration and device ownership. A missing row means View cannot issue owner-only commands.
-5. If needed, separately allow **Remote maintenance** and use the [Home Assistant maintenance script](../home-assistant/README.md#add-the-three-maintenance-controls). Reboot needs a connected HTTPS dashboard and an authorized owner. A successful request alone does not prove a completed boot.
+5. If needed, separately allow **Remote maintenance** and use the [Home Assistant maintenance script](../home-assistant/README.md#add-the-three-maintenance-controls). Reboot needs a secure command connection and an authorized owner. A successful request alone does not prove a completed boot. Configure [managed updates](updates.md) independently.
 6. Test [offline recovery](tablets.md#return-to-the-normal-launcher-offline) before enabling managed lockdown. Choose Home and restart recovery separately if desired. View's callbacks never switch launchers, lock down the tablet, grant sensor access or enable remote commands.
 
 ## What Android verifies

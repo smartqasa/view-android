@@ -19,6 +19,9 @@ class Configuration(
     val commands: Boolean = false,
     val remoteDisplay: Boolean = false,
     val remoteAudio: Boolean = false,
+    val remoteUpdates: Boolean = false,
+    val beta: Boolean = false,
+    val overnight: Boolean = false,
 ) {
     fun copy(
         dashboard: Dashboard = this.dashboard,
@@ -30,11 +33,22 @@ class Configuration(
         commands: Boolean = this.commands,
         remoteDisplay: Boolean = this.remoteDisplay,
         remoteAudio: Boolean = this.remoteAudio,
-    ) = Configuration(dashboard, display, credential, network, remote, webhook, reports, commands, remoteDisplay, remoteAudio)
+        remoteUpdates: Boolean = this.remoteUpdates,
+        beta: Boolean = this.beta,
+        overnight: Boolean = this.overnight,
+    ) = Configuration(dashboard, display, credential, network, remote, webhook, reports, commands, remoteDisplay,
+        remoteAudio, display.kiosk && remoteUpdates, beta, display.kiosk && overnight)
 
     fun route(current: String?): Dashboard? {
         if (dashboard.usesHttp && credential != null && network == null && remote == null) return null
         return HomeNetwork.route(dashboard, network, current, remote)
+    }
+
+    /** Keep the dashboard on its own route. Push may only use an approved HTTPS origin. */
+    fun controlRoute(current: String?): Dashboard? {
+        val active = route(current) ?: return null
+        if (!active.usesHttp) return active
+        return linkOrigin(remote)?.let { Dashboard.forSetup(it) }
     }
 }
 
@@ -51,7 +65,9 @@ class SettingsStore(context: Context) {
         ), prefs.getString("credential", null), prefs.getString("network", null),
             linkOrigin(prefs.getString("remote", null)), prefs.getString("webhook", null),
             prefs.getBoolean("reports", false), prefs.getBoolean("commands", false),
-            prefs.getBoolean("remoteDisplay", false), prefs.getBoolean("remoteAudio", false))
+            prefs.getBoolean("remoteDisplay", false), prefs.getBoolean("remoteAudio", false),
+            prefs.getBoolean("remoteUpdates", false), prefs.getBoolean("beta", false),
+            prefs.getBoolean("overnight", false))
     }
 
     fun installationId(origin: String): String {
@@ -74,5 +90,8 @@ class SettingsStore(context: Context) {
         putBoolean("commands", config.commands)
         putBoolean("remoteDisplay", config.remoteDisplay)
         putBoolean("remoteAudio", config.remoteAudio)
+        putBoolean("remoteUpdates", config.display.kiosk && config.remoteUpdates)
+        putBoolean("beta", config.beta)
+        putBoolean("overnight", config.display.kiosk && config.overnight)
     }
 }

@@ -77,7 +77,8 @@
     <string name="safety">Kiosk protection</string>
     <string name="pin_title">Kiosk PIN</string>
     <string name="pin_ask">Enter the kiosk PIN or recovery code to open controls.</string>
-    <string name="pin_setup">Choose 6 to 10 digits. Use a different PIN from your Android unlock code. This protects View controls only.</string>
+    <string name="pin_setup">Choose 4 to 10 digits. Use a different PIN from your Android unlock code. This protects View controls only.</string>
+    <string name="pin_length">Enter a PIN with 4 to 10 digits.</string>
     <string name="pin_confirm">Enter the same PIN again.</string>
     <string name="pin_mismatch">The PINs did not match. Start again.</string>
     <string name="pin_new">Set a PIN</string>

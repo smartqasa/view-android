@@ -1,0 +1,54 @@
+blueprint:
+  name: SmartQasa View tablet updates
+  description: >
+    Select one managed View kiosk with Remote updates enabled. Check, install,
+    switch the release channel or control automatic updates. Check the device's
+    View update status and installed version to verify the result.
+  domain: script
+  source_url: https://github.com/smartqasa/view-android/blob/main/home-assistant/view-updates.yaml
+  input:
+    view_device:
+      name: Managed View tablet
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+mode: single
+fields:
+  command:
+    name: Action
+    required: true
+    default: check_update
+    selector:
+      select:
+        options:
+          - label: Check for updates
+            value: check_update
+          - label: Update View now
+            value: update_view
+          - label: Use Stable
+            value: channel_stable
+          - label: Use Beta
+            value: channel_beta
+          - label: Enable overnight updates
+            value: overnight_on
+          - label: Disable overnight updates
+            value: overnight_off
+sequence:
+  - if:
+      - condition: template
+        value_template: >-
+          {{ command | default('') not in ['check_update', 'update_view', 'channel_stable',
+                                            'channel_beta', 'overnight_on', 'overnight_off'] }}
+    then:
+      - stop: Choose a View update action
+        error: true
+  - domain: mobile_app
+    type: notify
+    device_id: !input view_device
+    message: view_maintenance
+    data:
+      command: "{{ command }}"
+      request_id: "{{ 'view_' ~ now().strftime('%Y%m%d%H%M%S%f') }}"
+      issued_at: "{{ as_timestamp(now()) | int }}"

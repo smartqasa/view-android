@@ -37,6 +37,12 @@ class EnrollmentTest {
         }
     }
 
+    @Test fun cameraReaderCanDecodeTheBetaTwoPayloadWithAnAlternateMask() {
+        val apk = "https://github.com/smartqasa/view-android/releases/download/v0.1.0-beta.2/View-Android-0.1.0-beta.2.apk"
+        val text = payload(apk, "KuAUsEr_9saQcLHY8tINrFV83DmpG9Jp-TTXPwNTo_k", false)
+        assertEquals(text, decode(png(text)))
+    }
+
     @Test fun taggedGithubAssetKeepsItsStableUrlAndOmitsTemporaryQuery() {
         val stable = "https://github.com/smartqasa/view-android/releases/download/v0.1.0-beta.1/View-Android-0.1.0-beta.1.apk"
         val location = "https://release-assets.githubusercontent.com/github-production-release-asset/123/abc-123?sig=fixture"

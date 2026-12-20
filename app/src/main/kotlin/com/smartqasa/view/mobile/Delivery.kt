@@ -50,16 +50,16 @@ internal object Delivery {
                 val saved = store.read() ?: return@launch
                 if (saved.credential.isNullOrEmpty() || saved.webhook == null) return@launch
                 val controls = foreground != null && (saved.commands || saved.remoteAudio ||
-                    saved.remoteDisplay && saved.display.kiosk)
+                    (saved.remoteDisplay || saved.remoteUpdates) && saved.display.kiosk)
                 if (!controls && (alerts == null || !options.any(saved))) return@launch
-                val site = routes.resolve(saved)
+                val site = routes.resolve(saved, push = true)
                 if (site == null || site.usesHttp) {
                     alerts?.state(false)
                     delay(15_000)
                     continue
                 }
                 try {
-                    val session = Session(routes, saved, site)
+                    val session = Session(routes, saved, site, push = true)
                     val hook = withContext(Dispatchers.IO) { session.hook() }
                     session.connected { wire ->
                         val push = PushChannel(wire, hook)
@@ -69,12 +69,13 @@ internal object Delivery {
                         while (isActive) {
                             val event = push.nextConfirmed()
                             val current = store.read() ?: break
-                            if (current.webhook != saved.webhook || current.credential != saved.credential) break
+                            if (current.webhook != saved.webhook || current.credential != saved.credential ||
+                                routes.resolve(current, push = true)?.origin != site.origin) break
                             val message = event.optString("message")
                             val locate = message == "command_volume_level" && alerts != null &&
                                 notice(event, false, options.enabled(current, "find")) == Notice.MAX_ALARM
                             if (message == "view_maintenance" || (message == "command_volume_level" && !locate)) {
-                                foreground?.handle(event, current)
+                                foreground?.handle(event, current, site)
                             } else alerts?.receive(current, event)
                         }
                     }

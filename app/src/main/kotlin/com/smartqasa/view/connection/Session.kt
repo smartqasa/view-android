@@ -20,10 +20,11 @@ import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 
 /** Each operation stays on the same approved origin even when the active network changes. */
-internal class Session(private val routes: HomeRoutes, val config: Configuration, val site: Dashboard) {
+internal class Session(private val routes: HomeRoutes, val config: Configuration, val site: Dashboard,
+    private val push: Boolean = false) {
     val api = HomeAssistant(site)
     fun checkRoute() {
-        if (routes.resolve(config)?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
+        if (routes.resolve(config, push)?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
         if (site.local && !routes.app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
     }
 
