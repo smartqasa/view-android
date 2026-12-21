@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.media.AudioManager
 import android.net.ConnectivityManager
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import com.smartqasa.view.core.Dashboard
@@ -19,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -33,7 +35,13 @@ class DeviceSettingsPreviewTest {
     @Test @Config(qualifiers = "w411dp-h915dp-night-xhdpi")
     fun dark() = draw("dark")
 
-    private fun draw(name: String) {
+    @Test @Config(qualifiers = "w411dp-h915dp-notnight-xhdpi")
+    fun phoneLight() = draw("phone-light", kiosk = false)
+
+    @Test @Config(qualifiers = "w411dp-h915dp-night-xhdpi")
+    fun phoneDark() = draw("phone-dark", kiosk = false)
+
+    private fun draw(name: String, kiosk: Boolean = true) {
         val app = RuntimeEnvironment.getApplication()
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         val audio = app.getSystemService(AudioManager::class.java)
@@ -41,27 +49,35 @@ class DeviceSettingsPreviewTest {
         audio.setStreamVolume(AudioManager.STREAM_ALARM, 5, 0)
         val site = checkNotNull(Dashboard.forSetup("https://home.example.org"))
         val admin = ComponentName(app, ViewAdmin::class.java)
-        shadowOf(app.getSystemService(DevicePolicyManager::class.java)).apply {
+        if (kiosk) shadowOf(app.getSystemService(DevicePolicyManager::class.java)).apply {
             setActiveAdmin(admin)
             setDeviceOwner(admin)
         }
-        SettingsStore(app).save(Configuration(site, DisplayMode(kiosk = true, brightness = 70),
+        SettingsStore(app).save(Configuration(site, DisplayMode(kiosk = kiosk, brightness = 70),
             credential = "fixture", webhook = "fixture", beta = true))
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
-        activity.onBackPressedDispatcher.onBackPressed()
+        if (kiosk) activity.onBackPressedDispatcher.onBackPressed()
+        else activity.findViewById<View>(R.id.settings).performClick()
         val dialog = settingsPage()
         val root = checkNotNull(dialog.findViewById<ViewGroup>(R.id.device_settings_page))
         drawPage(activity, root, name)
-        chooseSetting(R.id.viewUpdates)
-        drawPage(activity, root, "updates-$name")
-        chooseSetting(R.id.settings_back, R.id.kioskMode)
-        drawPage(activity, root, "kiosk-$name")
+        if (kiosk) {
+            chooseSetting(R.id.viewUpdates)
+            drawPage(activity, root, "updates-$name")
+            chooseSetting(R.id.settings_back, R.id.kioskMode)
+            drawPage(activity, root, "kiosk-$name")
+        } else {
+            chooseSetting(R.id.dashboardSettings)
+            drawPage(activity, root, "dashboard-$name")
+        }
         dialog.dismiss()
         controller.pause().stop().destroy()
     }
 
     private fun drawPage(activity: MainActivity, root: ViewGroup, name: String) {
+        // Let Material fields finish moving the label above a pre-filled value.
+        shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
         val w = 822
         val h = 1830
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
