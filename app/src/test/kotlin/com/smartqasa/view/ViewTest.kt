@@ -163,6 +163,7 @@ class ViewTest {
             val screen = launch()
             screen.tap(R.id.kiosk)
             dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
             val state = androidx.lifecycle.ViewModelProvider(screen)[com.smartqasa.view.connection.SetupState::class.java]
             state.result = Configuration(home, checkNotNull(state.mode))
             state.go(com.smartqasa.view.connection.Step.DONE)

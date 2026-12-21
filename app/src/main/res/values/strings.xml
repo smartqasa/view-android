@@ -23,7 +23,6 @@
     <string name="http_title">Use an unencrypted connection?</string>
     <string name="http_warning">Anyone who can intercept traffic to %1$s could read or change your sign-in details, session tokens, dashboard actions, device status and Assist messages or audio. Use HTTPS whenever possible. Only continue on a trusted local network.</string>
     <string name="http_accept">Continue with HTTP</string>
-    <string name="display_mode">Display mode</string>
     <string name="phone">Phone</string>
     <string name="kiosk">Kiosk</string>
     <string name="use_home">Use View as Home app</string>
@@ -34,7 +33,6 @@
     <string name="home_unavailable">Android couldn’t open the Home app chooser. Check your device or administrator settings.</string>
     <string name="home_fallback">The Home app chooser is unavailable. Make sure another launcher is installed before removing View as Home. Android may ask which launcher to use next.</string>
     <string name="stop_home">Remove View as Home</string>
-    <string name="keep_awake">Keep the display awake</string>
     <string name="brightness">Brightness</string>
     <string name="percent">%1$d%%</string>
     <string name="follow_system">System</string>

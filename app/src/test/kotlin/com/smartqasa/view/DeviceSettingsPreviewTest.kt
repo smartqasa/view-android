@@ -83,7 +83,7 @@ class DeviceSettingsPreviewTest {
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         val width = root.measuredWidth
-        if (root.findViewById<View>(R.id.kioskMode) != null) assertTrue(width in 1 until w)
+        if (root.findViewById<View>(R.id.returnHome) != null) assertTrue(width in 1 until w)
         else assertEquals(w, width)
         root.layout(0, 0, width, h)
         val image = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888)
