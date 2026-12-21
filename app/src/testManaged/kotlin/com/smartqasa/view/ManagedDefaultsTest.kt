@@ -12,6 +12,9 @@ import com.smartqasa.view.connection.Step
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
+import com.smartqasa.view.kiosk.AndroidTabletPolicy
+import com.smartqasa.view.kiosk.KioskLock
+import com.smartqasa.view.kiosk.Verifier
 import com.smartqasa.view.mobile.*
 import com.smartqasa.view.updates.Distribution
 import org.junit.runner.RunWith
@@ -23,14 +26,20 @@ import org.robolectric.annotation.Config
 import kotlin.test.*
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [37])
+@Config(sdk = [31, 37])
 class ManagedDefaultsTest {
     private val app get() = RuntimeEnvironment.getApplication()
+    @org.junit.Before fun grantLegacyReceiverPermission() {
+        if (android.os.Build.VERSION.SDK_INT < 33)
+            shadowOf(app).grantPermissions(app.packageName + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+    }
     private val store get() = SettingsStore(app)
     private val options get() = AlertOptions(app)
     private val site = checkNotNull(Dashboard.forSetup("https://home.example.org/"))
     private val fresh = Configuration(site, DisplayMode(kiosk = true), "sealed", installId = "abc", reports = true)
-    private val grantIds = listOf(R.id.remoteUpdates, R.id.maintenance, R.id.remoteReboot, R.id.findPhone, R.id.dashboardCapture)
+    private val grantIds = listOf(R.id.remoteUpdates, R.id.maintenance, R.id.remoteReboot, R.id.findPhone,
+        R.id.dashboardCapture, R.id.remoteDisplay, R.id.remoteAudio, R.id.remoteProtection, R.id.remoteApps,
+        R.id.setupMessages)
     private val owner get() = ComponentName(app, "com.smartqasa.view.mobile.ViewAdmin")
     private fun provision() {
         shadowOf(app.getSystemService(DevicePolicyManager::class.java)).apply {
@@ -51,19 +60,24 @@ class ManagedDefaultsTest {
         return tablet
     }
 
-    @Test fun firstReviewPreselectsOnlyTheseFiveAndNeverGrantsRuntimePermissions() {
+    @Test fun firstReviewPreselectsRemoteSettingsAndStableOvernightWithoutGrantingAndroidPermissions() {
+        shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(false)
+        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val tablet = review()
-        for (id in grantIds) assertTrue(tablet.findViewById<CheckBox>(id).isChecked)
+        for (id in grantIds + R.id.setupOvernight) {
+            val choice = tablet.findViewById<CheckBox>(id)
+            assertTrue(choice.isEnabled && choice.isChecked, tablet.resources.getResourceEntryName(id))
+        }
         assertFalse(options.any(fresh))
         tablet.findViewById<View>(R.id.next).performClick()
         val saved = checkNotNull(store.read())
         assertTrue(saved.commands && saved.remoteUpdates && saved.remoteReboot && saved.capture)
-        assertTrue(options.enabled(saved, "find"))
-        assertFalse(options.enabled(saved, "messages"))
-        assertFalse(saved.overnight || saved.beta || saved.shareLocation || saved.localAccess ||
-            saved.remoteAudio || saved.remoteDisplay || saved.remoteProtection)
+        assertTrue(saved.remoteAudio && saved.remoteDisplay && saved.remoteProtection && saved.manageApps)
+        assertTrue(options.enabled(saved, "find") && options.enabled(saved, "messages"))
+        assertTrue(saved.overnight && saved.reports && saved.pending.isEmpty())
+        assertFalse(saved.beta || saved.shareLocation || saved.localAccess || saved.localApps)
         assertFalse(store.firstManagedSetup(saved))
-        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertFalse(options.permitted())
         val effective = DevicePermissions.read(app, saved, foreground = true, service = true)
         assertTrue(effective.reboot)
         assertFalse(effective.finder)
@@ -73,29 +87,81 @@ class ManagedDefaultsTest {
         assertTrue(status.getBoolean("view_remote_maintenance"))
         assertTrue(status.getBoolean("view_remote_updates"))
         assertTrue(status.getBoolean("dashboard_capture"))
-        assertFalse(status.getBoolean("view_overnight"))
+        assertTrue(status.getBoolean("view_overnight"))
+        assertEquals("Stable", status.getString("view_channel"))
+        assertEquals(saved.display.brightness, status.getInt("brightness"))
         assertFalse(status.has("finder") || status.has("reboot"))
     }
 
-    @Test fun captureCannotTurnOnStatusAndChoicesCanBeDeclined() {
-        val tablet = review(fresh.copy(reports = false))
-        val capture = tablet.findViewById<CheckBox>(R.id.dashboardCapture)
-        assertFalse(capture.isEnabled || capture.isChecked)
+    @Test fun dashboardOnlySetupOffersLocalUpdatesWithoutAnyHomeControls() {
+        provision()
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+        val tablet = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val draft = ViewModelProvider(tablet)[SetupState::class.java]
+        draft.mode = fresh.display
+        draft.dashboardOnly = true
+        draft.go(Step.DASHBOARD)
+        val check = tablet.findViewById<CheckBox>(R.id.setupOvernight)
+        assertTrue(check.isChecked)
+        check.performClick()
+        assertFalse(draft.automaticUpdates)
+        draft.go(Step.DASHBOARD)
+        assertFalse(tablet.findViewById<CheckBox>(R.id.setupOvernight).isChecked)
+        tablet.findViewById<CheckBox>(R.id.setupOvernight).performClick()
+        draft.result = Configuration(site, fresh.display, "sealed", reports = false)
+        draft.go(Step.DONE)
+        val saved = checkNotNull(store.read())
+        assertTrue(saved.overnight)
+        assertFalse(saved.registered || saved.reports || saved.beta || saved.controlsEnabled || saved.manageApps)
+    }
+
+    @Test fun aSavedProtectionChoiceDoesNotCreateAPinOrStartLockTask() {
+        val tablet = review()
+        tablet.findViewById<View>(R.id.next).performClick()
+        assertTrue(checkNotNull(store.read()).remoteProtection)
+        val verifier = Verifier(app.getSharedPreferences("control_pin", 0)) { _, _ -> "test" }
+        val lock = KioskLock(app.getSharedPreferences("tablet", 0), AndroidTabletPolicy(tablet),
+            app.packageName) { verifier.enabled }
+        assertFalse(verifier.enabled || lock.remoteReady || lock.managed || lock.locked)
+        assertTrue(verifier.set("1234", "0123456789012345"))
+        assertTrue(lock.remoteReady)
+        assertFalse(lock.managed || lock.locked)
+    }
+
+    @Test fun continuingWithoutRemoteAccessKeepsTheSelectedOvernightChoice() {
+        val tablet = review()
         tablet.findViewById<View>(R.id.skipManaged).performClick()
         val saved = checkNotNull(store.read())
-        assertFalse(saved.controlsEnabled || saved.reports || options.any(saved))
-        assertFalse(saved.copy(reports = true).capture)
+        assertFalse(saved.controlsEnabled || saved.manageApps || options.any(saved))
+        assertTrue(saved.overnight && !saved.beta && saved.pending.isEmpty())
         assertFalse(store.firstManagedSetup(fresh))
     }
 
-    @Test fun statusOffDoesNotAuthorizeAdministrationOrSilentlySelectCaptureLater() {
-        val tablet = review(fresh.copy(reports = false))
+    @Test fun overnightCanBeDeclinedIndependentlyOfRemoteUpdates() {
+        val tablet = review()
+        tablet.findViewById<CheckBox>(R.id.setupOvernight).performClick()
         tablet.findViewById<View>(R.id.next).performClick()
         val saved = checkNotNull(store.read())
-        assertFalse(saved.reports || saved.capture || saved.shareLocation)
-        assertTrue(options.enabled(saved, "find"))
+        assertTrue(saved.remoteUpdates)
+        assertFalse(saved.overnight || saved.beta)
+        store.save(saved.copy(commands = false))
+        assertFalse(checkNotNull(store.read()).overnight)
+    }
+
+    @Test fun statusOffDisablesCaptureAndProtectionWithoutSilentlyEnablingThemLater() {
+        val tablet = review(fresh.copy(reports = false))
+        for (id in listOf(R.id.dashboardCapture, R.id.remoteProtection)) {
+            val choice = tablet.findViewById<CheckBox>(id)
+            assertFalse(choice.isEnabled || choice.isChecked)
+        }
+        tablet.findViewById<View>(R.id.next).performClick()
+        val saved = checkNotNull(store.read())
+        assertFalse(saved.reports || saved.capture || saved.remoteProtection || saved.shareLocation)
+        assertTrue(saved.overnight && saved.remoteDisplay && saved.remoteAudio && saved.manageApps)
+        assertTrue(options.enabled(saved, "find") && options.enabled(saved, "messages"))
         assertFalse(DevicePermissions.canReboot(app, saved))
-        assertFalse(saved.copy(reports = true).capture)
+        val resumed = saved.copy(reports = true)
+        assertFalse(resumed.capture || resumed.remoteProtection)
     }
 
     @Test fun unownedLegacyMaintenanceNeverCreatesRebootAuthority() {
@@ -117,6 +183,8 @@ class ManagedDefaultsTest {
         tablet.findViewById<View>(R.id.next).performClick()
         val home = checkNotNull(store.read())
         assertFalse(home.commands || home.remoteUpdates || home.capture || options.any(home))
+        assertFalse(home.remoteDisplay || home.remoteAudio || home.remoteProtection || home.manageApps)
+        assertTrue(home.overnight)
         assertTrue(Request(Command.REBOOT, "test").allowed(home))
         assertFalse(Request(Command.RESTART, "test").allowed(home))
         assertFalse(Request(Command.CLEAR_CACHE, "test").allowed(home))
@@ -147,6 +215,8 @@ class ManagedDefaultsTest {
             assertFalse(store.firstManagedSetup(before))
             assertEquals(legacy, before.remoteReboot)
             assertFalse(before.remoteUpdates || before.overnight || before.capture || options.any(before))
+            assertFalse(before.remoteAudio || before.remoteDisplay || before.manageApps || before.remoteProtection)
+            assertTrue(before.pending.isEmpty())
             assertTrue(before.beta)
             store.save(before.copy(commands = true, remoteReboot = false))
             val updated = checkNotNull(store.read())
@@ -187,20 +257,44 @@ class ManagedDefaultsTest {
         val tablet = review(local)
         tablet.findViewById<View>(R.id.next).performClick()
         val saved = store.read()!!
-        assertFalse(saved.localAccess || saved.controlsEnabled || options.any(saved) || saved.capture)
+        assertFalse(saved.localAccess || saved.controlsEnabled || saved.manageApps || saved.localApps)
+        assertTrue(saved.overnight && saved.foregroundTextOnly && options.enabled(saved, "messages"))
+        assertFalse(options.enabled(saved, "find"))
         assertEquals(ManagedGrant.entries.toSet(), saved.pending)
         assertTrue(saved.copy(network = HomeNetwork.wifi("Guest")).pending.isEmpty())
         assertTrue(saved.copy(installId = "another").pending.isEmpty())
         assertTrue(saved.copy(credential = "renewed").pending.isEmpty())
-        assertFalse(ManagedGrant.CAPTURE in saved.copy(reports = false).pending)
+        val reduced = saved.copy(reports = false).copy(reports = true).pending
+        assertFalse(ManagedGrant.CAPTURE in reduced || ManagedGrant.PROTECTION in reduced)
         val active = saved.copy(localAccess = true).withManagedChoices(saved.pending - ManagedGrant.REBOOT)
         assertTrue(active.remoteUpdates && active.commands && active.capture && active.localAccess)
-        assertFalse(active.remoteReboot || active.overnight || active.beta)
+        assertTrue(active.remoteAudio && active.remoteDisplay && active.remoteProtection)
+        assertTrue(active.manageApps && active.localApps && active.overnight)
+        assertFalse(active.remoteReboot || active.beta)
         assertTrue(active.pending.isEmpty())
         assertNull(active.deliveryRoute("wifi:Guest"))
         val revoked = active.copy(localAccess = false)
         assertFalse(revoked.copy(localAccess = true).controlsEnabled)
-        assertFalse(revoked.capture)
+        assertFalse(revoked.capture || revoked.remoteProtection || revoked.manageApps || revoked.localApps)
+    }
+
+    @Test fun localApprovalUsesOnlyChoicesSavedInTheFirstReview() {
+        val local = fresh.copy(dashboard = checkNotNull(Dashboard.forSetup("http://192.168.1.25/")),
+            network = HomeNetwork.wifi("Lab"))
+        val tablet = review(local)
+        for (id in listOf(R.id.setupMessages, R.id.setupOvernight, R.id.remoteDisplay,
+            R.id.remoteProtection, R.id.remoteApps)) tablet.findViewById<CheckBox>(id).performClick()
+        tablet.findViewById<View>(R.id.next).performClick()
+        val saved = checkNotNull(store.read())
+        assertFalse(saved.overnight || options.any(saved))
+        assertEquals(ManagedGrant.entries.toSet() - setOf(ManagedGrant.DISPLAY,
+            ManagedGrant.PROTECTION, ManagedGrant.APPS), saved.pending)
+        val active = saved.copy(localAccess = true).withManagedChoices(saved.pending)
+        store.save(active)
+        val restored = checkNotNull(store.read())
+        assertTrue(restored.remoteAudio && restored.remoteUpdates && restored.commands && restored.capture)
+        assertFalse(restored.remoteDisplay || restored.remoteProtection || restored.manageApps ||
+            restored.overnight || options.enabled(restored, "messages"))
     }
 
     @Test fun localAppGrantIsIndependentAndSurvivesOnlyWithinItsOwnerRegistration() {

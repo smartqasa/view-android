@@ -9,7 +9,7 @@ Only View Managed contains this updater. View and View Kiosk use Google Play for
 3. Select **Stable** for routine use. **Beta** follows the newest approved build across both channels. It can receive previews. Returning to Stable waits for a newer stable build. The app never downgrades. A channel with no published version shows **No release**.
 4. **Software updates** shows the installed build, channel, latest release and live status. Tap **Check for updates** to refresh the result. To install, tap **Update now** (**Update software** on beta.11) and confirm. View checks the selected channel again before installing.
 5. Check **Remote updates**. On a new eligible Device Owner, it starts selected in the [first setup review](tablets.md#managed-tablet-permissions). On beta.9 or beta.10 upgrades, an Off setting stays off. Turn it on here if you want remote updates. An authorized Home Assistant administrator can choose either channel, enable or disable overnight installs and request an immediate update. Limit access to trusted administrators. The regular Remote maintenance switch does not authorize updates. Home Assistant cannot grant itself access.
-6. **Automatic updates** is a separate opt-in. View requests installation between 2 and 5 AM in tablet time. The first eligible check that finds no update or verifies a download consumes that night's attempt. Android can defer background jobs. A missed window waits for a later night. A manual request can install at any hour. Turning off Remote updates leaves the overnight setting unchanged.
+6. **Automatic updates** starts selected on a newly enrolled Android 12+ tablet. You can turn it off independently of Remote updates. View requests installation between 2 and 5 AM in tablet time. The first eligible check that finds no update or verifies a download consumes that night's attempt. Android can defer background jobs. A missed window waits for a later night. A manual request can install at any hour. Turning off Remote updates leaves the overnight setting unchanged.
 
 With either option enabled View checks for new releases periodically while open, typically every six hours. The automatic option also requests a persistent hourly network job from Android. Force-stop, sleep restrictions, power loss or lack of connectivity may delay checks. Use a test tablet on Beta before approving a release for other tablets.
 
@@ -27,7 +27,14 @@ While internet is down, an approved local connection can still receive update co
 
 Open **Settings → Devices & services → SmartQasa View** in Home Assistant. Choose the registered tablet. With fresh Kiosk status and **Remote updates** enabled locally, the supported update controls appear on the device in SmartQasa View 0.3.2, subject to your entity settings. On 0.3.1 use the device configuration gear to allow them as well. Keep View on the dashboard with no settings panel open.
 
-Use the device's update, channel and overnight controls. Check the installed version and progress on that device after each request. Delivery confirms receipt only. A disconnected tablet may need a new request. Older Mobile App blueprints target previous clients. The Play distribution uses Google Play for updates and has no remote APK installation.
+For an immediate update, leave View on the dashboard and use an administrator account in Home Assistant.
+
+1. On the tablet’s Home Assistant device page, check **View release channel**. Choose Beta for preview builds.
+2. Press **Check for View updates** to refresh availability. This check alone never installs a release.
+3. When a newer build is available, open **View app → Update**. The tablet downloads and verifies the newest eligible release on the selected channel immediately, even if **Overnight View updates** is off.
+4. After View reconnects, check **View installed version** and **Last check-in** to confirm installation.
+
+Delivery confirms receipt only. A disconnected tablet may need a new request. Older Mobile App blueprints target previous clients. The Play distribution uses Google Play for updates and has no remote APK installation.
 
 ## Verification and recovery
 

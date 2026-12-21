@@ -52,6 +52,24 @@ internal class AlertOptions(private val context: Context) {
         prefs.getBoolean(key, false)
     fun any(config: Configuration) = enabled(config, "messages") || enabled(config, "find")
     fun offerAfterLoad(config: Configuration) = prefs.edit { putString("offer", config.installId) }
+
+    /** The registration page already offered both choices. Ask Android once, after loading. */
+    fun initialize(config: Configuration, messages: Boolean, finder: Boolean) {
+        set(config, "messages", messages)
+        set(config, "find", finder && config.deliveryEnabled)
+        prefs.edit {
+            remove("offer")
+            if (messages || finder) putString("initialPermission", config.installId)
+            else remove("initialPermission")
+        }
+    }
+
+    fun takeInitialPermission(config: Configuration): Boolean {
+        if (!config.registered || config.installId != prefs.getString("initialPermission", null) ||
+            config.dashboard.origin != prefs.getString("origin", null)) return false
+        prefs.edit { remove("initialPermission") }
+        return any(config) || com.smartqasa.view.ManagedGrant.FINDER in config.pending
+    }
     fun takeOffer(config: Configuration): Boolean {
         if (config.installId == null || config.installId != prefs.getString("offer", null) ||
             config.credential.isNullOrBlank()) return false

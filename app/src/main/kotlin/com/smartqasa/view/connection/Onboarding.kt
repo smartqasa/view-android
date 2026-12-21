@@ -13,6 +13,7 @@ import androidx.core.view.isVisible
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.Product
 import com.smartqasa.view.R
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.browser.DashboardClient
@@ -28,6 +29,7 @@ import com.smartqasa.view.discovery.HomeSearch
 import com.smartqasa.view.discovery.canReachLocalHomes
 import com.smartqasa.view.fitScreen
 import com.smartqasa.view.mobile.AlertOptions
+import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.mobile.LocationSharing
 import com.smartqasa.view.showPrivacyPolicy
 import com.smartqasa.view.signInHelp
@@ -104,6 +106,9 @@ internal class Onboarding(
             Step.ERROR -> failure()
             Step.DASHBOARD -> page(R.string.dashboard_only).apply {
                 copy(text(R.string.dashboard_only_info))
+                if (draft.saved == null && store.unconfigured && Product.managed && kiosk &&
+                    Build.VERSION.SDK_INT >= 31 && ManagedDevice(activity).isOwner())
+                    initialOvernight(activity, draft)
                 action(R.id.next, R.string.open_dashboard, true) {
                     draft.reports = false
                     draft.afterLocation(false, ::finish)
@@ -136,6 +141,14 @@ internal class Onboarding(
                 }
                 if (draft.saved == null && store.firstManagedSetup(result)) {
                     reviewManagedAccess(activity, draft, result, ::finishSetup)
+                } else if (draft.dashboardOnly && !result.registered && draft.saved == null &&
+                    store.firstSetup(result) && Product.managed && result.display.kiosk &&
+                    Build.VERSION.SDK_INT >= 31 && ManagedDevice(activity).isOwner()) {
+                    finishSetup(result.copy(overnight = draft.automaticUpdates))
+                } else if (draft.saved == null && store.firstSetup(result) && result.registered &&
+                    draft.managedChoices != null) {
+                    val selected = draft.managedChoices.orEmpty().intersect(InitialAccess.standardGrants())
+                    finishSetup(InitialAccess.apply(activity, result, selected, draft.messages))
                 } else finishSetup(result)
             }
             null -> Unit
@@ -392,6 +405,11 @@ internal class Onboarding(
         val input = input(R.id.name, R.string.device_label, draft.name, false) { draft.name = it }
         val reporting = checkReports(draft.reports)
         copy(text(R.string.report_detail))
+        val capture = if (draft.saved == null && store.unconfigured && kiosk == Product.kiosk &&
+            !ManagedDevice(activity).isOwner()) {
+            if (draft.site?.usesHttp == true) copy(text(R.string.initial_http))
+            InitialAccess(activity, this, draft, InitialAccess.standardGrants()).common(draft.reports)
+        } else null
         fun registerLabel() = if (draft.reports) R.string.register_with_status else R.string.register_device
         val register = action(R.id.next, registerLabel(), true) {
             val name = draft.name.trim()
@@ -432,6 +450,8 @@ internal class Onboarding(
         }
         reporting.setOnCheckedChangeListener { _, checked ->
             draft.reports = checked
+            capture?.isEnabled = checked
+            if (!checked) capture?.isChecked = false
             register.setText(registerLabel())
         }
         privacy()

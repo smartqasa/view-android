@@ -18,6 +18,15 @@ internal class Protection(private val activity: AppCompatActivity,
     val recovery get() = prefs.getBoolean("recovery", false)
     private val owner get() = ManagedDevice(activity).isOwner()
 
+    // Seed these local choices only when completing setup for the first time.
+    // On older tablets a missing key means recovery was off.
+    fun initializeRecovery() {
+        prefs.edit {
+            if (!prefs.contains("recovery")) putBoolean("recovery", true)
+            if (owner && !prefs.contains("ownerRecovery")) putBoolean("ownerRecovery", true)
+        }
+    }
+
     fun settings(page: DeviceSettings) = with(page) {
         val secured = pin.verifier.enabled
         val release = lock.managed

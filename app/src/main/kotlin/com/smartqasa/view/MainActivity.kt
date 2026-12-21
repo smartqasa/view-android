@@ -167,8 +167,9 @@ class MainActivity : AppCompatActivity() {
             power.refresh()
         })
         protection = Protection(this, revokeRemote = {
-            config?.takeIf { it.remoteProtection || it.manageApps }?.let {
-                updateControls(it.copy(remoteProtection = false, manageApps = false))
+            val sensitive = setOf(ManagedGrant.PROTECTION, ManagedGrant.APPS)
+            config?.takeIf { it.remoteProtection || it.manageApps || it.pending.any(sensitive::contains) }?.let {
+                updateControls(it.copy(remoteProtection = false, manageApps = false, pending = it.pending - sensitive))
             }
         }) { watchBrowser(); client.refreshStatus() }
         device = Controls(this, screen, { config }, ::updateControls, protection, homeApp,
@@ -292,6 +293,7 @@ class MainActivity : AppCompatActivity() {
             if (saved.foregroundTextOnly && config?.localAccess == true && config?.installId == saved.installId)
                 set(saved, "find", false)
         }
+        if (Product.kiosk && saved.display.kiosk && store.firstSetup(saved)) protection.initializeRecovery()
         store.save(saved)
         open(store.read() ?: saved)
         if (enteringKiosk) device.offerMotion()

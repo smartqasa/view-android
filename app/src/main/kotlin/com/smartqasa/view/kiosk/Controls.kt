@@ -124,8 +124,10 @@ internal class Controls(
         val choice = pending
         pending = null
         val saved = read()
-        if (granted && choice != null && saved != null && choice.registration == saved.installId)
-            alerts(saved, choice.key, true, choice.fromSetup)
+        if (granted && choice != null && saved != null && choice.registration == saved.installId) {
+            if (choice.key == "initial") AlertService.sync(activity, saved)
+            else alerts(saved, choice.key, true, choice.fromSetup)
+        }
         else if (choice?.fromSetup == false) activity.note(R.string.notice_unavailable)
     }
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -277,13 +279,16 @@ internal class Controls(
                         activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)) {
                     row(R.string.background_wifi, detail = R.string.background_wifi_detail) { permissions() }
                 }
-                toggleRow(R.string.notifications, options.enabled(saved, "messages"), detail = R.string.notice_summary) {
+                val messages = options.enabled(saved, "messages")
+                val permitted = options.permitted()
+                toggleRow(R.string.notifications, messages,
+                    detail = if (messages && !permitted) R.string.messages_inactive else R.string.notice_summary) {
                     toggle(saved, "messages")
                 }
                 val finder = options.enabled(saved, "find")
                 val detail = when {
                     ManagedGrant.FINDER in saved.pending -> R.string.awaiting_local
-                    finder && !options.permitted() -> R.string.finder_inactive
+                    finder && !permitted -> R.string.finder_inactive
                     finder && !options.audible() -> R.string.finder_channel
                     else -> R.string.find_summary
                 }
@@ -293,33 +298,47 @@ internal class Controls(
                         refresh()
                     } else toggle(saved, "find")
                 }
-                if (finder && !options.permitted()) {
+                val blocked = (messages || finder) && !permitted
+                if (blocked) {
                     row(R.string.finder_permission, id = R.id.finderPermission) {
                         if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(
                                 Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                            requestNotifications(saved, "find", fromSetup = false)
+                            requestNotifications(saved, if (finder) "find" else "messages", fromSetup = false)
                         else permissions()
                     }
                 }
-                if (finder && (!options.audible() || !options.permitted())) row(R.string.finder_settings) { permissions() }
+                if (blocked || finder && !options.audible()) row(R.string.finder_settings) { permissions() }
             }
             if (kiosk && Product.kiosk) category(R.string.remote_settings, R.string.remote_summary, R.drawable.ic_remote, R.id.remoteSettings) {
                 localRows(saved, R.id.remoteSettings)
                 section(R.string.remote_section)
-                toggleRow(R.string.remote_display, saved.remoteDisplay, R.id.remoteDisplay, R.string.remote_display_summary) { remote(saved, false) }
-                toggleRow(R.string.remote_audio, saved.remoteAudio, R.id.remoteAudio, R.string.remote_audio_summary) { remote(saved, true) }
+                fun level(grant: ManagedGrant, label: Int, id: Int, detail: Int) {
+                    val audio = grant == ManagedGrant.VOLUME
+                    val waiting = grant in saved.pending
+                    toggleRow(label, waiting || (if (audio) saved.remoteAudio else saved.remoteDisplay),
+                        id, if (waiting) R.string.awaiting_local else detail) {
+                        if (waiting) {
+                            save(saved.copy(pending = saved.pending - grant))
+                            refresh()
+                        } else remote(saved, audio)
+                    }
+                }
+                level(ManagedGrant.DISPLAY, R.string.remote_display, R.id.remoteDisplay, R.string.remote_display_summary)
+                level(ManagedGrant.VOLUME, R.string.remote_audio, R.id.remoteAudio, R.string.remote_audio_summary)
                 if (Product.managed) {
                     val ready = protection.lock.remoteReady
+                    val waiting = ManagedGrant.PROTECTION in saved.pending
                     val reason = when {
+                        waiting -> R.string.awaiting_local
                         !protection.lock.owned -> R.string.lock_denied
                         !ready -> R.string.remote_protection_pin
                         !saved.reports -> R.string.remote_protection_status
                         else -> R.string.remote_protection_summary
                     }
-                    toggleRow(R.string.remote_protection, saved.remoteProtection, R.id.remoteProtection, reason,
-                        enabled = saved.remoteProtection || ready && saved.reports && registered) {
-                        if (saved.remoteProtection) {
-                            save(saved.copy(remoteProtection = false))
+                    toggleRow(R.string.remote_protection, saved.remoteProtection || waiting, R.id.remoteProtection, reason,
+                        enabled = waiting || saved.remoteProtection || ready && saved.reports && registered) {
+                        if (saved.remoteProtection || waiting) {
+                            save(saved.copy(remoteProtection = false, pending = saved.pending - ManagedGrant.PROTECTION))
                             refresh()
                         } else withAccess(saved, R.id.remoteSettings) { home ->
                             activity.confirm(R.string.remote_protection, R.string.remote_protection_explain,
@@ -618,6 +637,10 @@ internal class Controls(
                             ManagedGrant.REBOOT -> R.string.remote_reboot
                             ManagedGrant.CAPTURE -> R.string.dashboard_capture
                             ManagedGrant.FINDER -> R.string.find_phone
+                            ManagedGrant.DISPLAY -> R.string.remote_display
+                            ManagedGrant.VOLUME -> R.string.remote_audio
+                            ManagedGrant.PROTECTION -> R.string.remote_protection
+                            ManagedGrant.APPS -> R.string.app_management_label
                         }))
                     }
                 }
@@ -632,9 +655,10 @@ internal class Controls(
                 val local = current.copy(localAccess = true)
                 if (!local.localAccess || current.pending != saved.pending) return@setPositiveButton
                 val approved = if (current.pending.isEmpty()) local else {
-                    if (!ManagedDevice(activity).isOwner()) return@setPositiveButton
-                    if (ManagedGrant.FINDER in current.pending) options.set(local, "find", true)
-                    local.withManagedChoices(current.pending)
+                    val grants = if (ManagedDevice(activity).isOwner()) current.pending
+                        else current.pending.filterNotTo(mutableSetOf()) { it.ownerOnly }
+                    if (ManagedGrant.FINDER in grants) options.set(local, "find", true)
+                    local.withManagedChoices(grants)
                 }
                 save(approved)
                 page?.refresh()
@@ -656,8 +680,18 @@ internal class Controls(
         }
     }
 
-    fun offerNotifications(saved: Configuration) = activity.notificationOffer(saved) {
-        if (read()?.installId == saved.installId) requestNotifications(saved, "messages", fromSetup = true)
+    fun offerNotifications(saved: Configuration) {
+        if (options.takeInitialPermission(saved)) {
+            if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                pending = Pending("initial", saved.installId, true)
+                notices.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            return
+        }
+        activity.notificationOffer(saved) {
+            if (read()?.installId == saved.installId) requestNotifications(saved, "messages", fromSetup = true)
+        }
     }
 
     private fun toggle(saved: Configuration, key: String) {
@@ -695,18 +729,28 @@ internal class Controls(
     fun offerMotion() {
         if (read()?.display?.kiosk != true || prefs.contains("motion") || !screen.hasCamera ||
             activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) return
-        // A dismissal or an interrupted permission request never opts a camera in.
-        motion(false)
-        askForCamera()
+        askForCamera(initial = true)
     }
 
-    private fun askForCamera() {
-        cameraPrompt = MaterialAlertDialogBuilder(activity).setTitle(R.string.motion_wake)
+    private fun askForCamera(initial: Boolean = false) {
+        val prompt = MaterialAlertDialogBuilder(activity).setTitle(R.string.motion_wake)
             .setMessage(R.string.motion_detail)
             .setNegativeButton(R.string.motion_tap_only) { _, _ -> motion(false) }
             .setPositiveButton(R.string.allow_motion) { _, _ ->
+                // An interrupted Android permission request must never count as consent.
+                if (initial) motion(false)
                 if (read()?.display?.kiosk == true && screen.hasCamera) permission.launch(Manifest.permission.CAMERA)
-            }.show().inControls(activity) { cameraPrompt = null }
+            }.show()
+        if (initial) prompt.getButton(android.content.DialogInterface.BUTTON_POSITIVE).apply {
+            isSelected = true
+            isFocusedByDefault = true
+            backgroundTintList = android.content.res.ColorStateList.valueOf(activity.getColor(R.color.accent))
+            setTextColor(activity.getColor(R.color.canvas))
+        }
+        cameraPrompt = prompt.inControls(activity) {
+            if (initial && !prefs.contains("motion")) motion(false)
+            cameraPrompt = null
+        }
     }
 
     private fun DeviceSettings.tabletDisplayRows() {

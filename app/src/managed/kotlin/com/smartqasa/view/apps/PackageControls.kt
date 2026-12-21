@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.ManagedGrant
 import com.smartqasa.view.R
 import com.smartqasa.view.kiosk.*
 import kotlinx.coroutines.*
@@ -106,16 +107,19 @@ internal class PackageControls(
             status { host.getString(R.string.apk_requirements) }
             return@with
         }
-        toggleRow(R.string.apk_remote, home.manageApps, R.id.remoteApps,
+        val waiting = ManagedGrant.APPS in home.pending
+        toggleRow(R.string.apk_remote, waiting || home.manageApps, R.id.remoteApps,
             when {
+                waiting -> R.string.awaiting_local
                 !home.registered -> R.string.apk_remote_missing
                 !home.secureHome && !home.localAccess -> R.string.apk_route_needed
                 home.localApps || home.localAccess && !home.manageApps -> R.string.apk_remote_local
                 home.localAccess -> R.string.apk_secure_grant
                 else -> R.string.apk_remote_summary
-            }, enabled = home.secureHome || home.localAccess) {
-            if (eligible(home) && active() === page && (home.secureHome || home.localAccess)) {
-                save(home.copy(manageApps = !home.manageApps))
+            }, enabled = waiting || home.secureHome || home.localAccess) {
+            if (eligible(home) && active() === page && (waiting || home.secureHome || home.localAccess)) {
+                save(if (waiting) home.copy(pending = home.pending - ManagedGrant.APPS)
+                    else home.copy(manageApps = !home.manageApps))
                 refresh()
             }
         }

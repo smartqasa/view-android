@@ -62,6 +62,8 @@ internal class SetupState : ViewModel() {
     var failure = Problem.SERVER
     var retry = Step.LOGIN
     var managedChoices: Set<ManagedGrant>? = null
+    var messages = true
+    var automaticUpdates = true
     var result: Configuration? = null
     private var job: Job? = null
 
@@ -107,6 +109,8 @@ internal class SetupState : ViewModel() {
         saved = null
         result = null
         managedChoices = null
+        messages = true
+        automaticUpdates = true
         localCandidate = null
         homeRule = null
         internalText = ""

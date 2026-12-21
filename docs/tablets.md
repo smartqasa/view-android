@@ -6,19 +6,24 @@ If View needs device-owner privileges for remote reboot or managed-device recove
 
 ## Managed tablet permissions
 
-On a newly provisioned **View Managed** tablet, review the five choices for the first registered home. Clear individual choices or decline all before saving. Registration alone never takes a picture, rings or restarts a device. To change access later, open **View settings** and enter the kiosk PIN.
+On first registration, review the choices for the named home. Clear any selection before continuing or change it later in **View settings**. The settings PIN protects tablet settings. Registration by itself does not take a picture, ring the device, install an app or lock the tablet.
 
-| Where to look | What this home can do |
-| --- | --- |
-| Software updates → Remote updates | Check and install signed releases, select a channel and change the overnight schedule on a supported Android 12+ Device Owner. Automatic installs start off. |
-| Remote administration → Remote maintenance | Restart View or clear its browser cache. |
-| Remote administration → Reboot Android | Restart the whole tablet, even with maintenance and updates off. A local unlock may be necessary afterward. |
-| Remote administration → Dashboard capture | An administrator can request the visible dashboard, including private details and camera views. Requires status sharing. Settings, PIN entry and the background are excluded. |
-| Notifications → Find my phone | Ring at maximum alarm volume or stop ringing. Requires Android notifications and an audible alarm channel. Home notifications and location sharing can stay off. |
+| Where to look | Starts selected on | What the setting allows |
+| --- | --- | --- |
+| Notifications → Home notifications | All three apps | Receive messages, including on the lock screen if Android allows it. |
+| Notifications → Find my phone | All three apps | Ring at maximum alarm volume or stop ringing. Requires notification permission and an audible Android alarm channel. |
+| Remote administration → Remote display and Remote volume | Both tablet apps | Adjust brightness, keep awake, blank the display and control available volume channels. |
+| Remote administration → Remote maintenance | Both tablet apps | Restart View or clear its browser cache. |
+| Remote administration → Dashboard capture | Both tablet apps with status sharing | An administrator can request an image of the visible dashboard, including private details and camera views. |
+| Remote administration → Remote Kiosk protection | Managed Device Owner with status sharing | An administrator can change protection after a PIN is set. The tablet starts unlocked. |
+| Remote administration → Reboot Android | Managed Device Owner on Android 12+ | Restart the tablet independently of maintenance and updates. A local unlock may be needed afterward. |
+| Apps → Remote app management | Managed Device Owner on Android 12+ | Home administrators can install, update, list and remove eligible apps and their data without a prompt on the tablet. |
+| Software updates → Remote updates | Managed Device Owner on Android 12+ | Check and install signed View releases, choose a channel and change the overnight schedule. |
+| Software updates → Automatic updates | Managed Device Owner on Android 12+ | Install signed View updates overnight from Stable. This also works with dashboard-only setup and when you decline remote access. |
 
-The options start selected only where supported. Review the named home carefully. On an HTTP-only home the selections wait for separate **Local HTTP access** approval on the selected network. You can cancel individual selections while waiting. A network change invalidates that approval. With SmartQasa View 0.3.2, device administration needs fresh status while View is active. Finder works independently. [See compatibility and delivery details](mobile-app.md#alerts).
+On an HTTP-only home the selected remote features wait for **Local HTTP access** on the trusted network. You can cancel individual choices while waiting. Ordinary messages can appear while the dashboard is open. Location sharing and the Android Home app remain separate choices. [See delivery details](mobile-app.md#alerts).
 
-Updating a configured tablet, reconnecting, switching homes or registering again does not apply the initial defaults. Beta.9 and beta.10 saved untouched and deliberately disabled switches identically, so Off stays off. Their existing maintenance permission included reboot on managed devices. The first upgrade preserves that choice, then the switches work independently. To add a feature, enable it on the tablet. View and View Kiosk from Google Play retain their existing defaults.
+Updates, reconnections, home changes and re-registration do not reapply the initial selections. Beta.9 and beta.10 saved untouched and deliberately disabled switches identically, so Off stays off. Existing maintenance permission on those builds included reboot on managed devices. The first upgrade preserves that choice, then the switches work independently.
 
 ## Device settings
 
@@ -32,15 +37,15 @@ Choose **Device settings** for volume, brightness, keep-awake, motion wake, loca
 | --- | --- | --- |
 | Full screen | Hides the system bars in Kiosk. | System navigation can reappear. |
 | Keep screen awake | Prevents Android sleep while the dashboard is visible. | On by default in Kiosk. Turning it off uses Android's timeout. |
-| Brightness | Drag to preview 1–100%. Choose **Apply** to keep it or **Cancel** to restore the previous level. | **Use system** follows Android. The slider starts at the saved level or an estimate from Android. This affects only View. |
+| Brightness | Drag to preview 1–100%. Choose **Apply** to keep it or **Cancel** to restore the previous level. | **Use system** follows Android. The slider starts at the saved level or an estimate from Android. This affects only View. The Home Assistant slider uses 0 for System and 1–100 for an override. Close settings and keep the dashboard in front for remote changes. |
 | Android wallpaper | Choose **Wallpaper picture** under **Display**, then **SmartQasa wallpaper** to apply it to the Android home screen, lock screen or both. | Choose the target and confirm. Restore a previous wallpaper in Android. |
-| Wake on motion | Signals movement to the active Dash screensaver. | Requires your consent and Android camera permission. Choose **Tap only** to decline. To change your choice later, open **Device settings → Display**. |
+| Wake on motion | Signals movement to the active Dash screensaver. | **Use front camera** is the suggested choice. Requires your consent and Android camera permission. Choose **Tap only** to decline. To change your choice later, open **Device settings → Display**. |
 | Blank display | Covers View with black at 1% requested brightness. Tap or request **Show dashboard** to return. | Keeps Android awake. Blanking stops motion detection. It cannot power down hardware, unlock Android or wake a sleeping device. |
 | Sound | Adjust Android output levels in Phone or Kiosk. | Manual changes affect all apps using the same output. Android can link, round, limit or deny levels. |
 | Home notifications and Find my phone | Receive text alerts or a short alarm on a connected device. | Separate choices with Android notification permission. See [Managed defaults](#managed-tablet-permissions). For background delivery, use HTTPS or [approve local HTTP](../home-assistant/README.md#text-notifications-and-find-my-phone) on a trusted network. |
-| [Software updates](updates.md) | Install signed Stable or Beta releases locally, overnight or from Home Assistant. | Android 12+ Device Owner kiosk. The overnight schedule stays off until enabled separately. |
-| Browser recovery | Replaces a crashed or unresponsive Kiosk browser. Connection retries work independently of this setting. | Off by default. A stalled probe times out after 60 seconds. On API 29+ View can request renderer termination. |
-| Restart recovery | Allows View to reopen after a restart, package update or foreground crash. | Separate local opt-in under Kiosk protection, available only if View is the device owner. Crash attempts use an inexact alarm and a ten-minute cooldown. Android may delay or prevent relaunch. |
+| [Software updates](updates.md) | Install signed Stable or Beta releases locally, overnight or from Home Assistant. | Android 12+ Device Owner kiosk. The overnight schedule starts selected on a new setup. |
+| Browser recovery | Replaces a crashed or unresponsive Kiosk browser. Connection retries work independently of this setting. | On for new tablets. A stalled probe times out after 60 seconds. On API 29+ View can request renderer termination. |
+| Restart recovery | Allows View to reopen after a restart, package update or foreground crash. | Starts on for new Device Owner tablets. Change it under Kiosk protection. Crash attempts use an inexact alarm and a ten-minute cooldown. Android may delay or prevent relaunch. |
 
 Set the screensaver delay and content in the layout editor in a compatible Pro Dash. Dash starts the screensaver and consumes the first tap to wake the dashboard. Leave **Keep screen awake** on so Android does not sleep first. After upgrading, View ignores any old local screensaver delay and picture. Without a compatible Dash, including during an outage, there is no automatic screensaver.
 
@@ -74,9 +79,9 @@ Local installation needs Android 12 or later and Device Owner enrollment. Use **
 
 Once Android confirms a local installation, tap **Open** to start the app or **Done** to close the result. Apps without a launcher show only **Done**.
 
-Only grant access to a home you trust. **Apps → Remote app management** lets its administrators install, update, list and remove eligible apps. It starts off and applies to this registration on this home. It does not require optional device status, general notifications or Remote updates. Recheck it after changing homes, credentials, PIN or connection settings. Turn it off to withdraw access. An operation already accepted by Android can finish.
+Only grant access to a home you trust. **Apps → Remote app management** lets its administrators install, update, list and remove eligible apps. It starts selected for a new eligible Managed registration and applies only to this home. It does not require optional device status, general notifications or Remote updates. Recheck it after changing homes, credentials, PIN or connection settings. Turn it off to withdraw access. An operation already accepted by Android can finish.
 
-For HTTPS, use SmartQasa View 0.4.0 or later. For trusted local HTTP, use 0.4.1 or later and a compatible View Managed build. On the tablet, open **Remote administration → Connection security → Most secure**, confirm the home network and turn on **Local HTTP access**. Then turn on **Apps → Remote app management**. If it was already enabled for HTTPS, switch it off and back on to include this network. Return to the dashboard.
+For HTTPS, use SmartQasa View 0.4.0 or later. For trusted local HTTP, use 0.4.1 or later and a compatible View Managed build. On the tablet, open **Remote administration → Connection security → Most secure**, confirm the home network and turn on **Local HTTP access**. Check **Apps → Remote app management**. A pending first-setup selection for an HTTP-only home takes effect with local access. If it was already enabled for HTTPS only, switch it off and back on to include this network. Return to the dashboard.
 
 The tablet and integration sign local app requests and responses. View remembers the home’s public key on the first successful signed exchange. That first connection must be trustworthy. A changed key blocks local management even after switching the permission off and on. Have an administrator verify the home and restore its original key or register a new device identity after a legitimate key replacement. HTTP is unencrypted. Someone on the network could read app details, steal login credentials or change what an administrator sees. Prefer HTTPS on shared networks.
 
@@ -95,7 +100,7 @@ Use a single signed release APK up to 200 MiB. Credential-bearing links, private
 
 ## Allow an administrator to change protection
 
-On a managed tablet with a PIN and status sharing, open **View settings → Remote administration → Remote Kiosk protection**. Review and confirm this permission only for a trusted home. On a local HTTP network, first complete **Connection security → Most secure** and allow local delivery. HTTP traffic is unencrypted. Use SmartQasa View 0.3.1 or later in Home Assistant. An administrator can then use **Kiosk Mode** for that device. It changes only the protection switch. The home must receive a fresh report on the connected tablet session to know whether protection actually changed. It never receives the PIN.
+On a managed tablet with a PIN and status sharing, open **View settings → Remote administration → Remote Kiosk protection**. Keep this permission on only for a trusted home. Close settings and return to the dashboard before using the Home Assistant switch. On a local HTTP network, first complete **Connection security → Most secure** and allow local delivery. HTTP traffic is unencrypted. Use SmartQasa View 0.3.1 or later in Home Assistant. An administrator can then use **Kiosk Mode** for that device. It changes only the protection switch. The home must receive a fresh report on the connected tablet session to know whether protection actually changed. It never receives the PIN.
 
 Turning off remote permission, losing the network or removing the registration cannot release an existing Android restriction. The PIN and recovery code remain usable offline. To allow a different home to change protection, review permission again. A pinned screen or a lock held by someone else cannot be adopted by View.
 
