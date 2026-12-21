@@ -1,20 +1,12 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="vertical">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginHorizontal="24dp" android:gravity="center_vertical"
-        android:importantForAccessibility="noHideDescendants">
-        <TextView android:id="@+id/channelName"
-            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:textAppearance="?attr/textAppearanceTitleMedium" android:textColor="@color/ink" />
-        <TextView android:id="@+id/channelPercent" android:layout_marginStart="12dp"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:fontFeatureSettings="tnum" android:textColor="@color/accent" />
-    </LinearLayout>
-    <SeekBar android:id="@+id/channelLevel"
-        android:layout_width="match_parent" android:layout_height="48dp"
-        android:layout_marginHorizontal="8dp" android:paddingHorizontal="16dp"
-        android:thumbTint="@color/accent" android:progressTint="@color/accent"
-        android:progressBackgroundTint="@color/handle" android:saveEnabled="false" />
+    android:orientation="vertical" android:gravity="center_vertical"
+    android:paddingStart="12dp" android:paddingEnd="12dp">
+    <TextView android:id="@+id/channelName"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginHorizontal="12dp"
+        android:textAppearance="?attr/textAppearanceTitleMedium" android:textColor="@color/ink"
+        android:importantForAccessibility="no" />
+    <include android:id="@+id/volumeSlider" layout="@layout/volume_slider"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
 </LinearLayout>

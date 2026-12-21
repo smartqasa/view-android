@@ -1,16 +1,19 @@
 package com.smartqasa.view
 
+import android.content.DialogInterface
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.media.AudioManager
 import android.net.ConnectivityManager
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.ScrollView
+import android.widget.SeekBar
 import androidx.appcompat.app.AlertDialog
-import androidx.core.view.descendants
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import org.junit.runner.RunWith
@@ -22,8 +25,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -43,7 +49,9 @@ class VolumePreviewTest {
         val app = RuntimeEnvironment.getApplication()
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         val audio = app.getSystemService(AudioManager::class.java)
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 6, 0)
+        // Exercise a fully filled track and its contrasting in-track readout in light mode.
+        val media = if (size == "phone-light") audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) else 6
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, media, 0)
         audio.setStreamVolume(AudioManager.STREAM_ALARM, 5, 0)
         audio.setStreamVolume(AudioManager.STREAM_NOTIFICATION, 2, 0)
         val site = checkNotNull(Dashboard.forSetup("https://home.example.org"))
@@ -76,12 +84,16 @@ class VolumePreviewTest {
             val widthSpec = if (requested > 0) {
                 MeasureSpec.makeMeasureSpec(requested, MeasureSpec.EXACTLY)
             } else MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST)
-            decor.measure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST))
-            decor.layout(0, 0, decor.measuredWidth, decor.measuredHeight)
-            assertTrue(decor.width in 1..width && decor.height in 1..height)
+            val done = checkNotNull(dialog.getButton(DialogInterface.BUTTON_POSITIVE))
+            fun layoutDialog() {
+                decor.measure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST))
+                decor.layout(0, 0, decor.measuredWidth, decor.measuredHeight)
+                assertTrue(decor.width in 1..width && decor.height in 1..height)
+                assertTrue(done.isShown && done.isEnabled && done.width > 0 && done.height > 0)
+            }
+            layoutDialog()
             val panel = checkNotNull(dialog.findViewById<ScrollView>(R.id.volumePanel))
             assertTrue(panel.isShown && panel.width > 0 && panel.height > 0)
-            assertTrue(decor.descendants.filterIsInstance<Button>().any { it.isShown && it.height > 0 })
             // The native window manager normally composites these two windows.
             fun render(name: String) {
                 page.draw(canvas)
@@ -93,10 +105,43 @@ class VolumePreviewTest {
                 save(frame, name)
             }
             render("$size-dialog")
+            val channels = checkNotNull(panel.findViewById<ViewGroup>(R.id.channels))
+            val first = channels.getChildAt(0)
+            val slider = checkNotNull(first.findViewById<SeekBar>(R.id.channelLevel))
+            val increase = checkNotNull(first.findViewById<View>(R.id.channelIncrease))
+            val percent = checkNotNull(first.findViewById<View>(R.id.channelPercent))
+            assertTrue(slider.isShown && slider.width > 0 && slider.height > 0)
+            val initial = slider.progress
+            val loop = shadowOf(Looper.getMainLooper())
+            val downTime = SystemClock.uptimeMillis()
+            fun touch(action: Int) {
+                val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
+                    slider.width * .72f, slider.height / 2f, 0)
+                try {
+                    assertTrue(slider.dispatchTouchEvent(event))
+                } finally {
+                    event.recycle()
+                }
+            }
+            touch(MotionEvent.ACTION_DOWN)
+            loop.idleFor(40, TimeUnit.MILLISECONDS)
+            touch(MotionEvent.ACTION_UP)
+            loop.idleFor(200, TimeUnit.MILLISECONDS)
+            layoutDialog()
+            assertEquals(initial, slider.progress)
+            assertTrue(increase.isShown)
+            assertFalse(percent.isShown)
+            render("$size-active")
+
+            loop.idleFor(1800, TimeUnit.MILLISECONDS)
+            layoutDialog()
+            assertFalse(increase.isShown)
+            assertTrue(percent.isShown)
             val content = panel.getChildAt(0)
             if (content.height > panel.height) {
                 panel.scrollTo(0, content.height)
                 assertTrue(content.bottom - panel.scrollY <= panel.height)
+                assertTrue(done.isShown && done.isEnabled)
                 render("$size-scrolled")
             }
             dialog.dismiss()

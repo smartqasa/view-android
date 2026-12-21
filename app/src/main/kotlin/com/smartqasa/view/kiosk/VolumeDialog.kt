@@ -2,11 +2,11 @@ package com.smartqasa.view.kiosk
 
 import android.content.Intent
 import android.database.ContentObserver
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.WindowManager
-import android.widget.SeekBar
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -14,17 +14,47 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.R
 import com.smartqasa.view.databinding.VolumeChannelBinding
 import com.smartqasa.view.databinding.VolumePanelBinding
+import com.smartqasa.view.databinding.VolumeSliderBinding
 import com.smartqasa.view.mobile.Outcome
+import java.text.NumberFormat
 
 /** One local editor. Levels belong to Android and can change together on the same output. */
 internal fun AppCompatActivity.showVolumeAdjustments(levels: Levels, protection: Protection) {
     val panel = VolumePanelBinding.inflate(layoutInflater)
+    val numbers = NumberFormat.getIntegerInstance(resources.configuration.locales[0])
     val dialog = MaterialAlertDialogBuilder(this)
+        .setBackground(GradientDrawable().apply {
+            cornerRadius = 28f * resources.displayMetrics.density
+            setColor(getColor(R.color.panel))
+        })
         .setTitle(R.string.volume_adjustments)
         .setView(panel.root)
         .setPositiveButton(R.string.volume_done, null)
         .create()
     val channels = linkedMapOf<Sound, VolumeChannelBinding>()
+
+    val noMute = mutableSetOf<Sound>()
+
+    fun VolumeSliderBinding.updateButtons(sound: Sound) {
+        val slider = channelLevel
+        val label = getString(sound.label)
+        val editing = slider.editing
+        channelPercent.isVisible = !editing
+        channelIncrease.isVisible = editing
+        channelIncrease.isEnabled = slider.isEnabled && slider.displayedLevel < slider.max
+        channelIncrease.alpha = if (channelIncrease.isEnabled) 1f else 0.4f
+        if (editing) {
+            channelStart.setImageResource(R.drawable.ic_volume_minus)
+            channelStart.contentDescription = getString(R.string.volume_decrease, label)
+            channelStart.isEnabled = slider.isEnabled && slider.displayedLevel > slider.min
+        } else {
+            val muted = levels.muted(sound)
+            channelStart.setImageResource(if (muted == true) R.drawable.ic_volume_muted else R.drawable.ic_volume_speaker)
+            channelStart.contentDescription = getString(if (muted == true) R.string.volume_unmute else R.string.volume_mute, label)
+            channelStart.isEnabled = slider.isEnabled && muted != null && sound !in noMute
+        }
+        channelStart.alpha = if (channelStart.isEnabled) 1f else 0.4f
+    }
 
     fun refresh() {
         var limited = false
@@ -34,7 +64,7 @@ internal fun AppCompatActivity.showVolumeAdjustments(levels: Levels, protection:
             row.root.isVisible = level != null
             if (level == null) continue
             count++
-            val slider = row.channelLevel
+            val slider = row.volumeSlider.channelLevel
             slider.isEnabled = !levels.restricted(sound)
             if (!slider.isEnabled) limited = true
             row.root.alpha = if (slider.isEnabled) 1f else 0.55f
@@ -43,7 +73,8 @@ internal fun AppCompatActivity.showVolumeAdjustments(levels: Levels, protection:
             slider.min = level.minimum
             slider.progress = level.current
             val value = getString(R.string.percent, level.percent)
-            row.channelPercent.text = value
+            row.volumeSlider.channelPercent.text = numbers.format(level.percent)
+            row.volumeSlider.updateButtons(sound)
             ViewCompat.setStateDescription(slider, value)
         }
         panel.volumeInfo.setText(when {
@@ -61,17 +92,30 @@ internal fun AppCompatActivity.showVolumeAdjustments(levels: Levels, protection:
         val row = VolumeChannelBinding.inflate(layoutInflater, panel.channels, true)
         channels[sound] = row
         row.channelName.setText(sound.label)
-        row.channelLevel.contentDescription = getString(sound.label)
-        row.channelLevel.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
-                if (!fromUser || !dialog.isShowing || !bar.isEnabled) return
+        val controls = row.volumeSlider
+        val slider = controls.channelLevel
+        slider.contentDescription = getString(sound.label)
+        slider.onDisplayChange = { controls.updateButtons(sound) }
+        slider.onCommit = { value ->
+            if (dialog.isShowing && slider.isEnabled) {
                 if (levels.apply(sound, value, steps = true) != Outcome.APPLIED) note(R.string.not_supported)
                 // Android can round, link or reject a change. Always show its actual readings.
                 refresh()
             }
-            override fun onStartTrackingTouch(bar: SeekBar) = Unit
-            override fun onStopTrackingTouch(bar: SeekBar) = Unit
-        })
+        }
+        controls.channelStart.setOnClickListener {
+            if (slider.editing) slider.step(-1)
+            else if (dialog.isShowing && slider.isEnabled) {
+                val muted = levels.muted(sound) ?: return@setOnClickListener
+                if (!levels.mute(sound, !muted)) {
+                    noMute.add(sound)
+                    note(R.string.not_supported)
+                }
+                refresh()
+            }
+        }
+        controls.channelIncrease.contentDescription = getString(R.string.volume_increase, getString(sound.label))
+        controls.channelIncrease.setOnClickListener { slider.step(1) }
     }
     panel.accessibilitySetup.setOnClickListener {
         if (protection.locked) note(R.string.stop_first)

@@ -6,8 +6,10 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.SeekBar
@@ -18,6 +20,7 @@ import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.kiosk.AssistiveVolume
 import com.smartqasa.view.kiosk.Levels
+import com.smartqasa.view.kiosk.MusicVolumeSlider
 import com.smartqasa.view.kiosk.Sound
 import com.smartqasa.view.mobile.Outcome
 import org.junit.runner.RunWith
@@ -28,6 +31,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -61,7 +65,7 @@ class VolumeDialogTest {
         assertEquals(before[Sound.ALARM], levels.read(Sound.ALARM))
         checkNotNull(dialog.findViewById<ViewGroup>(R.id.channels)).let { rows ->
             val mediaRow = rows.getChildAt(0)
-            assertEquals(dialog.context.getString(R.string.percent, updated.percent),
+            assertEquals(updated.percent.toString(),
                 mediaRow.findViewById<TextView>(R.id.channelPercent).text)
         }
         for ((sound, bar) in bars) assertEquals(levels.read(sound)?.current, bar.progress, sound.name)
@@ -75,6 +79,60 @@ class VolumeDialogTest {
         assertFalse(dialog.isShowing)
         assertTrue(page.isShowing)
         assertEquals(2, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+    }
+
+    @Test fun previewsRelativeDragsCommitsOnReleaseAndCancelsWithoutWriting() = withSettings { _, levels ->
+        val dialog = openVolume()
+        val media = dialog.bars().getValue(Sound.MEDIA) as MusicVolumeSlider
+        val first = checkNotNull(dialog.findViewById<ViewGroup>(R.id.channels)).getChildAt(0)
+        val left = first.findViewById<View>(R.id.channelStart)
+        val right = first.findViewById<View>(R.id.channelIncrease)
+        media.layout(0, 0, 400, 48)
+        val start = media.progress
+        val down = SystemClock.uptimeMillis()
+        fun touch(action: Int, x: Float) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, 18f, 0)
+            try { assertTrue(media.dispatchTouchEvent(event)) } finally { event.recycle() }
+        }
+        touch(MotionEvent.ACTION_DOWN, 200f)
+        touch(MotionEvent.ACTION_MOVE, 280f)
+        val expected = start + media.max / 5
+        assertEquals(expected, media.displayedLevel)
+        assertEquals(start, levels.read(Sound.MEDIA)?.current)
+        touch(MotionEvent.ACTION_CANCEL, 280f)
+        assertEquals(start, media.displayedLevel)
+        assertEquals(start, levels.read(Sound.MEDIA)?.current)
+
+        touch(MotionEvent.ACTION_DOWN, 200f)
+        touch(MotionEvent.ACTION_MOVE, 280f)
+        touch(MotionEvent.ACTION_UP, 280f)
+        assertEquals(expected, levels.read(Sound.MEDIA)?.current)
+        assertTrue(right.isShown)
+        assertTrue(right.performClick())
+        assertEquals(expected + 1, levels.read(Sound.MEDIA)?.current)
+        assertTrue(left.performClick())
+        assertEquals(expected, levels.read(Sound.MEDIA)?.current)
+        shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+        assertFalse(right.isShown)
+        assertFalse(media.editing)
+        dialog.dismiss()
+    }
+
+    @Test fun speakerTogglesAndroidMuteWithoutChangingTheAlarm() = withSettings { _, levels ->
+        val dialog = openVolume()
+        val media = checkNotNull(dialog.findViewById<ViewGroup>(R.id.channels)).getChildAt(0)
+        val speaker = media.findViewById<View>(R.id.channelStart)
+        val alarm = levels.read(Sound.ALARM)
+        assertTrue(speaker.isEnabled)
+        assertEquals(false, levels.muted(Sound.MEDIA))
+        assertTrue(speaker.performClick())
+        assertEquals(true, levels.muted(Sound.MEDIA))
+        assertEquals("Unmute Media", speaker.contentDescription)
+        assertTrue(speaker.performClick())
+        assertEquals(false, levels.muted(Sound.MEDIA))
+        assertEquals(alarm, levels.read(Sound.ALARM))
+        assertFalse(levels.mute(Sound.ASSISTANT, true))
+        dialog.dismiss()
     }
 
     @Test fun nativeStepsCanExceedOneHundredButPercentagesCannot() = withSettings { audio, levels ->

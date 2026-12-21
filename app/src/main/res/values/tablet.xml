@@ -35,7 +35,11 @@
     <string name="volume_dtmf">Dial pad tones</string>
     <string name="volume_access">Accessibility speech</string>
     <string name="volume_assistant">Assistant</string>
-    <string name="volume_detail">Changes apply immediately across apps. Android may link some levels.</string>
+    <string name="volume_detail">Drag to adjust or tap for − and +. Android may link some levels.</string>
+    <string name="volume_mute">Mute %1$s</string>
+    <string name="volume_unmute">Unmute %1$s</string>
+    <string name="volume_decrease">Decrease %1$s</string>
+    <string name="volume_increase">Increase %1$s</string>
     <string name="apply_value">Apply</string>
     <string name="not_supported">Android couldn’t apply this change. Check device permissions and sound or administrator settings.</string>
     <string name="screen_black">Blank display</string>

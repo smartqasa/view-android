@@ -1,0 +1,21 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:layoutDirection="ltr">
+    <ImageButton android:id="@+id/channelStart"
+        android:layout_width="44dp" android:layout_height="48dp"
+        android:padding="0dp" android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_volume_speaker" android:contentDescription="@string/volume_mute" />
+    <com.smartqasa.view.kiosk.MusicVolumeSlider android:id="@+id/channelLevel"
+        android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
+        android:padding="0dp" android:background="@null" android:thumb="@null"
+        android:progressDrawable="@null" android:saveEnabled="false" />
+    <TextView android:id="@+id/channelPercent"
+        android:layout_width="44dp" android:layout_height="wrap_content"
+        android:gravity="center" android:textSize="14sp" android:fontFeatureSettings="tnum"
+        android:textColor="@color/secondary_text" android:importantForAccessibility="no" />
+    <ImageButton android:id="@+id/channelIncrease" android:visibility="gone"
+        android:layout_width="44dp" android:layout_height="48dp"
+        android:padding="0dp" android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_volume_plus" android:contentDescription="@string/volume_increase" />
+</LinearLayout>

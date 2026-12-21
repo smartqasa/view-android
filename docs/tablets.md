@@ -61,7 +61,7 @@ View checks the front camera only while the signed-in Dash screensaver is visibl
 
 ## Sound choices
 
-Open **Device settings → Volume adjustments** to see all adjustable channels together. Drag a slider to change the volume immediately across apps. Tap **Done** to return to Device settings. Opening the popup leaves the current levels unchanged.
+Open **Device settings → Volume adjustments** to see all adjustable channels together. The sliders work like the Music panel. Drag from anywhere on the bar and release to apply the new level. Tap the bar to reveal **−** and **+** for single Android steps. Tap the speaker to mute or unmute where Android allows it. Tap **Done** to return to Device settings.
 
 Use **Media** for dashboard sounds and spoken Assist replies in Home Assistant. Use **Alarms** for the phone finder. Depending on the device, the popup also includes notifications, ringtone, voice calls, system sounds and dial pad tones. Android may link several sliders or limit them during Do Not Disturb. Android reserves changes to its separate Assistant channel for apps with system audio routing privileges, so View omits that slider.
 
@@ -108,6 +108,8 @@ If an older View installation started a permitted session and recorded it, **End
 
 ## Return to the normal launcher offline
 
+- For a temporary exit, open **View settings**, enter the PIN if prompted and choose **Exit View** at the bottom of the drawer. This pauses View Managed’s own Kiosk protection until View reopens. If View is the default Home app, it opens another installed launcher for this visit or opens Android’s Home settings. Your sign-in, PIN and default Home app stay in place. Pressing Home may reopen View.
+- To leave protection off after View reopens, turn off **Kiosk protection** before exiting.
 - Open **View settings** or press Android **Back**. When protected, you can also tap the top-left corner five times. Enter the PIN or recovery code, turn **Kiosk protection** off, confirm and authenticate again. This restores the previous policy and keeps the dashboard and PIN. An outside administrator must release externally managed sessions.
 - Choose **Change Home app** and pick the previous launcher. This leaves the display configured as Kiosk.
 - If the role dialog is unavailable, View tries Android Home or default-app settings. If neither can open, View offers to withdraw the Home entry. Verify another launcher is installed first. You can also use **Android Settings → Apps → Default apps → Home app**.

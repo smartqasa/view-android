@@ -65,6 +65,18 @@ internal class Levels(context: Context) {
             audio.getStreamMaxVolume(stream), audio.getStreamVolume(stream))
     }.getOrNull()
 
+    fun muted(sound: Sound): Boolean? = runCatching {
+        if (!sound.supported || !sound.adjustable || sound == Sound.CALL) return null
+        audio.isStreamMute(sound.stream)
+    }.getOrNull()
+
+    fun mute(sound: Sound, muted: Boolean): Boolean = runCatching {
+        if (restricted(sound) || read(sound) == null || this.muted(sound) == null) return false
+        val action = if (muted) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE
+        audio.adjustStreamVolume(sound.stream, action, 0)
+        this.muted(sound) == muted
+    }.getOrDefault(false)
+
     fun apply(sound: Sound, value: Int, steps: Boolean = false): Outcome {
         if (value < 0 || (!steps && value > 100)) return Outcome.DENIED
         if (!sound.adjustable) return Outcome.UNSUPPORTED
