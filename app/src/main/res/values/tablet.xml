@@ -6,8 +6,11 @@
     <string name="display_section">Display</string>
     <string name="messages_section">Notifications</string>
     <string name="remote_section">Home Assistant controls</string>
-    <string name="device_unavailable">Unavailable</string>
-    <string name="other_channels">More channels</string>
+    <string name="volume_adjustments">Volume adjustments</string>
+    <string name="volume_done">Done</string>
+    <string name="volume_fixed">Android doesn’t offer adjustable volume on this output.</string>
+    <string name="volume_limited">Do Not Disturb limits some volume controls.</string>
+    <string name="volume_access_setup">Set up accessibility speech</string>
     <string name="device_controls">Device settings</string>
     <string name="notifications">Home notifications</string>
     <string name="find_phone">Find my phone</string>
@@ -23,7 +26,6 @@
     <string name="volume_service_detail">Separates spoken accessibility feedback from other media so you can adjust its volume. View requests no accessibility events, screen content, key presses or gestures.</string>
     <string name="access_prompt">View uses Android’s accessibility service to separate spoken feedback from media volume across apps. The service receives no screen content, key presses or accessibility events and performs no gestures. It sends no data.\n\nView can adjust this volume locally. If you enable Remote volume, your home can also adjust it and, with status sharing on, see its level. You can turn the service off in Android Accessibility settings.</string>
     <string name="access_open">Agree and open settings</string>
-    <string name="volume">Volume</string>
     <string name="volume_media">Media</string>
     <string name="volume_ring">Ringtone</string>
     <string name="volume_notification">Notifications</string>
@@ -33,9 +35,7 @@
     <string name="volume_dtmf">Dial pad tones</string>
     <string name="volume_access">Accessibility speech</string>
     <string name="volume_assistant">Assistant</string>
-    <string name="volume_detail">This changes Android sound for all apps on the current audio output. Some channels move together. Low volume can silence alerts or alarms. Android may limit changes.</string>
-    <string name="volume_actual">%1$s · %2$d%%</string>
-    <string name="volume_unknown">%1$s · Unavailable</string>
+    <string name="volume_detail">Changes apply immediately across apps. Android may link some levels.</string>
     <string name="apply_value">Apply</string>
     <string name="not_supported">Android couldn’t apply this change. Check device permissions and sound or administrator settings.</string>
     <string name="screen_black">Blank display</string>

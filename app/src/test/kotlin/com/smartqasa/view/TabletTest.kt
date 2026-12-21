@@ -283,9 +283,9 @@ class TabletTest {
             if (view is android.view.ViewGroup) for (i in 0 until view.childCount) addAll(labels(view.getChildAt(i)))
         }
         val rows = labels(root)
-        assertTrue(rows.any { it.startsWith("Media") })
-        assertTrue(rows.any { it.startsWith("Alarms") })
-        assertTrue(rows.indexOfFirst { it.startsWith("Brightness") } > rows.indexOfFirst { it.startsWith("Alarms") })
+        assertEquals(1, rows.count { it == "Volume adjustments" })
+        assertFalse(rows.any { it in listOf("Volume", "More channels") || it.startsWith("Media") || it.startsWith("Alarms") })
+        assertTrue(rows.indexOfFirst { it.startsWith("Brightness") } > rows.indexOf("Volume adjustments"))
         assertTrue(rows.any { it.startsWith("Keep screen awake") })
         chooseSetting(R.id.settings_back, R.id.messageSettings)
         assertTrue(labels(root).any { it.startsWith("Find my phone") })

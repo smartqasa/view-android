@@ -15,8 +15,8 @@
     <string name="device_display_summary">Volume, display and wake on motion</string>
     <string name="system_percent">System · %1$d%%</string>
     <string name="use_system">Use system</string>
-    <string name="device_summary">Media, alarms and other volume controls</string>
-    <string name="device_location_summary">Volume, alarms and location for automations</string>
+    <string name="device_summary">@string/volume_adjustments</string>
+    <string name="device_location_summary">Volume adjustments and location sharing</string>
     <string name="kiosk_settings">Kiosk protection</string>
     <string name="kiosk_settings_summary">Off · Turn on to block swipe-down and other apps</string>
     <string name="reload_summary">Refresh the current page</string>

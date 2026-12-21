@@ -41,7 +41,7 @@ Choose **Device settings** for volume, brightness, keep-awake, motion wake, loca
 | Android wallpaper | Choose **Wallpaper picture** under **Display**, then **SmartQasa wallpaper** to apply it to the Android home screen, lock screen or both. | Choose the target and confirm. Restore a previous wallpaper in Android. |
 | Wake on motion | Signals movement to the active Dash screensaver. | **Use front camera** is the suggested choice. Requires your consent and Android camera permission. Choose **Tap only** to decline. To change your choice later, open **Device settings → Display**. |
 | Blank display | Covers View with black at 1% requested brightness. Tap or request **Dashboard** to return. With matching View and Dash releases, **Dashboard** also wakes an active Dash screensaver, even with motion detection off. Older releases only remove View’s black cover. | Keeps Android awake. Blanking stops motion detection. It cannot power down hardware, unlock Android or wake a sleeping device. |
-| Sound | Adjust Android output levels in Phone or Kiosk. | Manual changes affect all apps using the same output. Android can link, round, limit or deny levels. Assistant volume is read-only on supported devices. |
+| Volume adjustments | Open the volume sliders in any View app. | Changes affect all apps using the same output. Android can link, round, limit or deny levels. Assistant volume is read-only on supported devices. |
 | Home notifications and Find my phone | Receive text alerts or a short alarm on a connected device. | Separate choices with Android notification permission. See [Managed defaults](#managed-tablet-permissions). For background delivery, use HTTPS or [approve local HTTP](../home-assistant/README.md#text-notifications-and-find-my-phone) on a trusted network. |
 | [Software updates](updates.md) | Install signed Stable or Beta releases locally, overnight or from Home Assistant. | Android 12+ Device Owner kiosk. The overnight schedule starts selected on a new setup. |
 | Browser recovery | Replaces a crashed or unresponsive Kiosk browser. Connection retries work independently of this setting. | On for new tablets. A stalled probe times out after 60 seconds. On API 29+ View can request renderer termination. |
@@ -61,11 +61,11 @@ View checks the front camera only while the signed-in Dash screensaver is visibl
 
 ## Sound choices
 
-Use **Media** for dashboard sounds and spoken Assist replies. Use **Alarms** for the phone finder. These are usually the only channels a dedicated tablet needs. Neither needs Accessibility access.
+Open **Device settings → Volume adjustments** to see all adjustable channels together. Drag a slider to change the volume immediately across apps. Tap **Done** to return to Device settings. Opening the popup leaves the current levels unchanged.
 
-**More channels** lists notifications, ringtone, system sounds, voice calls, dial pad tones, accessibility speech and Assistant. Use these only if you rely on the corresponding Android feature. Some tablets lack telephony or combine several channels. The Assistant stream requires API 37+ and device support. It is separate from View's Assist playback.
+Use **Media** for dashboard sounds and spoken Assist replies in Home Assistant. Use **Alarms** for the phone finder. Depending on the device, the popup also includes notifications, ringtone, voice calls, system sounds and dial pad tones. Android may link several sliders or limit them during Do Not Disturb. Android reserves changes to its separate Assistant channel for apps with system audio routing privileges, so View omits that slider.
 
-Only **Accessibility speech** offers to open Android Accessibility settings. Enabling the [audio service](https://developer.android.com/guide/topics/ui/accessibility/views/service) can separate spoken feedback from media system-wide. View requests no accessibility events, window content, key interception or gestures. Disable it in Android settings when no longer needed. Android can restrict this option on sideloaded apps.
+Choose **Set up accessibility speech** to open Android Accessibility settings. Enabling the [audio service](https://developer.android.com/guide/topics/ui/accessibility/views/service) can separate spoken feedback from media system-wide and adds the **Accessibility speech** slider on supported devices. View requests no accessibility events, window content, key interception or gestures. Disable it in Android settings when no longer needed. Android can restrict this option on sideloaded apps.
 
 ## Other apps on the tablet
 

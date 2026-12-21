@@ -1,0 +1,21 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/volumePanel"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:clipToPadding="false" android:scrollbars="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingTop="12dp" android:paddingBottom="4dp">
+        <LinearLayout android:id="@+id/channels"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" />
+        <TextView android:id="@+id/volumeInfo"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginHorizontal="24dp" android:layout_marginTop="6dp"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="@color/secondary_text" android:text="@string/volume_detail" />
+        <Button android:id="@+id/accessibilitySetup"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginHorizontal="12dp" android:minHeight="48dp"
+            android:text="@string/volume_access_setup" android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

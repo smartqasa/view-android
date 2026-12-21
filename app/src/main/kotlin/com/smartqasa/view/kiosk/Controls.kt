@@ -212,22 +212,14 @@ internal class Controls(
                 registered -> R.string.device_location_summary
                 else -> R.string.device_summary
             }, R.drawable.ic_settings, R.id.deviceControls) {
-                section(R.string.volume)
-                for (sound in listOf(Sound.MEDIA, Sound.ALARM)) {
-                    val percent = levels.read(sound)?.percent
-                    row(sound.label, percent?.let { activity.getString(R.string.percent, it) }
-                        ?: label(R.string.device_unavailable)) { soundItem(sound).second() }
-                }
-                row(R.string.other_channels) {
-                    val others = Sound.entries.filter { it != Sound.MEDIA && it != Sound.ALARM && it.adjustable &&
-                        (it == Sound.ACCESSIBILITY || levels.read(it) != null) }
-                    activity.menu(R.string.other_channels, others.map(::soundItem))
+                row(R.string.volume_adjustments, id = R.id.volumeAdjustments) {
+                    activity.showVolumeAdjustments(levels, protection)
                 }
                 if (kiosk) {
                     section(R.string.display_section)
                     row(R.string.brightness, if (mode.brightness == 0) label(R.string.follow_system)
                         else activity.getString(R.string.percent, mode.brightness), R.id.brightnessSetting) {
-                        slider(R.string.brightness, mode.brightness, null) { setBrightness(it); refresh() }
+                        brightnessSlider(mode.brightness) { setBrightness(it); refresh() }
                     }
                     toggleRow(R.string.screen_awake, mode.keepAwake, R.id.keepAwake, R.string.awake_summary) {
                         save(saved.copy(display = mode.copy(keepAwake = !mode.keepAwake)))
@@ -470,80 +462,49 @@ internal class Controls(
         return Outcome.APPLIED
     }
 
-    private fun soundItem(sound: Sound): Pair<String, () -> Unit> {
-        val value = levels.read(sound)?.percent
-        val text = when {
-            value != null -> activity.getString(R.string.volume_actual, label(sound.label), value)
-            sound == Sound.ACCESSIBILITY && !AssistiveVolume.active -> label(sound.label)
-            else -> activity.getString(R.string.volume_unknown, label(sound.label))
-        }
-        return text to {
-            when {
-                sound == Sound.ACCESSIBILITY && !AssistiveVolume.active -> {
-                    if (protection.locked) activity.note(R.string.stop_first)
-                    else activity.confirm(R.string.volume_access, R.string.access_prompt, R.string.access_open) {
-                        runCatching { activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                            .onFailure { activity.note(R.string.not_supported) }
-                    }
-                }
-                value == null -> activity.note(R.string.not_supported)
-                else -> slider(sound.label, value, R.string.volume_detail) { level ->
-                    if (levels.apply(sound, level) != Outcome.APPLIED) activity.note(R.string.not_supported)
-                    page?.refresh()
-                }
-            }
-        }
-    }
-
-    private fun slider(title: Int, value: Int, info: Int?, apply: (Int) -> Unit) {
+    private fun brightnessSlider(value: Int, apply: (Int) -> Unit) {
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val pad = (24 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad / 2, pad, pad / 2)
         }
         val percent = TextView(activity).apply { textSize = 18f }
-        val brightness = title == R.string.brightness
         // Zero is the stored "follow Android" choice, never a manual brightness.
         // Opening and accepting the editor without moving the thumb must keep that choice.
         var selected = value
         val slider = SeekBar(activity).apply {
-            if (brightness) {
-                id = R.id.brightnessSlider
-                min = 1
-            }
+            id = R.id.brightnessSlider
+            min = 1
             max = 100
-            progress = if (brightness && value == 0) systemBrightness() else value
-            contentDescription = label(title)
+            progress = if (value == 0) systemBrightness() else value
+            contentDescription = label(R.string.brightness)
         }
-        percent.text = activity.getString(if (brightness && value == 0) R.string.system_percent
+        percent.text = activity.getString(if (value == 0) R.string.system_percent
             else R.string.percent, slider.progress)
         panel.addView(percent)
         panel.addView(slider, -1, (56 * activity.resources.displayMetrics.density).toInt())
-        if (info != null) panel.addView(TextView(activity).apply { setText(info) })
-        val builder = MaterialAlertDialogBuilder(activity).setTitle(title).setView(panel)
+        val editor = MaterialAlertDialogBuilder(activity).setTitle(R.string.brightness).setView(panel)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.apply_value) { _, _ -> apply(selected) }
-        if (brightness) builder.setNeutralButton(R.string.use_system) { _, _ -> apply(0) }
-        val editor = builder.create()
+            .setNeutralButton(R.string.use_system) { _, _ -> apply(0) }
+            .create()
         val settings = page?.window
-        if (brightness) editor.window?.viewBrightness(activity.window.attributes.screenBrightness)
+        editor.window?.viewBrightness(activity.window.attributes.screenBrightness)
         slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, user: Boolean) {
                 selected = progress
                 percent.text = activity.getString(R.string.percent, progress)
-                if (brightness) {
-                    // Preview in the two windows in front of the dashboard. Only Apply
-                    // changes its configuration, so Back and Cancel need no write.
-                    editor.window?.viewBrightness(progress / 100f)
-                    settings?.viewBrightness(progress / 100f)
-                }
+                // Preview in the two windows in front of the dashboard. Only Apply
+                // changes its configuration, so Back and Cancel need no write.
+                editor.window?.viewBrightness(progress / 100f)
+                settings?.viewBrightness(progress / 100f)
             }
             override fun onStartTrackingTouch(bar: SeekBar) = Unit
             override fun onStopTrackingTouch(bar: SeekBar) = Unit
         })
         editor.show()
         editor.inControls(activity) {
-            if (brightness) settings?.viewBrightness(activity.window.attributes.screenBrightness)
+            settings?.viewBrightness(activity.window.attributes.screenBrightness)
         }
     }
 

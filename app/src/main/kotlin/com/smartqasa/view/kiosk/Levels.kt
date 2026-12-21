@@ -52,6 +52,12 @@ internal class Levels(context: Context) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val policy = context.getSystemService(NotificationManager::class.java)
 
+    fun restricted(sound: Sound) = when (sound) {
+        Sound.RING, Sound.NOTIFICATION, Sound.SYSTEM ->
+            policy.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        else -> false
+    }
+
     fun read(sound: Sound): Level? = runCatching {
         if (!sound.supported || audio.isVolumeFixed) return null
         val stream = sound.stream
@@ -60,14 +66,13 @@ internal class Levels(context: Context) {
     }.getOrNull()
 
     fun apply(sound: Sound, value: Int, steps: Boolean = false): Outcome {
-        if (value !in 0..100) return Outcome.DENIED
+        if (value < 0 || (!steps && value > 100)) return Outcome.DENIED
         if (!sound.adjustable) return Outcome.UNSUPPORTED
         val range = read(sound) ?: return Outcome.UNSUPPORTED
         val target = if (steps) value.coerceIn(range.minimum, range.maximum) else range.index(value)
         return try {
             // Never request notification-policy access or change the ringer mode directly.
-            if (policy.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL &&
-                sound in listOf(Sound.RING, Sound.NOTIFICATION, Sound.SYSTEM)) return Outcome.DENIED
+            if (restricted(sound)) return Outcome.DENIED
             if (range.current != target) audio.setStreamVolume(sound.stream, target, 0)
             if (read(sound)?.current == target) Outcome.APPLIED else Outcome.DENIED
         } catch (_: SecurityException) { Outcome.DENIED }

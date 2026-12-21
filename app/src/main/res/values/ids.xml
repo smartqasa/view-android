@@ -47,6 +47,7 @@
     <item type="id" name="reportDetail" />
     <item type="id" name="settings_close" />
     <item type="id" name="deviceControls" />
+    <item type="id" name="volumeAdjustments" />
     <item type="id" name="kioskMode" />
     <item type="id" name="brightnessSetting" />
     <item type="id" name="brightnessSlider" />
