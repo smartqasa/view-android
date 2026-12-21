@@ -61,3 +61,7 @@ internal fun chooseSetting(vararg ids: Int) {
         item.performClick()
     }
 }
+
+internal fun MainActivity.openPhoneDrawer() {
+    checkNotNull(findViewById<SettingsSwipeLayout>(R.id.swipeDashboard).openSettings).invoke()
+}

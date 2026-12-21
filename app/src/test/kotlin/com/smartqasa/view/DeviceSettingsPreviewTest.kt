@@ -58,7 +58,7 @@ class DeviceSettingsPreviewTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         if (kiosk) activity.unlockSettings()
-        else activity.findViewById<View>(R.id.settings).performClick()
+        else activity.openPhoneDrawer()
         val dialog = settingsPage()
         val root = checkNotNull(dialog.findViewById<ViewGroup>(R.id.device_settings_page))
         drawPage(activity, root, name)

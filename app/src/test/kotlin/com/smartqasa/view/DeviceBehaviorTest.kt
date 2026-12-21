@@ -131,7 +131,7 @@ class DeviceBehaviorTest {
         shadowOf(Looper.getMainLooper()).idle()
         screen.control(R.id.exitKiosk)
         assertFalse(enabled)
-        assertEquals(View.VISIBLE, screen.findViewById<View>(R.id.toolbar).visibility)
+        assertEquals(1, screen.findViewById<SettingsSwipeLayout>(R.id.swipeDashboard).childCount)
     }
 
     @Test fun emptySearchTimesOutAndManualEntryStaysAvailable() {
@@ -222,7 +222,7 @@ class DeviceBehaviorTest {
         val night = controller.configurationChange().get()
         checkPalette(night, false)
         assertEquals(0.5f, night.window.attributes.screenBrightness)
-        assertEquals(View.GONE, night.findViewById<View>(R.id.toolbar).visibility)
+        assertEquals(1, night.findViewById<SettingsSwipeLayout>(R.id.swipeDashboard).childCount)
         assertEquals(home.url, shadowOf(night.web()).lastLoadedUrl)
         assertEquals(1, night.findViewById<ViewGroup>(android.R.id.content).childCount)
         assertTrue(checkNotNull(prefs.read()).display.kiosk)

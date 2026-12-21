@@ -67,7 +67,7 @@ class PrivacyTest {
         checkPolicy(start)
         store.save(Configuration(home, DisplayMode()))
         val phone = launch()
-        phone.tap(R.id.settings)
+        phone.openPhoneDrawer()
         chooseSetting(R.id.helpPrivacy, R.id.privacyPolicy)
         checkPolicy(phone)
         assertEquals(home.url, store.read()?.dashboard?.url)
@@ -117,7 +117,7 @@ class PrivacyTest {
     @Test fun unavailableOrFailedRegistrationCannotOpenOrReplaceTheSavedHome() {
         store.save(Configuration(home, DisplayMode(), webhook = "existing", reports = false))
         val screen = launch()
-        screen.tap(R.id.settings)
+        screen.openPhoneDrawer()
         chooseSetting(R.id.dashboardSettings, R.id.changeServer)
         val draft = ViewModelProvider(screen)[SetupState::class.java]
         assertFalse(draft.reports)

@@ -66,10 +66,4 @@
         <item name="android:textColor">@color/secondary_text</item>
     </style>
 
-    <style name="ToolbarIcon">
-        <item name="android:layout_width">48dp</item>
-        <item name="android:layout_height">48dp</item>
-        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
-        <item name="android:scaleType">centerInside</item>
-    </style>
 </resources>

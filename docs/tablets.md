@@ -6,7 +6,7 @@ If View needs device-owner privileges for remote reboot or managed-device recove
 
 ## Device settings
 
-Swipe left from the middle of the right edge of the dashboard. On Android with gesture navigation, the rest of that edge remains available for Back. You can also tap the Phone toolbar settings icon or press Android **Back** in Kiosk mode. In Kiosk, enter the PIN or recovery code before the drawer appears. On a tablet without a PIN, [set one first](#protect-the-controls). Settings work offline.
+Swipe left from the middle of the right edge of the dashboard. On Android with gesture navigation, the rest of that edge remains available for Back. In Kiosk you can also press Android **Back**. Choose Kiosk during initial setup. Phone settings omit the dedicated display controls. In Kiosk, enter the PIN or recovery code before the drawer appears. On a tablet without a PIN, [set one first](#protect-the-controls). Settings work offline.
 
 Select a category in the right drawer to open its full-screen settings. Back returns to the drawer. Swipe it right, tap outside it or press Back to close it. The next kiosk session requires a fresh unlock. A focused kiosk settings page closes after one minute of inactivity.
 
@@ -14,7 +14,7 @@ Choose **Device settings** for sound, location and device ownership, **Display a
 
 | Feature | What it does | Limits and defaults |
 | --- | --- | --- |
-| Full screen | Hides the toolbar and system bars in Kiosk. | System navigation can reappear. |
+| Full screen | Hides the system bars in Kiosk. | System navigation can reappear. |
 | Keep screen awake | Prevents Android sleep while the dashboard is visible. | On by default in Kiosk. Turning it off uses Android's timeout. |
 | Brightness | Sets View's window brightness from 1 to 100%. | Zero restores Android brightness. Other apps keep their settings. |
 | Screensaver | Shows the home's Essentials clock after five idle minutes. Choose Off or 1, 2, 5, 10, 15, 30 or 60 minutes. Tap to return. | Keep the display awake so Android does not sleep first. The local clock works without Essentials or a connection. |

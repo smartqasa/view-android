@@ -44,10 +44,10 @@ View follows your device’s light or dark setting and uses SmartQasa Dash’s d
 
 | Mode | Controls |
 | --- | --- |
-| **Phone** | Tap the roof to open your saved dashboard. The toolbar also has sign-in help, reload and settings. Android Back follows page history and exits at the beginning. Tap an outside HTTPS link to confirm opening it in another app. |
+| **Phone** | Swipe left from the middle of the right edge to open settings, reload the page or return to the saved dashboard. Sign-in help is under **Help & privacy**. Android Back follows page history and exits at the beginning. Tap an outside HTTPS link to confirm opening it in another app. |
 | **Kiosk** | Full screen with optional keep-awake and window brightness. Swipe left from the middle of the right edge or press Android **Back**, then open **Kiosk mode → Exit to phone mode**. These controls work offline. |
 
-**Set the kiosk PIN before leaving a tablet unattended.** Swipe left from the right edge, choose a 4–10 digit PIN and save the recovery code. Restricting other apps requires Android managed lock task. Use a dedicated, non-admin Home Assistant account. Both modes share the same signed-in session. Switching modes leaves the account signed in. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
+**Set the kiosk PIN before leaving a tablet unattended.** Swipe left from the right edge, choose a 4–10 digit PIN and save the recovery code. Restricting other apps requires Android managed lock task. Use a dedicated, non-admin Home Assistant account. Both modes share the same signed-in session. Exiting Kiosk keeps your sign-in. Choose Kiosk during initial setup. Phone settings do not offer a mode switch. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
 
 ### Assist and device status
 
@@ -59,7 +59,7 @@ A registered device can report battery, charging, screen activity, display mode 
 
 ### Device settings
 
-Swipe left from the middle of the right edge to open the **View settings** drawer. You can also tap Settings on the Phone toolbar or use Android **Back** in Kiosk. Kiosk requires the PIN or recovery code before showing the drawer. Each category opens full screen. Back returns to the drawer, then closes it. You can also swipe the drawer right or tap outside it.
+Swipe left from the middle of the right edge to open the **View settings** drawer. In Kiosk you can also use Android **Back**. Kiosk requires the PIN or recovery code before showing the drawer. Each category opens full screen. Back returns to the drawer, then closes it. You can also swipe the drawer right or tap outside it.
 
 The default kiosk screensaver starts after five idle minutes. It uses your home's SmartQasa Essentials clock when available and a built-in clock offline. Tap to wake. Motion wake needs your consent and front camera permission.
 

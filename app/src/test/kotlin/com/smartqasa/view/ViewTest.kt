@@ -89,8 +89,8 @@ class ViewTest {
     @Test fun modeComesFirstWithNoConnectionControlsOrPermissions() {
         val screen = launch()
         assertNull(shadowOf(screen).lastRequestedPermission)
-        for (id in listOf(R.id.search, R.id.address, R.id.brightness, R.id.help, R.id.keepAwake,
-            R.id.open, R.id.homes, R.id.login, R.id.settings)) {
+        for (id in listOf(R.id.search, R.id.address, R.id.help,
+            R.id.open, R.id.homes, R.id.login, R.id.swipeDashboard)) {
             assertNull(screen.findViewById<View>(id))
         }
         assertTrue(screen.findViewById<View>(R.id.phone).contentDescription.startsWith("Phone."))
@@ -130,42 +130,42 @@ class ViewTest {
         assertTrue(screen.findViewById<View>(R.id.kiosk).isSelected)
     }
 
-    @Test fun settingsCannotEnterKioskOnCancelAndRememberAcceptedMode() {
+    @Test fun phoneUsesTheWholeSafeAreaAndItsDrawerNeverOffersKiosk() {
         store.save(Configuration(home, DisplayMode()))
         val screen = launch()
-        screen.tap(R.id.settings)
-        val first = settingsPage()
-        chooseSetting(R.id.kioskMode, R.id.kiosk)
-        dialog().cancel()
-        assertFalse(first.findViewById<View>(R.id.open)!!.isVisible)
-        first.onBackPressedDispatcher.onBackPressed()
-        first.dismiss()
+        val dashboard = screen.findViewById<SettingsSwipeLayout>(R.id.swipeDashboard)
+        assertEquals(1, dashboard.childCount)
+        assertEquals(android.view.ViewGroup.LayoutParams.MATCH_PARENT, dashboard.getChildAt(0).layoutParams.height)
+        val bars = androidx.core.graphics.Insets.of(12, 60, 8, 30)
+        val edges = androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars(), bars).build()
+        val remaining = androidx.core.view.ViewCompat.dispatchApplyWindowInsets(dashboard, edges)
+        assertTrue(remaining.isConsumed)
+        assertEquals(listOf(12, 60, 8, 30), listOf(dashboard.paddingLeft, dashboard.paddingTop,
+            dashboard.paddingRight, dashboard.paddingBottom))
+        screen.openPhoneDrawer()
+        val menu = settingsPage()
+        for (id in listOf(R.id.kioskMode, R.id.kiosk, R.id.powerSettings, R.id.remoteSettings,
+            R.id.saverSettings, R.id.pinSettings, R.id.homeApp)) assertNull(menu.findViewById<View>(id))
+        assertNotNull(menu.findViewById<View>(R.id.returnHome))
+        assertNotNull(menu.findViewById<View>(R.id.messageSettings))
+        assertNotNull(menu.findViewById<View>(R.id.dashboardSettings))
+        chooseSetting(R.id.reload)
+        assertFalse(menu.isShowing)
         assertFalse(checkNotNull(store.read()).display.kiosk)
-        screen.tap(R.id.settings)
-        val second = settingsPage()
-        chooseSetting(R.id.kioskMode, R.id.kiosk)
-        dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        second.findViewById<View>(R.id.open)!!.performClick()
-        assertTrue(checkNotNull(store.read()).display.kiosk)
-        val again = launch()
-        assertEquals(View.GONE, again.findViewById<View>(R.id.toolbar).visibility)
-        assertNull(again.findViewById<View>(R.id.kiosk))
     }
 
-    @Test fun switchingToKioskOffersMotionOnceAndHonorsTapOnlyAndExistingTimer() {
+    @Test fun newKioskOffersMotionOnceAndHonorsTapOnlyAndExistingTimer() {
         val app = RuntimeEnvironment.getApplication()
         app.addFrontCamera()
         val tablet = app.getSharedPreferences("tablet", 0)
         fun enterKiosk(): MainActivity {
-            store.save(Configuration(home, DisplayMode()))
             val screen = launch()
-            screen.tap(R.id.settings)
-            val settings = settingsPage()
-            chooseSetting(R.id.kioskMode, R.id.kiosk)
+            screen.tap(R.id.kiosk)
             dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            shadowOf(Looper.getMainLooper()).idle()
-            settings.findViewById<View>(R.id.open)!!.performClick()
+            val state = androidx.lifecycle.ViewModelProvider(screen)[com.smartqasa.view.connection.SetupState::class.java]
+            state.result = Configuration(home, checkNotNull(state.mode))
+            state.go(com.smartqasa.view.connection.Step.DONE)
             shadowOf(Looper.getMainLooper()).idle()
             return screen
         }
@@ -176,6 +176,7 @@ class ViewTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(tablet.getBoolean("motion", true))
         tablet.edit().putInt("minutes", 15).apply()
+        app.getSharedPreferences("view", 0).edit().clear().commit()
         val next = enterKiosk()
         assertFalse(dialog().isShowing)
         assertNull(shadowOf(next).lastRequestedPermission)
@@ -213,7 +214,7 @@ class ViewTest {
     @Test fun offlineReplacementLeavesWorkingHomeIntact() {
         store.save(Configuration(home, DisplayMode()))
         val screen = launch()
-        screen.tap(R.id.settings)
+        screen.openPhoneDrawer()
         chooseSetting(R.id.dashboardSettings, R.id.changeServer)
         shadowOf(screen.application).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         screen.tap(R.id.search)
@@ -257,7 +258,7 @@ class ViewTest {
         web.pushEntryToHistory("https://home.example.org/config")
         screen.onBackPressedDispatcher.onBackPressed()
         assertEquals(1, web.goBackInvocations)
-        screen.findViewById<View>(R.id.settings).performClick()
+        screen.openPhoneDrawer()
         chooseSetting(R.id.dashboardSettings)
         val page = settingsPage()
         assertNull(page.findViewById<View>(R.id.open))
@@ -286,7 +287,7 @@ class ViewTest {
     @Test fun dashboardValuesUseExplicitApplyAndStatusIsSeparateFromRegistration() {
         store.save(Configuration(home, DisplayMode(), webhook = "fixture", reports = true))
         val screen = launch()
-        screen.tap(R.id.settings)
+        screen.openPhoneDrawer()
         val settings = settingsPage()
         chooseSetting(R.id.dashboardSettings, R.id.reports)
         assertFalse(checkNotNull(store.read()).reports)
@@ -316,40 +317,12 @@ class ViewTest {
         assertTrue(settings.findViewById<View>(R.id.dashboardPath)!!.contentDescription.contains("/other"))
     }
 
-    @Test fun pendingKioskChoiceCanBeKeptOrDiscardedUsingUpBackOrClose() {
-        for (exit in listOf(R.id.settings_back, R.id.settings_close, 0)) {
-            store.save(Configuration(home, DisplayMode()))
-            val screen = launch()
-            screen.tap(R.id.settings)
-            val settings = settingsPage()
-            chooseSetting(R.id.kioskMode, R.id.kiosk)
-            dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            shadowOf(Looper.getMainLooper()).idle()
-            fun leave() {
-                if (exit == 0) settings.onBackPressedDispatcher.onBackPressed()
-                else settings.findViewById<View>(exit)!!.performClick()
-            }
-            leave()
-            dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
-            shadowOf(Looper.getMainLooper()).idle()
-            assertTrue(settings.findViewById<View>(R.id.open)!!.isVisible)
-            assertFalse(checkNotNull(store.read()).display.kiosk)
-            leave()
-            dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            settleDrawer()
-            assertFalse(checkNotNull(store.read()).display.kiosk)
-            if (exit == R.id.settings_close) assertFalse(settings.isShowing)
-            else assertNotNull(settings.findViewById<View>(R.id.dashboardSettings))
-            settings.dismiss()
-        }
-    }
-
     @Test fun offlineKioskKeepsHelpLocalAndBackProvidesAnExplicitExit() {
         val connectivity = RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager::class.java)
         shadowOf(connectivity).setActiveNetworkInfo(null)
         store.save(Configuration(home, DisplayMode(kiosk = true, brightness = 40)))
         val screen = launch()
-        assertEquals(View.GONE, screen.findViewById<View>(R.id.toolbar).visibility)
+        assertEquals(1, screen.findViewById<SettingsSwipeLayout>(R.id.swipeDashboard).childCount)
         assertEquals(screen.getString(R.string.offline), screen.findViewById<TextView>(R.id.problemTitle).text)
         assertEquals(0.4f, screen.window.attributes.screenBrightness)
         screen.findViewById<View>(R.id.retry).performClick()
@@ -368,7 +341,7 @@ class ViewTest {
         page.findViewById<View>(R.id.kioskMode)!!.performClick()
         page.findViewById<View>(R.id.exitKiosk)!!.performClick()
         assertFalse(checkNotNull(store.read()).display.kiosk)
-        assertEquals(View.VISIBLE, screen.findViewById<View>(R.id.toolbar).visibility)
+        assertEquals(1, screen.findViewById<SettingsSwipeLayout>(R.id.swipeDashboard).childCount)
         assertEquals(LayoutParams.BRIGHTNESS_OVERRIDE_NONE, screen.window.attributes.screenBrightness)
         assertEquals(0, screen.window.attributes.flags and LayoutParams.FLAG_KEEP_SCREEN_ON)
     }

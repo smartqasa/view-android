@@ -36,7 +36,6 @@ import com.google.android.material.sidesheet.SideSheetBehavior
 import com.google.android.material.sidesheet.SideSheetCallback
 import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.R
-import com.smartqasa.view.confirmDiscard
 import kotlin.math.roundToInt
 
 /** The entire modal window, including the drawer, is created only after authorization. */
@@ -55,7 +54,6 @@ internal class DeviceSettings(
     private val sheet = SideSheetBehavior<LinearLayout>()
     private var current: Int? = null
     private var indexScroll = 0
-    private var pendingEdit: (() -> Boolean)? = null
     // Only scheduled for a focused kiosk page. A child prompt cancels it until focus returns.
     private val timeout = Runnable { dismiss() }
     private fun text(size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
@@ -96,7 +94,7 @@ internal class DeviceSettings(
             close.setTextColor(context.getColor(R.color.accent))
             close.isAllCaps = false
             close.minHeight = dp(48)
-            close.setOnClickListener { leave(::hideDrawer) }
+            close.setOnClickListener { hideDrawer() }
             addView(close)
         }
         root.addView(bar, -1, -2)
@@ -159,21 +157,12 @@ internal class DeviceSettings(
 
     private fun back() {
         if (current == null) return hideDrawer()
-        leave {
-            current = null
-            pendingEdit = null
-            refresh()
-            scroll.post { scroll.scrollTo(0, indexScroll) }
-        }
-    }
-
-    private fun leave(action: () -> Unit) {
-        if (pendingEdit?.invoke() == true) host.confirmDiscard(action) else action()
+        current = null
+        refresh()
+        scroll.post { scroll.scrollTo(0, indexScroll) }
     }
 
     fun refresh() {
-        // Permission and confirmation dialogs return focus. Preserve in-progress edits.
-        if (pendingEdit != null) return
         val title = current ?: R.string.settings
         setTitle(title)
         heading.setText(title)
@@ -204,11 +193,6 @@ internal class DeviceSettings(
 
     fun link(title: Int, detail: Int, icon: Int, id: Int, action: () -> Unit) {
         if (current == null) item(title, "", id, icon, detail, action)
-    }
-
-    fun form(view: View, hasChanges: () -> Boolean) {
-        pendingEdit = hasChanges
-        list.addView(view, -1, -2)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

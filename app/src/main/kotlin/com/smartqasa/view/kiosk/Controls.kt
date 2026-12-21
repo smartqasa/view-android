@@ -98,7 +98,7 @@ internal class Controls(
     private val changeServer: () -> Unit,
     private val connection: (Int?) -> Unit,
     private val location: () -> Unit,
-    private val saveAndOpen: (Configuration) -> Unit,
+    private val reload: () -> Unit,
 ) {
     val levels = Levels(activity)
     private val routes = HomeRoutes(activity, activity.lifecycle)
@@ -224,28 +224,20 @@ internal class Controls(
                     }
                 }
             }
-            category(R.string.kiosk_settings, if (kiosk) R.string.kiosk_settings_summary else R.string.kiosk_start_summary,
+            if (kiosk) category(R.string.kiosk_settings, R.string.kiosk_settings_summary,
                 R.drawable.ic_kiosk, R.id.kioskMode) {
-                if (!kiosk) {
-                    val editor = form.mode(saved) {
-                        close()
-                        saveAndOpen(it)
-                    }
-                    form(editor.root) { editor.kiosk.isChecked }
-                } else {
-                    protection.settings(this)
-                    toggleRow(R.string.recovery, protection.recovery, detail = R.string.recovery_summary) {
-                        protection.chooseRecovery()
-                    }
-                    section(R.string.launcher_section)
-                    row(if (homeApp.isCurrent()) R.string.change_home else R.string.use_home, id = R.id.homeApp) {
-                        if (protection.locked) activity.note(R.string.stop_first)
-                        else { close(); homeApp.choose() }
-                    }
-                    row(R.string.exit_kiosk, id = R.id.exitKiosk) {
-                        if (protection.locked) activity.note(R.string.stop_first)
-                        else { close(); homeApp.requestExit() }
-                    }
+                protection.settings(this)
+                toggleRow(R.string.recovery, protection.recovery, detail = R.string.recovery_summary) {
+                    protection.chooseRecovery()
+                }
+                section(R.string.launcher_section)
+                row(if (homeApp.isCurrent()) R.string.change_home else R.string.use_home, id = R.id.homeApp) {
+                    if (protection.locked) activity.note(R.string.stop_first)
+                    else { close(); homeApp.choose() }
+                }
+                row(R.string.exit_kiosk, id = R.id.exitKiosk) {
+                    if (protection.locked) activity.note(R.string.stop_first)
+                    else { close(); homeApp.requestExit() }
                 }
             }
             category(R.string.messages_section, R.string.notifications_summary, R.drawable.ic_bell, R.id.messageSettings) {
@@ -309,7 +301,11 @@ internal class Controls(
                 row(R.string.privacy_policy, id = R.id.privacyPolicy) { activity.showPrivacyPolicy() }
                 if (!kiosk) row(R.string.clear_data, id = R.id.clear) { form.confirmReset() }
             }
-            if (kiosk) link(R.string.dashboard_home, R.string.return_summary, R.drawable.ic_dashboard, R.id.returnHome) {
+            if (!kiosk) link(R.string.reload, R.string.reload_summary, R.drawable.ic_refresh, R.id.reload) {
+                close()
+                reload()
+            }
+            link(R.string.dashboard_home, R.string.return_summary, R.drawable.ic_dashboard, R.id.returnHome) {
                 close()
                 dashboard()
             }

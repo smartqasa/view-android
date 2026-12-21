@@ -133,14 +133,13 @@ class MainActivity : AppCompatActivity() {
                 fromSettings(category) { setup.start(config, networkOnly = true) }
             },
             location = { fromSettings(R.id.deviceControls) { setup.start(config, locationOnly = true) } },
-            saveAndOpen = ::saveAndOpen)
+            reload = { web?.reload() ?: loadHome() })
         ui.root.openSettings = ::controls
 
-        ui.home.setOnClickListener { loadHome() }
-        ui.origin.setOnClickListener { loadHome() }
-        ui.reload.setOnClickListener { web?.reload() ?: loadHome() }
-        ui.help.setOnClickListener { signInHelp(inKiosk) }
-        ui.settings.setOnClickListener { controls() }
+        androidx.core.view.ViewCompat.addAccessibilityAction(ui.root, getString(R.string.settings)) { _, _ ->
+            controls()
+            true
+        }
         ui.retry.setOnClickListener {
             when {
                 issue == Problem.NETWORK && config?.needsSecurityChoice == true -> {
@@ -259,8 +258,6 @@ class MainActivity : AppCompatActivity() {
         LocationSharing.schedule(this, saved)
         Updates.schedule(this, saved)
         AlertService.sync(this, saved)
-        ui.toolbar.isVisible = !inKiosk
-        ui.origin.text = saved.dashboard.origin
         ui.options.setText(if (inKiosk) R.string.controls else R.string.settings)
         screen.configure(saved.display)
         RecoveryReceiver.watch(this, inKiosk && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
@@ -281,7 +278,6 @@ class MainActivity : AppCompatActivity() {
             return showProblem(Problem.NETWORK)
         }
         selected = home
-        ui.origin.text = home.origin
         if (home.local && !canReachLocalHomes()) return showProblem(Problem.PERMISSION)
         if (offline()) return showProblem(Problem.OFFLINE)
         val view = try {

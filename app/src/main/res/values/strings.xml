@@ -26,8 +26,6 @@
     <string name="display_mode">Display mode</string>
     <string name="phone">Phone</string>
     <string name="kiosk">Kiosk</string>
-    <string name="phone_info">Browse normally. Use Back to return to the previous page.</string>
-    <string name="kiosk_info">Swipe left from the right edge or press Android Back to open settings. The first time, set a PIN and save the recovery code. Use a non-admin account on shared screens.</string>
     <string name="use_home">Use View as Home app</string>
     <string name="change_home">Change Home app</string>
     <string name="choose_home_app">Choose Home app</string>

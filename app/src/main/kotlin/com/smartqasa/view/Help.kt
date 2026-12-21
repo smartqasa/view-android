@@ -20,7 +20,9 @@ fun ComponentActivity.fitScreen(root: View) {
     ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
         val safe = insets.getInsets(Type.systemBars() or Type.displayCutout() or Type.ime())
         view.updatePadding(left = safe.left, top = safe.top, right = safe.right, bottom = safe.bottom)
-        insets
+        // The dashboard has already been laid out inside these edges. Passing the
+        // same cutout and bars to WebView duplicates the page's CSS safe area.
+        if (root is SettingsSwipeLayout) androidx.core.view.WindowInsetsCompat.CONSUMED else insets
     }
     setContentView(root)
 }

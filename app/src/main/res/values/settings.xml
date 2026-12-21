@@ -19,7 +19,7 @@
     <string name="device_location_summary">Volume, alarms and location for automations</string>
     <string name="kiosk_settings">Kiosk mode</string>
     <string name="kiosk_settings_summary">PIN, lockdown, Home app and exit options</string>
-    <string name="kiosk_start_summary">Use View as a full-screen display</string>
+    <string name="reload_summary">Refresh the current page</string>
     <string name="notifications_summary">Home alerts and Find my phone</string>
     <string name="remote_settings">Remote administration</string>
     <string name="remote_summary">Allow Home Assistant to control this device</string>

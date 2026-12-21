@@ -7,11 +7,8 @@ import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.smartqasa.view.core.DisplayMode
-import com.smartqasa.view.databinding.ActivitySettingsBinding
 import com.smartqasa.view.databinding.DashboardPathBinding
 import com.smartqasa.view.kiosk.inControls
 
@@ -34,46 +31,6 @@ fun AppCompatActivity.confirmKiosk(accept: () -> Unit) {
 
 /** Settings edits stay on the saved origin. A different server requires fresh authentication. */
 class SetupForm(private val activity: AppCompatActivity) {
-    fun mode(saved: Configuration, onSave: (Configuration) -> Unit): ActivitySettingsBinding {
-        val ui = ActivitySettingsBinding.inflate(activity.layoutInflater)
-        val display = saved.display
-        with(ui) {
-            var confirmed = false
-            fun updateMode(active: Boolean) {
-                displayOptions.isVisible = active
-                open.isVisible = active
-                modeInfo.setText(if (active) R.string.kiosk_info else R.string.phone_info)
-            }
-            modes.check(R.id.phone)
-            updateMode(false)
-            modes.addOnButtonCheckedListener { _, id, checked ->
-                if (!checked) return@addOnButtonCheckedListener
-                if (id == R.id.kiosk && !confirmed) {
-                    modes.check(R.id.phone)
-                    activity.confirmKiosk {
-                        confirmed = true
-                        modes.check(R.id.kiosk)
-                    }
-                } else {
-                    confirmed = id == R.id.kiosk
-                    updateMode(confirmed)
-                }
-            }
-            keepAwake.isChecked = display.keepAwake
-            brightness.value = display.brightness.toFloat()
-            brightnessValue.text = brightnessLabel(brightness.value)
-            brightness.setLabelFormatter(::brightnessLabel)
-            brightness.addOnChangeListener { _, value, _ -> brightnessValue.text = brightnessLabel(value) }
-            open.setOnClickListener {
-                if (!confirmed || !kiosk.isChecked) return@setOnClickListener
-                val latest = SettingsStore(activity).read() ?: return@setOnClickListener
-                if (latest.dashboard.origin != saved.dashboard.origin || latest.display.kiosk) return@setOnClickListener
-                onSave(latest.copy(display = DisplayMode(true, keepAwake.isChecked, brightness.value.toInt())))
-            }
-        }
-        return ui
-    }
-
     fun path(saved: Configuration, apply: (Configuration) -> Unit) {
         val ui = DashboardPathBinding.inflate(activity.layoutInflater)
         val original = saved.dashboard.path
@@ -119,9 +76,6 @@ class SetupForm(private val activity: AppCompatActivity) {
             }
         }
     }
-
-    private fun brightnessLabel(value: Float) = if (value == 0f) activity.getString(R.string.follow_system)
-        else activity.getString(R.string.percent, value.toInt())
 
     fun confirmReset() {
         MaterialAlertDialogBuilder(activity)
