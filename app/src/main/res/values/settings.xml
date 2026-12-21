@@ -1,7 +1,23 @@
 <resources>
+    <item type="id" name="openSettings" />
+    <item type="id" name="sharingSettings" />
+    <item type="id" name="androidSettings" />
+    <string name="drawer_banner">SmartQasa View</string>
+    <string name="drawer_settings">Settings</string>
+    <string name="home_section">Home Assistant</string>
+    <string name="device_section">This device</string>
+    <string name="system_section">System</string>
+    <string name="android_settings">Android Settings</string>
+    <string name="android_settings_summary">Open Wi-Fi, Bluetooth and other Android settings.</string>
+    <string name="protection_summary">Manage lockdown, the PIN and the Home app.</string>
+    <string name="android_settings_unavailable">Android Settings isn’t available right now.</string>
+    <string name="display_sound">Display and sound</string>
+    <string name="sound_only">Sound</string>
+    <string name="sharing_settings">Status and location</string>
+    <string name="sharing_summary">Choose which device details and location to share.</string>
     <string name="settings_version">%1$s %2$s</string>
     <string name="dashboard_settings">Dashboard settings</string>
-    <string name="dashboard_summary">Server, dashboard path and device status</string>
+    <string name="dashboard_summary">Choose the server and the dashboard View opens.</string>
     <string name="home_server">Home Assistant server</string>
     <string name="path_label">Path</string>
     <string name="status_sharing">Device status</string>
@@ -11,24 +27,21 @@
     <string name="discard_title">Discard your changes?</string>
     <string name="keep_editing">Keep editing</string>
     <string name="discard_changes">Discard</string>
-    <string name="connection_summary">Home network and server addresses</string>
-    <string name="device_display_summary">Volume, display and wake on motion</string>
+    <string name="connection_summary">Set your home network and how View connects.</string>
+    <string name="device_display_summary">Adjust brightness, volume, wallpaper and motion wake.</string>
     <string name="system_percent">System · %1$d%%</string>
     <string name="use_system">Use system</string>
-    <string name="device_summary">@string/volume_adjustments</string>
-    <string name="device_location_summary">Volume adjustments and location sharing</string>
+    <string name="device_summary">Adjust volume and mute individual audio channels.</string>
     <string name="kiosk_settings">Kiosk protection</string>
     <string name="kiosk_settings_summary">Off · Turn on to block swipe-down and other apps</string>
-    <string name="reload_summary">Refresh the current page</string>
-    <string name="notifications_summary">Home alerts and Find my phone</string>
+    <string name="notifications_summary">Manage home alerts and Find my phone.</string>
     <string name="remote_settings">Remote administration</string>
-    <string name="remote_summary">Allow Home Assistant to control this device</string>
+    <string name="remote_summary">Choose what Home Assistant can control remotely.</string>
     <string name="help_privacy">Help and privacy</string>
-    <string name="help_summary">Sign-in help and privacy policy</string>
-    <string name="help_reset_summary">Sign-in help, privacy policy and local data</string>
-    <string name="return_summary">Open the saved dashboard again</string>
+    <string name="help_summary">Get sign-in help and read the privacy policy.</string>
+    <string name="help_reset_summary">Get sign-in help, review privacy or clear local data.</string>
+    <string name="return_summary">Go back to the saved dashboard.</string>
     <string name="exit_view">Exit View</string>
-    <string name="exit_summary">Close View and stay signed in</string>
     <string name="exit_protected_summary">Pause Kiosk protection until you reopen View</string>
     <string name="exit_restricted">Android couldn’t exit View. Check screen pinning and Kiosk protection.</string>
     <string name="launcher_section">Home app</string>

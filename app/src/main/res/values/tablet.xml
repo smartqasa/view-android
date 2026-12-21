@@ -11,7 +11,6 @@
     <string name="volume_fixed">Android doesn’t offer adjustable volume on this output.</string>
     <string name="volume_limited">Do Not Disturb limits some volume controls.</string>
     <string name="volume_access_setup">Set up accessibility speech</string>
-    <string name="device_controls">Device settings</string>
     <string name="notifications">Home notifications</string>
     <string name="find_phone">Find my phone</string>
     <string name="connect_alerts">Connect to your home</string>
@@ -102,7 +101,7 @@
     <string name="protection_pinned">Exit Android screen pinning first. Screen pinning does not secure the tablet.</string>
     <string name="protection_enabled">On · Swipe-down, Android navigation and other apps are blocked.</string>
     <string name="protection_disabled">Off · Your PIN protects View settings only. Turn on to block swipe-down and other apps.</string>
-    <string name="protection_drawer_unavailable">Unavailable · PIN and Home app settings</string>
+    <string name="protection_drawer_unavailable">Manage the PIN and Home app. Lockdown is unavailable.</string>
     <string name="protection_drawer_check">Check Android protection and access</string>
     <string name="protection_incomplete">Protection could not be verified. Tap to release the previous session.</string>
     <string name="protection_checking">Checking Android protection…</string>

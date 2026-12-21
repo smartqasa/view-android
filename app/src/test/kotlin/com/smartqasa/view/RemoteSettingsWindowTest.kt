@@ -108,7 +108,7 @@ class RemoteSettingsWindowTest {
     }
 
     @Test fun reversibleSettingsRefreshOpenRowsAndBothWindowsWithoutReusingOldCallbacks() = unlocked { page ->
-        chooseSetting(R.id.deviceControls)
+        chooseSetting(R.id.openSettings, R.id.deviceControls)
         val old = checkNotNull(page.findViewById<View>(R.id.keepAwake))
         send("brightness", 37)
         assertEquals(37, saved.display.brightness)
@@ -142,7 +142,7 @@ class RemoteSettingsWindowTest {
                     "maintenanceFocused", ReflectionHelpers.ClassParameter.from(Command::class.java, command)),
                     command.name)
             }
-            chooseSetting(R.id.deviceControls, R.id.brightnessSetting)
+            chooseSetting(R.id.openSettings, R.id.deviceControls, R.id.brightnessSetting)
             page.focus(false)
             send("brightness", 21)
             assertEquals(63, saved.display.brightness)
@@ -189,7 +189,7 @@ class RemoteSettingsWindowTest {
             getSharedPreferences("view_updates", 0).edit().putInt("session", 100)
                 .putLong("submitted", System.currentTimeMillis()).apply()
             page.refresh()
-            chooseSetting(R.id.viewUpdates)
+            chooseSetting(R.id.openSettings, R.id.viewUpdates)
             for (enabled in listOf(true, false)) {
                 send(if (enabled) "overnight_on" else "overnight_off")
                 assertEquals(enabled, saved.overnight)

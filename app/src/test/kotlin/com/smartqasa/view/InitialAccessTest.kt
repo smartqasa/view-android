@@ -93,7 +93,7 @@ class InitialAccessTest {
         assertTrue(alerts.enabled(saved, "messages"))
         assertFalse(alerts.permitted() || alerts.enabled(saved, "find"))
         if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
-        chooseSetting(R.id.messageSettings)
+        chooseSetting(R.id.openSettings, R.id.messageSettings)
         assertTrue(settingsPage().findViewById<View>(R.id.finderPermission).isShown)
     }
 
@@ -131,7 +131,7 @@ class InitialAccessTest {
         shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
         shadowOf(manager).setNetworkCapabilities(checkNotNull(manager.activeNetwork), caps)
         if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
-        chooseSetting(R.id.messageSettings, R.id.localAccess)
+        chooseSetting(R.id.openSettings, R.id.messageSettings, R.id.localAccess)
         assertFalse(checkNotNull(store.read()).localAccess)
         (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()

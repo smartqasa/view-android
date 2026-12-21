@@ -30,7 +30,7 @@
     <string name="offer_cloud">Also use Home Assistant Link for secure remote access and alerts\n%1$s</string>
     <string name="share_title">Use this device’s location for automations</string>
     <string name="share_detail">%1$s collects location to run Home Assistant automations. With “Allow all the time”, it also collects location in the background when the app is closed or not in use.</string>
-    <string name="share_destination">Home Assistant at %1$s receives coordinates and accuracy. Stop sharing anytime in Device settings.</string>
+    <string name="share_destination">Home Assistant at %1$s receives coordinates and accuracy. Stop sharing anytime in Status and location.</string>
     <string name="share_http">With HTTP, others on your home network could read or change your location. Away updates require HTTPS.</string>
     <string name="share_location">Share my location</string>
     <string name="skip_location">Do not share my location</string>

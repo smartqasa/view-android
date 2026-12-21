@@ -276,7 +276,7 @@ class TabletTest {
         val screen = controller.get()
         screen.unlockSettings()
         val page = settingsPage()
-        chooseSetting(R.id.deviceControls)
+        chooseSetting(R.id.openSettings, R.id.deviceControls)
         val root = checkNotNull(page.findViewById<android.view.ViewGroup>(R.id.device_settings_page))
         fun labels(view: android.view.View): List<String> = buildList {
             view.contentDescription?.let { add(it.toString()) }
@@ -316,7 +316,7 @@ class TabletTest {
         val activity = controller.get()
         val protection = Protection(activity) {}
         activity.unlockSettings()
-        chooseSetting(R.id.kioskMode)
+        chooseSetting(R.id.openSettings, R.id.kioskMode)
         val views = arrayListOf<android.view.View>()
         val window = checkNotNull(settingsPage().window)
         window.decorView.findViewsWithText(views, activity.getString(R.string.owner_recovery),

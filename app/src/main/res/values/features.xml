@@ -27,7 +27,7 @@
     <string name="maintenance_title">Allow remote maintenance?</string>
     <string name="maintenance_consent">Allow this home to restart View or clear its browser cache while View is open. Clearing the cache may reload your dashboard. Rebooting Android has a separate setting on managed tablets.</string>
     <string name="remote_reboot">Reboot Android</string>
-    <string name="admin_wait_status">To use remote administration, turn on Share with this home in Device settings.</string>
+    <string name="admin_wait_status">To use remote administration, turn on Share with this home in Status and location.</string>
     <string name="reboot_summary">Let this home restart the entire tablet.</string>
     <string name="reboot_allow">Allow an administrator of this home to reboot Android while View is open? This interrupts all apps on the tablet and may require a local unlock after restart.</string>
     <string name="awaiting_local">Selected at setup. Inactive until you allow Local HTTP access. Turn off to cancel.</string>

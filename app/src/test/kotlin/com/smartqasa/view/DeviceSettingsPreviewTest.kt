@@ -19,6 +19,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.util.ReflectionHelpers
+import com.smartqasa.view.kiosk.Controls
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -47,6 +49,24 @@ class DeviceSettingsPreviewTest {
     @Test @Config(qualifiers = "w411dp-h915dp-night-xhdpi")
     fun connectedDrawer() = draw("connected", kiosk = Product.kiosk, connected = true)
 
+    @Test @Config(qualifiers = "w411dp-h915dp-notnight-xhdpi")
+    fun connectedLight() = draw("connected-light", kiosk = Product.kiosk, connected = true)
+
+    @Test @Config(qualifiers = "w1024dp-h768dp-land-night-mdpi")
+    fun landscape() = draw("landscape", kiosk = Product.kiosk, connected = true)
+
+    @Test @Config(qualifiers = "w1024dp-h768dp-land-notnight-mdpi")
+    fun lightLandscape() = draw("light-landscape", kiosk = Product.kiosk, connected = true)
+
+    @Test @Config(qualifiers = "w800dp-h1200dp-port-night-mdpi")
+    fun portrait() = draw("portrait", kiosk = Product.kiosk, connected = true)
+
+    @Test @Config(qualifiers = "w800dp-h1200dp-port-notnight-mdpi")
+    fun portraitLight() = draw("light-portrait", kiosk = Product.kiosk, connected = true)
+
+    @Test @Config(qualifiers = "w390dp-h844dp-notnight-mdpi")
+    fun phoneSize() = draw("phone", kiosk = Product.kiosk, connected = true)
+
     private fun draw(name: String, kiosk: Boolean = true, connected: Boolean = false) {
         val app = RuntimeEnvironment.getApplication()
         val manager = app.getSystemService(ConnectivityManager::class.java)
@@ -69,20 +89,30 @@ class DeviceSettingsPreviewTest {
             credential = "fixture", installId = "fixture", beta = true))
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
+        if (connected) {
+            // The preview represents an administrator on a connected test home.
+            val eligible: ((Boolean) -> Unit) -> Unit = { it(true) }
+            val controls = ReflectionHelpers.getField<Controls>(activity, "device")
+            ReflectionHelpers.setField(controls, "androidSettingsAllowed", eligible)
+        }
         if (kiosk) activity.unlockSettings()
         else activity.openPhoneDrawer()
         val dialog = settingsPage()
         val root = checkNotNull(dialog.findViewById<ViewGroup>(R.id.device_settings_page))
         drawPage(activity, root, name)
         if (connected) {
-            assertEquals(Product.managed, root.findViewById<View>(R.id.tabletApps) != null)
             val ip = checkNotNull(root.findViewById<TextView>(R.id.device_ip))
             assertTrue(ip.text.endsWith("192.0.2.25"))
             assertTrue(root.findViewById<View>(R.id.exitView) != null)
+            chooseSetting(R.id.openSettings)
+            assertEquals(Product.managed, root.findViewById<View>(R.id.tabletApps) != null)
+            drawPage(activity, root, "index-$name")
             dialog.dismiss()
             controller.pause().stop().destroy()
             return
         }
+        chooseSetting(R.id.openSettings)
+        drawPage(activity, root, "index-$name")
         if (kiosk) {
             if (Product.managed) {
                 chooseSetting(R.id.viewUpdates)
@@ -102,12 +132,16 @@ class DeviceSettingsPreviewTest {
     private fun drawPage(activity: MainActivity, root: ViewGroup, name: String) {
         // Let Material fields finish moving the label above a pre-filled value.
         shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
-        val w = 822
-        val h = 1830
+        val (w, h) = when (name.substringAfterLast('-')) {
+            "landscape" -> 1024 to 768
+            "portrait" -> 800 to 1200
+            "phone" -> 390 to 844
+            else -> 822 to 1830
+        }
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         val width = root.measuredWidth
-        if (root.findViewById<View>(R.id.returnHome) != null) assertTrue(width in 1 until w)
+        if (root.findViewById<View>(R.id.openSettings) != null) assertTrue(width in 1 until w)
         else assertEquals(w, width)
         root.layout(0, 0, width, h)
         if (name == "connected") {

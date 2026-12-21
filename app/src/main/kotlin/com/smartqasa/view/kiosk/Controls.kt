@@ -106,6 +106,7 @@ internal class Controls(
     private val register: () -> Unit,
     private val retryRegistration: () -> Unit,
     private val signIn: () -> Unit,
+    private val androidSettingsAllowed: ((Boolean) -> Unit) -> Unit,
     private val reload: () -> Unit,
 ) {
     val levels = Levels(activity)
@@ -162,6 +163,13 @@ internal class Controls(
             val saved = read() ?: return@DeviceSettings
             val mode = saved.display
             val registered = saved.registered
+            drawerAction(R.string.reload, R.drawable.ic_refresh, R.id.reload) {
+                close()
+                reload()
+            }
+            drawerAction(R.string.exit_view, R.drawable.ic_exit, R.id.exitView,
+                if (protection.lock.managed) R.string.exit_protected_summary else 0) { exit(this) }
+            group(R.string.home_section)
             if (kiosk != Product.kiosk) {
                 val info = if (kiosk) R.string.legacy_display else R.string.legacy_personal
                 link(R.string.previous_configuration, info, R.drawable.ic_information, R.id.legacyProfile) {
@@ -200,18 +208,21 @@ internal class Controls(
                         page === this && isShowing && (!kiosk || !protection.locked)
                     }) { save(it); refresh() }
                 }
-                if (registered && !kiosk) statusRows(saved)
             }
             if (saved.canEditConnection) link(R.string.connection_security, R.string.connection_summary,
                 R.drawable.ic_connection, R.id.editNetwork) {
                 close()
                 connection(null)
             }
-            category(R.string.device_controls, when {
-                kiosk -> R.string.device_display_summary
-                registered -> R.string.device_location_summary
-                else -> R.string.device_summary
-            }, R.drawable.ic_settings, R.id.deviceControls) {
+            link(R.string.dashboard_home, R.string.return_summary, R.drawable.ic_dashboard, R.id.returnHome) {
+                close()
+                dashboard()
+            }
+
+            group(R.string.device_section)
+            category(if (kiosk) R.string.display_sound else R.string.sound_only,
+                if (kiosk) R.string.device_display_summary else R.string.device_summary,
+                R.drawable.ic_settings, R.id.deviceControls) {
                 row(R.string.volume_adjustments, id = R.id.volumeAdjustments) {
                     activity.showVolumeAdjustments(levels, protection)
                 }
@@ -227,50 +238,6 @@ internal class Controls(
                     }
                     if (Product.kiosk) tabletDisplayRows()
                     row(R.string.screen_black, id = R.id.blankDisplay) { close(); screen.blank() }
-                }
-                if (registered) {
-                    if (kiosk) statusRows(saved)
-                    section(R.string.automations_section)
-                    val state = when {
-                        !saved.shareLocation || !LocationSharing.permitted(activity) -> R.string.option_off
-                        !LocationSharing.enabled(saved) -> R.string.location_paused_label
-                        else -> R.string.option_on
-                    }
-                    row(R.string.location_option, label(state), R.id.locationSettings) {
-                        close()
-                        location()
-                    }
-                }
-                if (kiosk && ManagedDevice(activity).isOwner()) {
-                    section(R.string.management)
-                    row(R.string.device_owner, label(R.string.owner_active)) {
-                        MaterialAlertDialogBuilder(activity).setTitle(R.string.owner_active)
-                            .setMessage(R.string.owner_detail).setPositiveButton(R.string.close, null)
-                            .show().inControls(activity)
-                    }
-                }
-            }
-            if (kiosk && Product.managed) category(R.string.tablet_apps, R.string.tablet_apps_summary,
-                R.drawable.ic_settings, R.id.tabletApps) {
-                apps.rows(this)
-                packages.rows(this)
-            }
-            if (kiosk) category(R.string.kiosk_settings, when {
-                protection.lock.active -> R.string.protection_enabled
-                !protection.lock.owned || protection.lock.pinned -> R.string.protection_drawer_unavailable
-                protection.locked -> R.string.protection_drawer_check
-                else -> R.string.kiosk_settings_summary
-            },
-                R.drawable.ic_kiosk, R.id.kioskMode) {
-                protection.settings(this)
-                if (Product.kiosk) toggleRow(R.string.recovery, protection.recovery, detail = R.string.recovery_summary) {
-                    protection.chooseRecovery()
-                }
-                if (!Product.kiosk) return@category
-                section(R.string.launcher_section)
-                row(if (homeApp.isCurrent()) R.string.change_home else R.string.use_home, id = R.id.homeApp) {
-                    if (protection.locked) activity.note(R.string.stop_first)
-                    else { close(); homeApp.choose() }
                 }
             }
             category(R.string.messages_section, R.string.notifications_summary, R.drawable.ic_bell, R.id.messageSettings) {
@@ -309,6 +276,53 @@ internal class Controls(
                     }
                 }
                 if (blocked || finder && !options.audible()) row(R.string.finder_settings) { permissions() }
+            }
+            if (registered) category(R.string.sharing_settings, R.string.sharing_summary,
+                R.drawable.ic_location, R.id.sharingSettings) {
+                statusRows(saved)
+                section(R.string.automations_section)
+                val state = when {
+                    !saved.shareLocation || !LocationSharing.permitted(activity) -> R.string.option_off
+                    !LocationSharing.enabled(saved) -> R.string.location_paused_label
+                    else -> R.string.option_on
+                }
+                row(R.string.location_option, label(state), R.id.locationSettings) {
+                    close()
+                    location()
+                }
+            }
+
+            if (kiosk) group(R.string.management)
+            if (kiosk && Product.managed) category(R.string.tablet_apps, R.string.tablet_apps_summary,
+                R.drawable.ic_apps, R.id.tabletApps) {
+                apps.rows(this)
+                packages.rows(this)
+            }
+            if (kiosk) category(R.string.kiosk_settings, when {
+                protection.lock.active -> R.string.protection_enabled
+                !protection.lock.owned || protection.lock.pinned -> R.string.protection_drawer_unavailable
+                protection.locked -> R.string.protection_drawer_check
+                else -> R.string.kiosk_settings_summary
+            },
+                R.drawable.ic_kiosk, R.id.kioskMode) {
+                protection.settings(this)
+                if (Product.kiosk) toggleRow(R.string.recovery, protection.recovery, detail = R.string.recovery_summary) {
+                    protection.chooseRecovery()
+                }
+                if (ManagedDevice(activity).isOwner()) {
+                    section(R.string.management)
+                    row(R.string.device_owner, label(R.string.owner_active)) {
+                        MaterialAlertDialogBuilder(activity).setTitle(R.string.owner_active)
+                            .setMessage(R.string.owner_detail).setPositiveButton(R.string.close, null)
+                            .show().inControls(activity)
+                    }
+                }
+                if (!Product.kiosk) return@category
+                section(R.string.launcher_section)
+                row(if (homeApp.isCurrent()) R.string.change_home else R.string.use_home, id = R.id.homeApp) {
+                    if (protection.locked) activity.note(R.string.stop_first)
+                    else { close(); homeApp.choose() }
+                }
             }
             if (kiosk && Product.kiosk) category(R.string.remote_settings, R.string.remote_summary, R.drawable.ic_remote, R.id.remoteSettings) {
                 localRows(saved, R.id.remoteSettings)
@@ -415,26 +429,22 @@ internal class Controls(
                 save(it)
                 refresh()
             }
+            group(R.string.system_section)
+            systemSettings(androidSettingsAllowed) {
+                if (page === this && settingsFocused && !protection.pin.showing) {
+                    if (apps.openAndroidSettings()) close()
+                }
+            }
             category(R.string.help_privacy, if (kiosk) R.string.help_summary else R.string.help_reset_summary,
                 R.drawable.ic_information, R.id.helpPrivacy) {
                 row(R.string.help, id = R.id.help) { activity.signInHelp(kiosk).inControls(activity) }
                 row(R.string.privacy_policy, id = R.id.privacyPolicy) { activity.showPrivacyPolicy() }
                 if (!kiosk) row(R.string.clear_data, id = R.id.clear) { form.confirmReset() }
             }
-            link(R.string.reload, R.string.reload_summary, R.drawable.ic_refresh, R.id.reload) {
-                close()
-                reload()
-            }
-            link(R.string.dashboard_home, R.string.return_summary, R.drawable.ic_dashboard, R.id.returnHome) {
-                close()
-                dashboard()
-            }
-            link(R.string.exit_view, if (protection.lock.managed) R.string.exit_protected_summary
-                else R.string.exit_summary, R.drawable.ic_exit, R.id.exitView) { exit(this) }
         }.also { dialog ->
             dialog.setOnDismissListener { if (page === dialog) page = null }
             dialog.show()
-            category?.let { dialog.findViewById<android.view.View>(it)?.performClick() }
+            category?.let(dialog::openSetting)
         }
     }
 

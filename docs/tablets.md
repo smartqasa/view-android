@@ -25,13 +25,15 @@ On an HTTP-only home the selected remote features wait for **Local HTTP access**
 
 Updates, reconnections, home changes and re-registration do not reapply the initial selections. Beta.9 and beta.10 saved untouched and deliberately disabled switches identically, so Off stays off. Existing maintenance permission on those builds included reboot on managed devices. The first upgrade preserves that choice, then the switches work independently.
 
-## Device settings
+## View settings
 
 Choose **View settings** on the Home Assistant sidebar. An administrator can also use **Settings → Companion app**. If the site hides the sidebar, check **More → View settings** in Dash or press Android **Back** on the tablet. Use the native settings button while offline. Wake a sleeping display first.
 
-Select a category in the right drawer to open its full-screen settings. Back returns to the drawer. Swipe it right, tap outside it or press Back to close it. The next kiosk session requires a fresh unlock. A focused kiosk settings page closes after five minutes of inactivity.
+Choose **Settings** to open the full list, **Reload Dashboard** to refresh the current page, or **Exit View** to leave the app. The drawer footer shows the version and the current device IP when available. Back returns from a category to the list, then to the drawer. Swipe it right, tap outside it or press Back to close it. The next kiosk session requires a fresh unlock. A focused kiosk settings page closes after five minutes of inactivity.
 
-Choose **Device settings** for volume, brightness, keep-awake, motion wake, location and device ownership. Open **Kiosk protection** for Android restrictions, the PIN and Home app. Choose **Remote administration** for Home Assistant controls or **Software updates** for the [managed tablet updater](updates.md). Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
+Choose **Display and sound** for volume, brightness, keep-awake and motion wake. **Status and location** controls status reports and location sharing. Open **Kiosk protection** for Android restrictions, the PIN, Home app and device ownership. Choose **Remote administration** for Home Assistant controls or **Software updates** for the [managed tablet updater](updates.md). Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
+
+Under **System**, **Android Settings** opens the Android system settings on this device. The shortcut requires a connected Home Assistant administrator or active Dash Admin Mode. It uses the current unlocked session. On a protected managed tablet, the existing app return timer applies.
 
 | Feature | What it does | Limits and defaults |
 | --- | --- | --- |
@@ -39,7 +41,7 @@ Choose **Device settings** for volume, brightness, keep-awake, motion wake, loca
 | Keep screen awake | Prevents Android sleep while the dashboard is visible. | On by default in Kiosk. Turning it off uses Android's timeout. |
 | Brightness | Drag to preview 1–100%. Choose **Apply** to keep it or **Cancel** to restore the previous level. | **Use system** follows Android. The slider starts at the saved level or an estimate from Android. This affects only View. The Home Assistant slider uses 0 for System and 1–100 for an override. An unlocked View settings page also accepts brightness, volume, keep awake, browser recovery and automatic update changes. Close any open prompt first. |
 | Android wallpaper | Choose **Wallpaper picture** under **Display**, then **SmartQasa wallpaper** to apply it to the Android home screen, lock screen or both. | Choose the target and confirm. Restore a previous wallpaper in Android. |
-| Wake on motion | Signals movement to the active Dash screensaver. | **Use front camera** is the suggested choice. Requires your consent and Android camera permission. Choose **Tap only** to decline. To change your choice later, open **Device settings → Display**. |
+| Wake on motion | Signals movement to the active Dash screensaver. | **Use front camera** is the suggested choice. Requires your consent and Android camera permission. Choose **Tap only** to decline. To change your choice later, open **Settings → Display and sound**. |
 | Blank display | Covers View with black at 1% requested brightness. Tap or request **Dashboard** to return. With matching View and Dash releases, **Dashboard** also wakes an active Dash screensaver, even with motion detection off. Older releases only remove View’s black cover. | Keeps Android awake. Blanking stops motion detection. It cannot power down hardware, unlock Android or wake a sleeping device. |
 | Volume adjustments | Open the volume sliders in any View app. | Changes affect all apps using the same output. Android can link, round, limit or deny levels. Assistant volume is read-only on supported devices. |
 | Home notifications and Find my phone | Receive text alerts or a short alarm on a connected device. | Separate choices with Android notification permission. See [Managed defaults](#managed-tablet-permissions). For background delivery, use HTTPS or [approve local HTTP](../home-assistant/README.md#text-notifications-and-find-my-phone) on a trusted network. |
@@ -61,7 +63,7 @@ View checks the front camera only while the signed-in Dash screensaver is visibl
 
 ## Sound choices
 
-Open **Device settings → Volume adjustments** to see all adjustable channels together. The sliders work like the Music panel. Drag from anywhere on the bar and release to apply the new level. Tap the bar to reveal **−** and **+** for single Android steps. Tap the speaker to mute or unmute where Android allows it. Tap **Done** to return to Device settings.
+Open **Settings → Display and sound → Volume adjustments** to see all adjustable channels together. The sliders work like the Music panel. Drag from anywhere on the bar and release to apply the new level. Tap the bar to reveal **−** and **+** for single Android steps. Tap the speaker to mute or unmute where Android allows it. Tap **Done** to return to Display and sound.
 
 Use **Media** for dashboard sounds and spoken Assist replies in Home Assistant. Use **Alarms** for the phone finder. Depending on the device, the popup also includes notifications, ringtone, voice calls, system sounds and dial pad tones. Android may link several sliders or limit them during Do Not Disturb. Android reserves changes to its separate Assistant channel for apps with system audio routing privileges, so View omits that slider.
 
@@ -94,13 +96,13 @@ Use a single signed release APK up to 200 MiB. Credential-bearing links, private
 ## Protect the controls
 
 1. Open **View settings** before handing over the tablet. If no PIN exists, confirm the Android screen lock when configured, enter the same 4–10 digits twice, and privately save the 16-digit recovery code. Confirm you saved it, then enter the PIN to unlock settings. Without a screen lock, anyone holding the tablet can complete first setup. There is no default PIN. In **Kiosk protection**, changing the PIN replaces the recovery code. Removing the PIN closes settings and requires fresh setup on the next visit. To recover access, enter the recovery code without spaces in the PIN prompt. Five failed attempts impose a 30-second pause, increasing to five minutes after ten. View stores local verifiers protected by Android Keystore.
-2. In **View settings → Kiosk protection**, you can choose **Use View Kiosk as Home app** or **Use View Managed as Home app** and confirm in Android. Repeated Home requests reopen the saved dashboard in the existing activity. Android normally starts the selected launcher after unlock. Keep the original launcher installed. Installing either app or setting a PIN leaves the launcher unchanged.
+2. In **View settings → Settings → Kiosk protection**, you can choose **Use View Kiosk as Home app** or **Use View Managed as Home app** and confirm in Android. Repeated Home requests reopen the saved dashboard in the existing activity. Android normally starts the selected launcher after unlock. Keep the original launcher installed. Installing either app or setting a PIN leaves the launcher unchanged.
 3. Open **Kiosk protection**. The PIN secures View settings. Turning on the switch separately restricts the tablet to View using [Android lock task](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode). Confirm the warning, enter the PIN and verify **On** before handing over the tablet. Test both top corners, Home and Recents. Keep an independent recovery method.
 4. View must already be the Device Owner on Android 9 or newer. Other allowed apps are temporarily excluded. View disables notification shade, Quick Settings and Android navigation during the session. Screen pinning and externally controlled sessions do not qualify. On restart or update, View rechecks its own protection when the Kiosk dashboard resumes. Use the optional Home role or restart recovery for automatic launch.
 
 ## Allow an administrator to change protection
 
-On a managed tablet with a PIN and status sharing, open **View settings → Remote administration → Remote Kiosk protection**. Keep this permission on only for a trusted home. Close settings and return to the dashboard before using the Home Assistant switch. On a local HTTP network, first complete **Connection security → Most secure** and allow local delivery. HTTP traffic is unencrypted. Use SmartQasa View 0.3.1 or later in Home Assistant. An administrator can then use **Kiosk Mode** for that device. It changes only the protection switch. The home must receive a fresh report on the connected tablet session to know whether protection actually changed. It never receives the PIN.
+On a managed tablet with a PIN and status sharing, open **View settings → Settings → Remote administration → Remote Kiosk protection**. Keep this permission on only for a trusted home. Close settings and return to the dashboard before using the Home Assistant switch. On a local HTTP network, first complete **Connection security → Most secure** and allow local delivery. HTTP traffic is unencrypted. Use SmartQasa View 0.3.1 or later in Home Assistant. An administrator can then use **Kiosk Mode** for that device. It changes only the protection switch. The home must receive a fresh report on the connected tablet session to know whether protection actually changed. It never receives the PIN.
 
 Turning off remote permission, losing the network or removing the registration cannot release an existing Android restriction. The PIN and recovery code remain usable offline. To allow a different home to change protection, review permission again. A pinned screen or a lock held by someone else cannot be adopted by View.
 
@@ -108,7 +110,7 @@ If an older View installation started a permitted session and recorded it, **End
 
 ## Return to the normal launcher offline
 
-- For a temporary exit, open **View settings**, enter the PIN if prompted and choose **Exit View** at the bottom of the drawer. This pauses View Managed’s own Kiosk protection until View reopens. If View is the default Home app, it opens another installed launcher for this visit or opens Android’s Home settings. Your sign-in, PIN and default Home app stay in place. Pressing Home may reopen View.
+- For a temporary exit, open **View settings**, enter the PIN if prompted and choose **Exit View** in the drawer. This pauses View Managed’s own Kiosk protection until View reopens. If View is the default Home app, it opens another installed launcher for this visit or opens Android’s Home settings. Your sign-in, PIN and default Home app stay in place. Pressing Home may reopen View.
 - To leave protection off after View reopens, turn off **Kiosk protection** before exiting.
 - Open **View settings** or press Android **Back**. When protected, you can also tap the top-left corner five times. Enter the PIN or recovery code, turn **Kiosk protection** off, confirm and authenticate again. This restores the previous policy and keeps the dashboard and PIN. An outside administrator must release externally managed sessions.
 - Choose **Change Home app** and pick the previous launcher. This leaves the display configured as Kiosk.

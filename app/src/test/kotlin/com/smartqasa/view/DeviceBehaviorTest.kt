@@ -56,7 +56,7 @@ class DeviceBehaviorTest {
     private fun dialog() = ShadowDialog.getLatestDialog() as AlertDialog
     private fun MainActivity.control(id: Int) {
         unlockSettings()
-        chooseSetting(R.id.kioskMode, id)
+        chooseSetting(R.id.openSettings, R.id.kioskMode, id)
     }
 
     private fun MainActivity.web() = findViewById<ViewGroup>(R.id.browser).getChildAt(0) as WebView

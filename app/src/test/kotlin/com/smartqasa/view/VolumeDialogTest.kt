@@ -195,7 +195,7 @@ class VolumeDialogTest {
         try {
             val activity = controller.get()
             if (Product.kiosk) activity.unlockSettings() else activity.openPhoneDrawer()
-            chooseSetting(R.id.deviceControls)
+            chooseSetting(R.id.openSettings, R.id.deviceControls)
             check(audio, Levels(app))
         } finally {
             controller.pause().stop().destroy()

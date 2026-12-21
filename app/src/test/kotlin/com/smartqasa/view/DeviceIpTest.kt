@@ -75,7 +75,7 @@ class DeviceIpTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun offlineDrawerListensOnlyOnTheIndexAndRereadsOnReturn() {
+    @Test fun offlineDrawerListensOnlyOnTheDrawerAndRereadsOnReturn() {
         val network = checkNotNull(manager.activeNetwork)
         val original = manager.activeNetworkInfo
         shadowOf(manager).setActiveNetworkInfo(null)
@@ -90,8 +90,12 @@ class DeviceIpTest {
         assertEquals(View.VISIBLE, ip.visibility)
         assertTrue(ip.text.endsWith("10.1.2.3"))
 
+        checkNotNull(dialog.findViewById<View>(R.id.openSettings)).performClick()
+        assertNull(dialog.findViewById<View>(R.id.device_ip))
+        assertEquals(before, shadowOf(manager).networkCallbacks.toSet())
         checkNotNull(dialog.findViewById<View>(R.id.dashboardSettings)).performClick()
         assertNull(dialog.findViewById<View>(R.id.device_ip))
+        checkNotNull(dialog.findViewById<View>(R.id.settings_back)).performClick()
         assertEquals(before, shadowOf(manager).networkCallbacks.toSet())
         shadowOf(manager).setActiveNetworkInfo(original)
         shadowOf(manager).setLinkProperties(network, links("10.1.2.4/24"))

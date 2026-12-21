@@ -11,6 +11,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.text.method.PasswordTransformationMethod
@@ -18,6 +19,7 @@ import android.widget.EditText
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.children
 import com.google.android.material.textfield.TextInputLayout
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
@@ -71,9 +73,44 @@ class SettingsAccessTest {
         touch(finish, 1f)
     }
 
+    @Test fun drawerHasJustThreeActionsAndBackRestoresEachLevel() {
+        val host = screen(Product.kiosk, owner = Product.managed)
+        if (Product.kiosk) host.unlockSettings() else host.openPhoneDrawer()
+        val page = settingsPage()
+        fun checkDrawer() {
+            val list = assertNotNull(page.findViewById<View>(R.id.openSettings)).parent as ViewGroup
+            val actions = list.children.filter { it.isClickable }.toList()
+            assertEquals(listOf(R.id.openSettings, R.id.reload, R.id.exitView), actions.map { it.id })
+            assertEquals(listOf("Settings", "Reload Dashboard", "Exit View"),
+                actions.map { it.contentDescription.toString().substringBefore(',') })
+            assertNotNull(page.findViewById<View>(R.id.device_ip))
+            assertTrue(list.children.filterIsInstance<TextView>().any { it.text.endsWith(BuildConfig.VERSION_NAME) })
+            assertNull(page.findViewById<View>(R.id.returnHome))
+        }
+        checkDrawer()
+        chooseSetting(R.id.openSettings)
+        assertNull(page.findViewById<View>(R.id.device_ip))
+        assertNull(page.findViewById<View>(R.id.reload))
+        assertNotNull(page.findViewById<View>(R.id.returnHome))
+        assertEquals(Product.kiosk, page.findViewById<View>(R.id.kioskMode) != null)
+        assertEquals(Product.managed, page.findViewById<View>(R.id.tabletApps) != null)
+        chooseSetting(R.id.sharingSettings)
+        assertNotNull(page.findViewById<View>(R.id.reports))
+        assertNotNull(page.findViewById<View>(R.id.locationSettings))
+        page.onBackPressedDispatcher.onBackPressed()
+        assertNotNull(page.findViewById<View>(R.id.sharingSettings))
+        assertNull(page.findViewById<View>(R.id.locationSettings))
+        page.onBackPressedDispatcher.onBackPressed()
+        checkDrawer()
+        page.onBackPressedDispatcher.onBackPressed()
+        settleDrawer()
+        assertFalse(page.isShowing)
+    }
+
     @Test fun phoneHasPersonalFeaturesAndLocalSettingsWithoutAdministration() {
         val phone = screen(false, owner = true)
         phone.controls()
+        chooseSetting(R.id.openSettings)
         val drawer = settingsPage()
         assertNull(drawer.findViewById<View>(R.id.remoteSettings))
         assertNull(drawer.findViewById<View>(R.id.viewUpdates))
@@ -93,6 +130,7 @@ class SettingsAccessTest {
         assertNull(ShadowDialog.getLatestDialog())
         phone.controls()
         val page = settingsPage()
+        chooseSetting(R.id.openSettings)
         assertNotNull(page.findViewById<View>(R.id.dashboardSettings))
         assertNull(page.findViewById<View>(R.id.viewUpdates))
         assertEquals(-1, page.window!!.attributes.width)
@@ -100,7 +138,7 @@ class SettingsAccessTest {
         chooseSetting(R.id.deviceControls)
         assertNull(page.findViewById<View>(R.id.brightnessSetting))
         assertNull(page.findViewById<View>(R.id.keepAwake))
-        chooseSetting(R.id.settings_back, R.id.settings_back)
+        chooseSetting(R.id.settings_back, R.id.settings_back, R.id.settings_close)
         settleDrawer()
         assertFalse(page.isShowing)
         assertEquals(false, store.read()?.display?.kiosk)
@@ -193,9 +231,10 @@ class SettingsAccessTest {
         assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
         submitPin("0123")
         val drawer = settingsPage()
-        chooseSetting(R.id.kioskMode)
+        chooseSetting(R.id.openSettings, R.id.kioskMode)
         drawer.onBackPressedDispatcher.onBackPressed()
         assertNotNull(settingsPage().findViewById<View>(R.id.deviceControls))
+        drawer.onBackPressedDispatcher.onBackPressed()
         settleDrawer()
         chooseSetting(R.id.settings_scrim)
         settleDrawer()
@@ -210,7 +249,7 @@ class SettingsAccessTest {
         val verifier = kiosk.testPin()
         kiosk.controls()
         submitPin()
-        chooseSetting(R.id.kioskMode, R.id.pinSettings)
+        chooseSetting(R.id.openSettings, R.id.kioskMode, R.id.pinSettings)
         val setup = prompt()
         for (pin in listOf("123", "12345678901")) {
             submitPin(pin)
@@ -258,7 +297,7 @@ class SettingsAccessTest {
         val kiosk = controller.get()
         kiosk.unlockSettings()
         val drawer = settingsPage()
-        chooseSetting(R.id.kioskMode, R.id.pinSettings)
+        chooseSetting(R.id.openSettings, R.id.kioskMode, R.id.pinSettings)
         val editPin = prompt()
         controller.pause().stop()
         assertFalse(drawer.isShowing || editPin.isShowing)
@@ -274,7 +313,7 @@ class SettingsAccessTest {
         val kiosk = controller.get()
         kiosk.unlockSettings()
         val drawer = settingsPage()
-        chooseSetting(R.id.deviceControls)
+        chooseSetting(R.id.openSettings, R.id.deviceControls)
         assertNotNull(drawer.findViewById<View>(R.id.blankDisplay))
         assertEquals(Product.kiosk, drawer.findViewById<View>(R.id.wakeOnMotion) != null)
         chooseSetting(R.id.brightnessSetting)
@@ -290,7 +329,7 @@ class SettingsAccessTest {
     @Test fun cancellingNestedSetupReturnsToThePreviousPageOnlyDuringAnActiveSession() {
         val phone = screen(false)
         phone.controls()
-        chooseSetting(R.id.dashboardSettings, R.id.changeServer)
+        chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.changeServer)
         phone.onBackPressedDispatcher.onBackPressed()
         assertNotNull(settingsPage().findViewById<View>(R.id.dashboardPath))
         settingsPage().dismiss()
@@ -299,7 +338,7 @@ class SettingsAccessTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val kiosk = controller.get()
         kiosk.unlockSettings()
-        chooseSetting(R.id.deviceControls, R.id.locationSettings)
+        chooseSetting(R.id.openSettings, R.id.sharingSettings, R.id.locationSettings)
         kiosk.onBackPressedDispatcher.onBackPressed()
         assertNotNull(settingsPage().findViewById<View>(R.id.locationSettings))
         chooseSetting(R.id.locationSettings)
@@ -314,7 +353,7 @@ class SettingsAccessTest {
         val kiosk = screen(true)
         kiosk.unlockSettings()
         val page = settingsPage()
-        chooseSetting(R.id.dashboardSettings, R.id.dashboardPath)
+        chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.dashboardPath)
         val edit = prompt()
         val path = edit.findViewById<EditText>(R.id.path)!!
         val apply = edit.getButton(DialogInterface.BUTTON_POSITIVE)
@@ -340,7 +379,7 @@ class SettingsAccessTest {
         val kiosk = screen(true)
         kiosk.unlockSettings()
         val page = settingsPage()
-        chooseSetting(R.id.deviceControls)
+        chooseSetting(R.id.openSettings, R.id.deviceControls)
         val loop = shadowOf(Looper.getMainLooper())
         fun edit(): SeekBar {
             page.findViewById<View>(R.id.brightnessSetting)!!.performClick()
@@ -392,7 +431,7 @@ class SettingsAccessTest {
         val loop = shadowOf(Looper.getMainLooper())
         loop.idleFor(61, TimeUnit.SECONDS)
         assertTrue(page.isShowing)
-        chooseSetting(R.id.deviceControls)
+        chooseSetting(R.id.openSettings, R.id.deviceControls)
         val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 2f, 2f, 0)
         page.dispatchTouchEvent(down)
         down.recycle()
@@ -410,6 +449,7 @@ class SettingsAccessTest {
         kiosk.controls()
         submitPin()
         val page = settingsPage()
+        chooseSetting(R.id.openSettings)
         assertNotNull(page.findViewById<View>(R.id.dashboardSettings))
         if (!Product.managed) {
             assertNull(page.findViewById<View>(R.id.viewUpdates))

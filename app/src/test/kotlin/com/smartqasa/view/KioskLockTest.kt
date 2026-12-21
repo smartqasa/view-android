@@ -86,7 +86,7 @@ class KioskLockTest {
         val lock = session()
         ReflectionHelpers.setField(holder, "lock", lock)
         activity.unlockSettings()
-        chooseSetting(R.id.kioskMode)
+        chooseSetting(R.id.openSettings, R.id.kioskMode)
         val page = settingsPage()
         val root = checkNotNull(page.findViewById<ViewGroup>(R.id.device_settings_page))
         fun save(label: String) {

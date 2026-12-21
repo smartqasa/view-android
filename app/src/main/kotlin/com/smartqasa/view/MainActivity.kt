@@ -26,6 +26,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.smartqasa.view.browser.readAndroidSettingsAccess
 import com.smartqasa.view.browser.DashboardClient
 import com.smartqasa.view.browser.DashboardSurface
 import com.smartqasa.view.browser.DashPower
@@ -178,12 +179,13 @@ class MainActivity : AppCompatActivity() {
             changeServer = { fromSettings(R.id.dashboardSettings) { setup.start(config) } },
             connection = { category ->
                 returnAfterNetwork = category != null
-                fromSettings(category) { setup.start(config, networkOnly = true) }
+                fromSettings(category ?: R.id.openSettings) { setup.start(config, networkOnly = true) }
             },
-            location = { fromSettings(R.id.deviceControls) { setup.start(config, locationOnly = true) } },
-            register = { fromSettings { setup.pair(checkNotNull(config)) } },
+            location = { fromSettings(R.id.sharingSettings) { setup.start(config, locationOnly = true) } },
+            register = { fromSettings(R.id.openSettings) { setup.pair(checkNotNull(config)) } },
             retryRegistration = { startClient() },
             signIn = ::reauthenticate,
+            androidSettingsAllowed = ::androidSettingsAllowed,
             reload = { web?.reload() ?: loadHome() })
 
         androidx.core.view.ViewCompat.addAccessibilityAction(ui.root, getString(R.string.settings)) { _, _ ->
@@ -237,7 +239,7 @@ class MainActivity : AppCompatActivity() {
         if (state == null) showLaunchBrand()
     }
 
-    private fun fromSettings(category: Int? = null, start: () -> Unit) {
+    private fun fromSettings(category: Int, start: () -> Unit) {
         returnToSettings = { device.show(category) }
         disposeBrowser()
         hideOffline()
@@ -671,6 +673,20 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun androidSettingsAllowed(reply: (Boolean) -> Unit) {
+        val page = web ?: return reply(false)
+        val saved = config ?: return reply(false)
+        val home = selected ?: return reply(false)
+        // The unlocked settings dialog owns focus, not the WebView behind it.
+        readAndroidSettingsAccess(page, home, current = {
+            web === page && authenticatedPage === page && selected === home && config === saved &&
+                device.showing && !protection.pin.showing && !screen.covered && !setup.active &&
+                !isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                !ui.loading.isVisible && !showingOffline && issue == null && !offline() && page.isShown &&
+                (!home.local || canReachLocalHomes()) && saved.permitsAppTap(home, routes.currentFor(saved.network))
+        }, reply = reply)
     }
 
     internal fun controls() {

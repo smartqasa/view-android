@@ -61,7 +61,7 @@ class VolumePreviewTest {
         try {
             val activity = controller.get()
             if (Product.kiosk) activity.unlockSettings() else activity.openPhoneDrawer()
-            chooseSetting(R.id.deviceControls)
+            chooseSetting(R.id.openSettings, R.id.deviceControls)
             settleDrawer()
             val drawer = settingsPage()
             val page = checkNotNull(drawer.findViewById<ViewGroup>(R.id.device_settings_page))

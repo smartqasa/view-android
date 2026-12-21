@@ -68,7 +68,7 @@ class PrivacyTest {
         val screen = launch()
         assertEquals(Product.kiosk, store.read()?.display?.kiosk)
         if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
-        chooseSetting(R.id.helpPrivacy, R.id.privacyPolicy)
+        chooseSetting(R.id.openSettings, R.id.helpPrivacy, R.id.privacyPolicy)
         checkPolicy(screen)
         assertEquals(home.url, store.read()?.dashboard?.url)
     }
@@ -77,7 +77,7 @@ class PrivacyTest {
         store.save(Configuration(home, DisplayMode(kiosk = true)))
         val screen = launch()
         screen.unlockSettings()
-        chooseSetting(R.id.helpPrivacy, R.id.privacyPolicy)
+        chooseSetting(R.id.openSettings, R.id.helpPrivacy, R.id.privacyPolicy)
         checkPolicy(screen)
         assertTrue(checkNotNull(store.read()).display.kiosk)
     }
@@ -116,7 +116,7 @@ class PrivacyTest {
         store.save(Configuration(home, DisplayMode(), installId = "existing", reports = false))
         val screen = launch()
         screen.openPhoneDrawer()
-        chooseSetting(R.id.dashboardSettings, R.id.changeServer)
+        chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.changeServer)
         val draft = ViewModelProvider(screen)[SetupState::class.java]
         assertFalse(draft.reports)
         screen.tap(R.id.manual)

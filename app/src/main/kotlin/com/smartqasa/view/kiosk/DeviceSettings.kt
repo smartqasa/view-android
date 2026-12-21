@@ -51,7 +51,7 @@ internal class DeviceSettings(
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = ScrollView(context).apply { isFillViewport = true }
     private val heading = text(22f, R.color.ink, true)
-    private val mode = text(14f, R.color.secondary_text)
+    private val logo = ImageView(context)
     private val up = ImageButton(context, null, android.R.attr.borderlessButtonStyle)
     private val close = Button(context, null, android.R.attr.borderlessButtonStyle)
     private val sheet = SideSheetBehavior<LinearLayout>()
@@ -70,7 +70,7 @@ internal class DeviceSettings(
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val available = MeasureSpec.getSize(widthMeasureSpec)
                 val gutter = minOf(dp(56), available / 7)
-                val width = if (current == null) minOf(dp(420) + paddingRight, available - gutter) else available
+                val width = if (current == null) minOf(dp(352) + paddingRight, available - gutter) else available
                 super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
             }
         }.apply {
@@ -87,11 +87,10 @@ internal class DeviceSettings(
                 id = R.id.settings_back
                 setOnClickListener { back() }
             }, dp(48), dp(48))
+            addView(logo.apply { setImageResource(R.drawable.ic_roof) }, dp(52), dp(52))
             heading.id = R.id.settings_title
             ViewCompat.setAccessibilityHeading(heading, true)
             addView(heading, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
-            mode.setText(if (kiosk) R.string.kiosk else R.string.phone)
-            addView(mode)
             close.setText(R.string.close)
             close.id = R.id.settings_close
             close.setTextColor(context.getColor(R.color.accent))
@@ -158,27 +157,58 @@ internal class DeviceSettings(
         if (!list.isLaidOut || !ValueAnimator.areAnimatorsEnabled()) dismiss() else sheet.hide()
     }
 
-    private fun back() {
-        if (current == null) return hideDrawer()
-        current = null
+    private val index get() = current == R.string.drawer_settings
+    private fun open(title: Int?) {
+        if (index && title != null) indexScroll = scroll.scrollY
+        current = title
         refresh()
-        scroll.post { scroll.scrollTo(0, indexScroll) }
+        val top = if (index) indexScroll else 0
+        scroll.post { if (current == title) scroll.scrollTo(0, top) }
+    }
+
+    private fun back() {
+        when {
+            current == null -> hideDrawer()
+            index -> open(null)
+            else -> open(R.string.drawer_settings)
+        }
+    }
+
+    fun openSetting(id: Int) {
+        open(R.string.drawer_settings)
+        if (id != R.id.openSettings) findViewById<View>(id)?.performClick()
     }
 
     fun refresh() {
         if (kiosk) window?.viewBrightness(host.window.attributes.screenBrightness)
-        val title = current ?: R.string.settings
+        val title = current ?: R.string.drawer_banner
         setTitle(title)
         heading.setText(title)
-        up.setImageResource(if (current == null) R.drawable.ic_settings_close else R.drawable.ic_settings_back)
-        up.contentDescription = context.getString(if (current == null) R.string.close else R.string.go_back)
-        mode.isVisible = current == null
-        close.isVisible = current != null
+        val drawer = current == null
+        logo.isVisible = drawer
+        up.isVisible = !drawer
+        up.setImageResource(R.drawable.ic_settings_back)
+        up.contentDescription = context.getString(R.string.go_back)
+        if (drawer) {
+            close.text = ""
+            close.contentDescription = context.getString(R.string.close)
+            close.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_settings_close, 0, 0, 0)
+        } else {
+            close.setText(R.string.close)
+            close.contentDescription = null
+            close.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
+        }
+        close.minWidth = dp(48)
+        close.minimumWidth = dp(48)
+        close.setPadding(dp(12), 0, dp(12), 0)
         sheet.isDraggable = current == null
         findViewById<View>(R.id.settings_scrim)?.isVisible = current == null
         list.removeAllViews()
+        if (drawer) item(R.string.drawer_settings, "", R.id.openSettings, R.drawable.ic_settings, 0,
+            { open(R.string.drawer_settings) })
         rows()
         if (current == null) {
+            list.addView(View(context), LinearLayout.LayoutParams(-1, 0, 1f))
             list.addView(text(13f, R.color.secondary_text).apply {
                 text = context.getString(R.string.settings_version, context.getString(R.string.app_name), BuildConfig.VERSION_NAME)
                 gravity = Gravity.CENTER
@@ -195,16 +225,48 @@ internal class DeviceSettings(
 
     fun category(title: Int, detail: Int, icon: Int, id: Int, content: DeviceSettings.() -> Unit) {
         if (current == title) content()
-        else link(title, detail, icon, id) {
-            indexScroll = scroll.scrollY
-            current = title
-            refresh()
-            scroll.scrollTo(0, 0)
-        }
+        else link(title, detail, icon, id) { open(title) }
     }
 
     fun link(title: Int, detail: Int, icon: Int, id: Int, action: () -> Unit) {
-        if (current == null) item(title, "", id, icon, detail, action)
+        if (!index) return
+        val state = when (detail) {
+            R.string.protection_enabled -> R.string.option_on
+            R.string.kiosk_settings_summary -> R.string.option_off
+            else -> 0
+        }
+        val description = if (state == 0) detail else R.string.protection_summary
+        item(title, if (state == 0) "" else context.getString(state), id, icon, description, action)
+    }
+
+    fun systemSettings(allowed: ((Boolean) -> Unit) -> Unit, open: () -> Unit) {
+        if (!index) return
+        // A result delivered after a refresh or a Back gesture belongs to a detached row.
+        fun checkAccess(row: View, reply: (Boolean) -> Unit) {
+            allowed { granted ->
+                if (isShowing && index && row.parent === list) reply(granted)
+            }
+        }
+        item(R.string.android_settings, "", R.id.androidSettings, R.drawable.ic_android_settings, R.string.android_settings_summary, {
+            val row = list.findViewById<View>(R.id.androidSettings)
+            checkAccess(row) { granted ->
+                if (granted) open() else {
+                    row.isVisible = false
+                    host.note(R.string.android_settings_unavailable)
+                }
+            }
+        })
+        val row = list.findViewById<View>(R.id.androidSettings)
+        row.isVisible = false
+        checkAccess(row) { row.isVisible = it }
+    }
+
+    fun group(title: Int) {
+        if (index) section(title)
+    }
+
+    fun drawerAction(title: Int, icon: Int, id: Int, detail: Int = 0, action: () -> Unit) {
+        if (current == null) item(title, "", id, icon, detail, action, arrow = false)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -240,7 +302,7 @@ internal class DeviceSettings(
     fun section(title: Int) {
         list.addView(text(14f, R.color.accent, true).apply {
             setText(title)
-            setPadding(dp(20), dp(20), dp(20), dp(8))
+            setPadding(dp(20), dp(if (index) 16 else 20), dp(20), dp(8))
             ViewCompat.setAccessibilityHeading(this, true)
         })
     }
@@ -277,7 +339,7 @@ internal class DeviceSettings(
         item(title, "", id, 0, detail, action, on, enabled)
 
     private fun item(title: Int, value: String, viewId: Int, icon: Int, detail: Int, action: () -> Unit,
-        checked: Boolean? = null, enabled: Boolean = true,
+        checked: Boolean? = null, enabled: Boolean = true, arrow: Boolean = true,
         description: String = if (detail != 0) context.getString(detail) else "") {
         if (list.isNotEmpty() && list.getChildAt(list.childCount - 1).isClickable) {
             list.addView(View(context).apply { setBackgroundColor(context.getColor(R.color.line)) },
@@ -288,14 +350,16 @@ internal class DeviceSettings(
             isEnabled = enabled
             if (!enabled) alpha = 0.55f
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(if (icon == 0) 56 else 72)
+            minimumHeight = dp(if (current == null) 64 else 56)
             setPadding(dp(20), dp(12), dp(16), dp(12))
             isFocusable = true
             setBackgroundResource(android.R.drawable.list_selector_background)
             contentDescription = listOf(context.getString(title), value, description)
                 .filter { it.isNotBlank() }.joinToString(", ")
             // Remote changes can rebuild the page while a local click is still queued.
-            setOnClickListener { if (enabled && parent === list && isShowing) action() }
+            setOnClickListener {
+                if (enabled && parent === list && isShowing && visibility == View.VISIBLE) action()
+            }
             if (icon != 0) addView(ImageView(context).apply {
                 setImageResource(icon)
                 setColorFilter(context.getColor(R.color.accent))
@@ -336,7 +400,7 @@ internal class DeviceSettings(
                         }
                     }
                 }
-            } else addView(ImageView(context).apply { setImageResource(R.drawable.ic_forward) },
+            } else if (arrow) addView(ImageView(context).apply { setImageResource(R.drawable.ic_forward) },
                 LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(10) })
         }
         list.addView(item, -1, -2)

@@ -2,7 +2,7 @@
     <item name="tabletApps" type="id"/>
     <item name="returnTimer" type="id"/>
     <string name="tablet_apps">Apps</string>
-    <string name="tablet_apps_summary">Install apps, manage remote access and set the return timer</string>
+    <string name="tablet_apps_summary">Install apps and set when View returns.</string>
     <string name="app_missing">This app isn’t installed or can’t be opened.</string>
     <string name="app_launch_disabled">This app can’t open while Android is restricting access.</string>
     <string name="app_return_timer">Return to View after</string>

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.edit
@@ -67,8 +68,23 @@ internal class TabletApps(private val host: AppCompatActivity, private val prote
         val request = AppLink.parse(url)?.let(::resolve) ?: return host.note(R.string.app_missing)
         if (!current() || !host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
             protection.pin.showing) return
+        launch(request)
+    }
+
+    fun openAndroidSettings(): Boolean {
+        val request = Intent(Settings.ACTION_SETTINGS)
+        val target = pm.resolveActivity(request, PackageManager.MATCH_SYSTEM_ONLY or
+            PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
+        if (target == null || !target.exported || !target.enabled) {
+            host.note(R.string.android_settings_unavailable)
+            return false
+        }
+        return launch(request.setClassName(target.packageName, target.name))
+    }
+
+    private fun launch(request: Intent): Boolean {
         request.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching {
+        return runCatching {
             check(!protection.lock.pinned && !protection.lock.changing)
             if (protection.locked) {
                 if (Build.VERSION.SDK_INT < 30) error("Android 11 required")
@@ -76,6 +92,6 @@ internal class TabletApps(private val host: AppCompatActivity, private val prote
                 host.startActivity(request, ActivityOptions.makeBasic().setLockTaskEnabled(true).toBundle())
                 Toast.makeText(host, host.getString(R.string.app_return_note, minutes), Toast.LENGTH_LONG).show()
             } else host.startActivity(request)
-        }.onFailure { resume(); host.note(R.string.app_launch_disabled) }
+        }.onFailure { resume(); host.note(R.string.app_launch_disabled) }.isSuccess
     }
 }

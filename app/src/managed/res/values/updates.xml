@@ -8,7 +8,7 @@
     <string name="review_reboot">Restart the whole tablet, interrupting all apps. A local unlock may be needed.</string>
     <string name="review_save">Save and open dashboard</string>
     <string name="review_skip">Continue without remote access</string>
-    <string name="updates_summary">Check, install or allow remote updates</string>
+    <string name="updates_summary">Check for updates and choose when to install them.</string>
     <string name="local_risk">%1$s\n%2$s\n\nOn this network, View Managed will use unencrypted HTTP for enabled controls, dashboard captures, update requests, phone finder and background alerts. Someone on the network could read credentials or images and change commands or messages.\n\nOnly continue on a network you trust. Each feature has its own switch. APK downloads still use HTTPS.</string>
     <string name="local_stop">Turn off local controls, remote updates, Find my phone and background alerts? Home messages can still appear while View Managed is open. Your dashboard and overnight update choice stay the same.</string>
     <string name="overnight_summary">Install updates between 2 and 5 AM.</string>

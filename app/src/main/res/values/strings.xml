@@ -27,8 +27,6 @@
     <string name="http_title">Use an unencrypted connection?</string>
     <string name="http_warning">Anyone who can intercept traffic to %1$s could read or change your sign-in details, session tokens, dashboard actions, device status and Assist messages or audio. Use HTTPS whenever possible. Only continue on a trusted local network.</string>
     <string name="http_accept">Continue with HTTP</string>
-    <string name="phone">Phone</string>
-    <string name="kiosk">Kiosk</string>
     <string name="use_home">Use View as Home app</string>
     <string name="change_home">Change Home app</string>
     <string name="choose_home_app">Choose Home app</string>
@@ -44,7 +42,7 @@
     <string name="clear_message">This deletes View settings, cookies and local sessions, then closes the app. To revoke a session on the server, sign out in Home Assistant first.</string>
     <string name="clear_failed">Clear storage in Android Settings under Apps → %1$s → Storage.</string>
     <string name="dashboard_home">Return to dashboard</string>
-    <string name="reload">Reload</string>
+    <string name="reload">Reload Dashboard</string>
     <string name="settings">View settings</string>
     <string name="controls">Kiosk controls</string>
     <string name="connect_failed">Can’t reach your home</string>
