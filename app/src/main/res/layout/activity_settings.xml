@@ -5,45 +5,7 @@
     android:orientation="vertical"
     android:padding="20dp">
 
-    <TextView
-        android:id="@+id/server"
-        style="@style/SupportingText" />
-    <Button
-        android:id="@id/changeServer"
-        style="@style/Widget.Material3.Button.OutlinedButton"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="@string/change_server" />
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/pathLayout"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:hint="@string/dashboard_path"
-        app:errorTextColor="@color/error"
-        app:helperText="@string/path_hint">
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/path"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="textUri|textNoSuggestions"
-            android:maxLength="2048"
-            android:singleLine="true" />
-    </com.google.android.material.textfield.TextInputLayout>
-    <com.google.android.material.checkbox.MaterialCheckBox
-        android:id="@+id/reports"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="@string/reports" />
-    <TextView
-        android:id="@+id/reportDetail"
-        style="@style/SupportingText"
-        android:layout_marginBottom="12dp"
-        android:text="@string/report_detail" />
+    <!-- Phone-to-Kiosk changes stay pending until the user confirms and saves. -->
     <TextView
         android:id="@+id/modeLabel"
         style="@style/FieldTitle"

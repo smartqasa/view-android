@@ -1,18 +1,23 @@
 package com.smartqasa.view.kiosk
 
+import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.text.InputFilter
-import android.text.InputType
 import android.util.Base64
-import android.view.View
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
 import android.view.WindowManager
-import android.widget.EditText
+import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.R
+import com.smartqasa.view.databinding.KioskPinBinding
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -67,65 +72,150 @@ internal class Verifier(
 
 internal class KioskPin(private val activity: AppCompatActivity) {
     val verifier = Verifier(activity.getSharedPreferences("control_pin", Context.MODE_PRIVATE))
-    private fun prompt(message: String, size: Int, submit: (String) -> Unit) {
-        val input = EditText(activity).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            isSaveEnabled = false
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-            filters = arrayOf(InputFilter.LengthFilter(size))
-            setSingleLine()
-            hint = activity.getString(R.string.pin_title)
-            filterTouchesWhenObscured = true
+    private var active: AlertDialog? = null
+    private var afterCredential: (() -> Unit)? = null
+    val showing get() = active?.isShowing == true || afterCredential != null
+
+    fun dismiss() {
+        afterCredential = null
+        active?.dismiss()
+        active = null
+    }
+
+    // Only for the initial setup on a tablet with a system screen lock. Android verifies
+    // that credential. A result can never replace an existing PIN or authorize settings.
+    private val credential = activity.activityResultRegistry.register(
+        "view.firstKioskPin", ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val then = afterCredential
+        afterCredential = null
+        if (result.resultCode == Activity.RESULT_OK && then != null && !verifier.enabled &&
+            !activity.isFinishing && !activity.isDestroyed) enroll { authorize(then) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun firstPin(then: () -> Unit) {
+        val lock = activity.getSystemService(KeyguardManager::class.java)
+        if (!lock.isDeviceSecure) return enroll { authorize(then) }
+        val confirm = lock.createConfirmDeviceCredentialIntent(activity.getString(R.string.pin_new),
+            activity.getString(R.string.pin_device_confirm)) ?: return activity.note(R.string.not_supported)
+        afterCredential = then
+        runCatching { credential.launch(confirm) }.onFailure {
+            afterCredential = null
+            activity.note(R.string.not_supported)
         }
-        val dialog = MaterialAlertDialogBuilder(activity).setTitle(R.string.pin_title)
-            .setMessage(message).setView(input).setNegativeButton(R.string.go_back, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val value = input.text.toString()
-                input.text.clear()
-                submit(value)
-            }.create()
+    }
+
+    private fun show(dialog: AlertDialog, onClose: () -> Unit = {}) {
+        active = dialog
         dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        input.requestFocus()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         dialog.show()
-        dialog.inControls(activity)
+        dialog.inControls(activity) {
+            if (active === dialog) active = null
+            onClose()
+        }
+    }
+
+    private fun now() = System.currentTimeMillis() / 1000
+
+    private fun waiting(): Boolean {
+        val wait = verifier.waiting(now())
+        if (wait == 0L) return false
+        android.widget.Toast.makeText(activity, activity.resources.getQuantityString(
+            R.plurals.pin_wait, wait.toInt(), wait), android.widget.Toast.LENGTH_LONG).show()
+        return true
     }
 
     fun authorize(then: () -> Unit) {
-        if (!verifier.enabled) return then()
-        fun now() = System.currentTimeMillis() / 1000
-        val wait = verifier.waiting(now())
-        if (wait > 0) {
-            android.widget.Toast.makeText(activity, activity.resources.getQuantityString(R.plurals.pin_wait, wait.toInt(), wait),
-                android.widget.Toast.LENGTH_LONG).show()
-            return
+        if (showing) return
+        if (!verifier.enabled) return firstPin(then)
+        if (!waiting()) prompt(setup = false, then)
+    }
+
+    fun enroll(afterSave: (() -> Unit)? = null) {
+        if (!showing) prompt(setup = true, afterSave)
+    }
+
+    private fun prompt(setup: Boolean, success: (() -> Unit)?) {
+        val replacing = verifier.enabled
+        val ui = KioskPinBinding.inflate(activity.layoutInflater)
+        val title = when {
+            !setup -> R.string.pin_title
+            replacing -> R.string.pin_replace
+            else -> R.string.pin_new
         }
-        prompt(activity.getString(R.string.pin_ask), 16) {
-            val accepted = runCatching { verifier.check(it, now()) }.getOrDefault(false)
-            if (accepted) then() else activity.note(R.string.pin_bad)
+        ui.pinPrompt.setText(if (setup) R.string.pin_setup else R.string.pin_ask)
+        ui.confirmBox.isVisible = setup
+        val first = ui.kioskPin
+        val second = ui.confirmPin
+        if (setup) first.imeOptions = EditorInfo.IME_ACTION_NEXT or
+            EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        first.doAfterTextChanged { ui.pinBox.error = null }
+        second.doAfterTextChanged { ui.confirmBox.error = null }
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle(title).setView(ui.root).setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(if (setup) R.string.pin_continue else R.string.pin_unlock, null).create()
+        first.requestFocus()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        show(dialog) {
+            first.text?.clear()
+            second.text?.clear()
+        }
+        // Read both live fields synchronously. Do not replace the window under the
+        // keypad or discard a valid first entry when the confirmation needs correction.
+        fun submit() {
+            if (active !== dialog || !dialog.isShowing || verifier.enabled != replacing) return
+            val value = first.text.toString()
+            if (setup) {
+                if (!kioskPin.matches(value)) {
+                    ui.pinBox.error = activity.getString(R.string.pin_length)
+                    first.requestFocus()
+                    return
+                }
+                if (value != second.text.toString()) {
+                    second.text?.clear()
+                    ui.confirmBox.error = activity.getString(R.string.pin_mismatch)
+                    second.requestFocus()
+                    return
+                }
+            } else if (!runCatching { verifier.check(value, now()) }.getOrDefault(false)) {
+                first.text?.clear()
+                if (waiting()) dismiss() else ui.pinBox.error = activity.getString(R.string.pin_bad)
+                return
+            }
+            dismiss()
+            if (setup) recovery(value, replacing, success) else success?.invoke()
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() }
+        for (field in listOf(first, second)) {
+            field.setOnEditorActionListener { _, action, event ->
+                if (action != EditorInfo.IME_ACTION_NEXT && action != EditorInfo.IME_ACTION_DONE &&
+                    event?.keyCode != KeyEvent.KEYCODE_ENTER) return@setOnEditorActionListener false
+                if (event == null || event.action == KeyEvent.ACTION_UP) {
+                    if (setup && field === first) second.requestFocus() else submit()
+                }
+                true
+            }
         }
     }
 
-    fun enroll() {
-        prompt(activity.getString(R.string.pin_setup), 10) { first ->
-            if (!kioskPin.matches(first)) return@prompt activity.note(R.string.pin_length)
-            prompt(activity.getString(R.string.pin_confirm), 10) { next ->
-                if (first != next) activity.note(R.string.pin_mismatch)
-                else {
-                    val random = SecureRandom()
-                    val code = (1..16).joinToString("") { random.nextInt(10).toString() }
-                    val dialog = MaterialAlertDialogBuilder(activity).setTitle(R.string.pin_title)
-                        .setMessage(activity.getString(R.string.pin_recovery, code.chunked(4).joinToString(" ")))
-                        .setNegativeButton(R.string.go_back, null)
-                        .setPositiveButton(R.string.pin_saved) { _, _ ->
-                            val saved = runCatching { verifier.set(first, code) }.getOrDefault(false)
-                            activity.note(if (saved) R.string.pin_active else R.string.not_supported)
-                        }.create()
-                    dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    dialog.show()
-                    dialog.inControls(activity)
-                }
+    private fun recovery(value: String, replacing: Boolean, afterSave: (() -> Unit)?) {
+        val random = SecureRandom()
+        val code = (1..16).joinToString("") { random.nextInt(10).toString() }
+        val dialog = MaterialAlertDialogBuilder(activity).setTitle(R.string.pin_title)
+            .setMessage(activity.getString(R.string.pin_recovery, code.chunked(4).joinToString(" ")))
+            .setNegativeButton(R.string.go_back, null)
+            .setPositiveButton(R.string.pin_saved, null).create()
+        show(dialog)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (active !== dialog || !dialog.isShowing || replacing != verifier.enabled) return@setOnClickListener
+            if (!runCatching { verifier.set(value, code) }.getOrDefault(false)) {
+                activity.note(R.string.pin_unavailable)
+                return@setOnClickListener
             }
+            dismiss()
+            activity.note(R.string.pin_active)
+            afterSave?.invoke()
         }
     }
 }

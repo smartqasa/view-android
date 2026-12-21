@@ -15,7 +15,6 @@ internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configur
     val log = UpdateLog(host)
     val state = log.report(config)
     fun label(id: Int) = host.getString(id)
-    fun toggle(on: Boolean) = label(if (on) R.string.option_on else R.string.option_off)
     fun check(trigger: Trigger) {
         val result = Updates.request(host, config, trigger)
         if (result != Outcome.REQUESTED && result != Outcome.BUSY) return host.note(R.string.not_supported)
@@ -55,13 +54,13 @@ internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configur
         host.confirm(R.string.update_install, R.string.update_confirm, R.string.update_now) { check(Trigger.INSTALL) }
     }
     section(R.string.update_permissions)
-    row(R.string.update_overnight, toggle(config.overnight)) {
+    toggleRow(R.string.update_overnight, config.overnight, detail = R.string.overnight_summary) {
         if (config.overnight) save(config.copy(overnight = false))
         else host.confirm(R.string.update_overnight, R.string.update_overnight_detail, R.string.enable_option) {
             save(config.copy(overnight = true))
         }
     }
-    row(R.string.update_remote, toggle(config.remoteUpdates), R.id.remoteUpdates) {
+    toggleRow(R.string.update_remote, config.remoteUpdates, R.id.remoteUpdates, R.string.remote_updates_summary) {
         if (config.remoteUpdates) save(config.copy(remoteUpdates = false))
         else if (eligible(config)) {
             host.confirm(R.string.update_remote, R.string.update_remote_detail, R.string.remote_enable) {

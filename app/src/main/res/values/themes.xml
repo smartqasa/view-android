@@ -41,6 +41,17 @@
         <item name="colorOnError">@color/canvas</item>
     </style>
 
+    <style name="PinInput" parent="Widget.Material3.TextInputEditText.OutlinedBox">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:inputType">numberPassword</item>
+        <item name="android:maxLength">16</item>
+        <item name="android:importantForAutofill">noExcludeDescendants</item>
+        <item name="android:saveEnabled">false</item>
+        <item name="android:filterTouchesWhenObscured">true</item>
+        <item name="android:letterSpacing">0.12</item>
+    </style>
+
     <style name="FieldTitle" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

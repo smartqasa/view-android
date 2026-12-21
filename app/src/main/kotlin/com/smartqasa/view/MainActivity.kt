@@ -61,6 +61,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var screen: KioskScreen
     private lateinit var protection: Protection
     private lateinit var device: Controls
+    // Only a foreground settings session may return from a nested setup page.
+    private var returnToSettings: (() -> Unit)? = null
+    private var restoreDashboard = false
     private var cornerTaps = 0
     private var lastTap = 0L
     private val recovery = BrowserRecovery(
@@ -95,7 +98,7 @@ class MainActivity : AppCompatActivity() {
     private val homeApp = HomeApp(this, ::exitToPhone)
 
     override fun onCreate(state: Bundle?) {
-        val splash = installSplashScreen()
+        installSplashScreen()
         super.onCreate(state)
         val canvas = getColor(R.color.canvas)
         val bars = if (resources.getBoolean(R.bool.light_surface)) {
@@ -104,14 +107,19 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         ui = ActivityMainBinding.inflate(layoutInflater)
         kiosk = KioskController(window)
-        screen = KioskScreen(this, kiosk)
+        screen = KioskScreen(this, kiosk) {
+            val saved = config
+            val active = selected
+            if (web != null && saved != null && active != null && routes.resolve(saved)?.origin == active.origin)
+                Session(routes, saved, active) else null
+        }
         protection = Protection(this, ::watchBrowser)
         device = Controls(this, screen, { config }, ::updateControls, protection, homeApp,
             maintenance = ::maintenanceSettings,
             dashboard = ::loadHome,
-            changeServer = { disposeBrowser(); setup.start(config) },
-            connection = { disposeBrowser(); setup.start(config, networkOnly = true) },
-            location = { disposeBrowser(); setup.start(config, locationOnly = true) },
+            changeServer = { fromSettings(R.id.dashboardSettings) { setup.start(config) } },
+            connection = { fromSettings { setup.start(config, networkOnly = true) } },
+            location = { fromSettings(R.id.deviceControls) { setup.start(config, locationOnly = true) } },
             saveAndOpen = ::saveAndOpen)
         ui.root.openSettings = ::controls
 
@@ -158,7 +166,12 @@ class MainActivity : AppCompatActivity() {
         }
         homeApp.restore(state, inKiosk)
         setup = Onboarding(this, draft, routes, cancel = {
-            if (config == null) finish() else open(checkNotNull(config))
+            if (config == null) finish() else {
+                val back = returnToSettings
+                returnToSettings = null
+                open(checkNotNull(config))
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) back?.invoke()
+            }
         }, complete = ::saveAndOpen)
         draft.changed = setup::render
         when {
@@ -166,7 +179,24 @@ class MainActivity : AppCompatActivity() {
             config == null -> setup.start()
             else -> open(requireNotNull(config))
         }
-        if (state == null) showLaunchBrand(splash)
+        if (state == null) showLaunchBrand()
+    }
+
+    private fun fromSettings(category: Int? = null, start: () -> Unit) {
+        returnToSettings = { device.show(category) }
+        disposeBrowser()
+        start()
+    }
+
+    private fun closeKioskSettings() {
+        device.close()
+        if (returnToSettings != null && setup.active) {
+            draft.clear()
+            setup.release()
+            fitScreen(ui.root)
+            restoreDashboard = true
+        }
+        returnToSettings = null
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -176,16 +206,21 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (inKiosk && homeApp.offered && intent.action == Intent.ACTION_MAIN &&
+        if (inKiosk && intent.action == Intent.ACTION_MAIN &&
             intent.hasCategory(Intent.CATEGORY_HOME)) {
-            device.close()
-            loadHome()
+            dismissLaunchBrand()
+            protection.pin.dismiss()
+            closeKioskSettings()
+            if ((homeApp.offered || restoreDashboard) && !setup.active) loadHome()
         }
     }
 
     private fun saveAndOpen(saved: Configuration) {
+        returnToSettings = null
+        val enteringKiosk = saved.display.kiosk && !inKiosk
         store.save(saved)
         open(saved)
+        if (enteringKiosk) device.offerMotion()
     }
 
     private fun reauthenticate() {
@@ -212,6 +247,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadHome() {
+        restoreDashboard = false
         val saved = config ?: return
         disposeBrowser()
         issue = null
@@ -240,9 +276,7 @@ class MainActivity : AppCompatActivity() {
             loading = { started ->
                 if (web === view) {
                     loading(started)
-                    if (!started && !device.showing && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        config?.let(device::offerNotifications)
-                    }
+                    if (!started) offerDashboardOptions()
                 }
             },
             problem = { reason ->
@@ -311,7 +345,9 @@ class MainActivity : AppCompatActivity() {
         if (previous.overnight != updated.overnight) Updates.schedule(this, updated)
         if (previous.beta != updated.beta || !previous.remoteUpdates && updated.remoteUpdates ||
             !previous.overnight && updated.overnight) Updates.request(this, updated, Trigger.CHECK)
-        if (previous.remoteAudio != updated.remoteAudio || previous.remoteDisplay != updated.remoteDisplay ||
+        if (previous.dashboard != updated.dashboard) loadHome()
+        else if (previous.reports != updated.reports || previous.remoteAudio != updated.remoteAudio ||
+            previous.remoteDisplay != updated.remoteDisplay ||
             previous.remoteUpdates != updated.remoteUpdates)
             startMobile()
     }
@@ -436,6 +472,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (::screen.isInitialized && inKiosk) when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> screen.touch(true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> screen.touch(false)
+        }
         if (inKiosk && ::screen.isInitialized && !screen.covered && protection.locked &&
             event.actionMasked == MotionEvent.ACTION_DOWN) {
             val corner = 28 * resources.displayMetrics.density
@@ -453,16 +493,24 @@ class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && inKiosk) kiosk.hideBars()
-        if (hasFocus && ::screen.isInitialized) screen.reset()
+        if (hasFocus && ::screen.isInitialized) screen.touch(false)
+        if (hasFocus && ::setup.isInitialized) offerDashboardOptions()
+    }
+
+    private fun offerDashboardOptions() {
+        if (web != null && !ui.loading.isVisible && !setup.active && !device.showing &&
+            !protection.pin.showing && !screen.covered && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+            config?.let(device::offerNotifications)
     }
 
     override fun onResume() {
         super.onResume()
+        if (restoreDashboard) loadHome()
         config?.let { LocationSharing.schedule(this, it) }
         checkRoute()
         setup.resume()
         web?.onResume()
-        if (web != null && !ui.loading.isVisible && !setup.active && !device.showing) config?.let(device::offerNotifications)
+        offerDashboardOptions()
         screen.resume()
         if (inKiosk) protection.resume()
     }
@@ -495,7 +543,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
-        if (inKiosk) device.close()
+        dismissLaunchBrand()
+        if (inKiosk) closeKioskSettings()
         assist.close()
         mobile.stop()
         // A paused WebView may retain active sockets. Recreate HTTP sessions only after
@@ -507,6 +556,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun disposeBrowser() {
+        screen.releaseHome()
         mobile.stop()
         assist.close()
         selected = null

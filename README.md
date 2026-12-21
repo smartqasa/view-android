@@ -13,7 +13,7 @@
 5. For a local server, **Local by default** confirms the local connection. If Home Assistant offers an HTTPS Link address, you can check it and opt in here. Tap **Got it** to continue. No Link subscription or second sign-in is required for local access.
 6. Choose **Share my location** or **Do not share my location**. Sharing can power automations. Android first asks for foreground location, then you can choose whether to allow background updates. This is separate from status reports and Wi-Fi recognition. See [location for automations](docs/mobile-app.md#location-for-automations).
 7. For HTTP, choose a [connection security level](#local-http). **Most secure** asks for your home network. Check or edit the suggested Wi-Fi name and tap **Next**. HTTPS skips these screens.
-8. When your dashboard opens, choose whether to allow home notifications. Android may ask for permission. Declining leaves the dashboard available. You can change this later in **Device settings**.
+8. When your dashboard opens, choose whether to allow home notifications. Android may ask for permission. Declining leaves the dashboard available. You can change this later in **View settings → Notifications**.
 
 The next launch opens the saved dashboard. Use **View settings → Dashboard settings → Dashboard path** to choose a different route. Use **Connect to another address** for a new server or a changed remote URL. View keeps one active home.
 
@@ -47,7 +47,7 @@ View follows your device’s light or dark setting and uses SmartQasa Dash’s d
 | **Phone** | Tap the roof to open your saved dashboard. The toolbar also has sign-in help, reload and settings. Android Back follows page history and exits at the beginning. Tap an outside HTTPS link to confirm opening it in another app. |
 | **Kiosk** | Full screen with optional keep-awake and window brightness. Swipe left from the middle of the right edge or press Android **Back**, then open **Kiosk mode → Exit to phone mode**. These controls work offline. |
 
-**Kiosk starts with an open Back menu.** Set a local PIN to protect View controls. Restricting other apps requires Android managed lock task. Use a dedicated, non-admin Home Assistant account. Both modes share the same signed-in session. Switching modes leaves the account signed in. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
+**Set the kiosk PIN before leaving a tablet unattended.** Swipe left from the right edge, choose a 4–10 digit PIN and save the recovery code. Restricting other apps requires Android managed lock task. Use a dedicated, non-admin Home Assistant account. Both modes share the same signed-in session. Switching modes leaves the account signed in. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
 
 ### Assist and device status
 
@@ -55,11 +55,13 @@ In Phone or Kiosk mode, tap the **Assist** microphone between **Media** and **Mo
 
 Type a question or choose **Tap to talk**. Allow microphone access only if you want voice. Use **Stop listening** to finish or **Cancel** to stop the active request. Your home’s preferred Assist pipeline controls speech processing, actions and responses unless the dashboard specifies a pipeline. A pipeline may use a cloud provider chosen by the owner.
 
-A registered device can report battery, charging, screen activity, display mode and last check-in. Turn **Share device status with this home** off during naming or in settings to stop updates. There is no background tracking or always-on listening. See [Mobile App setup and reporting](docs/mobile-app.md).
+A registered device can report battery, charging, screen activity, display mode and last check-in. Clear the status option during naming or turn off **Dashboard settings → Share with this home** on a phone. Optional location sharing has its own controls, including separate Android permission for background updates. See [Mobile App setup and reporting](docs/mobile-app.md).
 
 ### Device settings
 
-Swipe left from the middle of the right edge of the dashboard to open full-screen **View settings**. You can also tap Settings on the Phone toolbar or use Android **Back** in Kiosk mode. A protected kiosk asks for its PIN or recovery code before displaying any categories. Back returns from a category to the list, then closes settings.
+Swipe left from the middle of the right edge to open the **View settings** drawer. You can also tap Settings on the Phone toolbar or use Android **Back** in Kiosk. Kiosk requires the PIN or recovery code before showing the drawer. Each category opens full screen. Back returns to the drawer, then closes it. You can also swipe the drawer right or tap outside it.
+
+The default kiosk screensaver starts after five idle minutes. It uses your home's SmartQasa Essentials clock when available and a built-in clock offline. Tap to wake. Motion wake needs your consent and front camera permission.
 
 Choose **Device settings** for volume and optional location sharing, **Notifications** for alerts and **Remote administration** for Home Assistant controls. On a wall tablet, **Display and power**, **Screensaver** and **Kiosk mode** cover brightness, the idle clock, motion wake, PIN and recovery. See the [full list and offline recovery steps](docs/tablets.md).
 

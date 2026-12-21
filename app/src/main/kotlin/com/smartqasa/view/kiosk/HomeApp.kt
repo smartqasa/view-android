@@ -101,7 +101,7 @@ class HomeApp(
                 openSettings()
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .show().inControls(activity)
     }
 
     private fun openSettings() {
@@ -119,7 +119,7 @@ class HomeApp(
             .setMessage(R.string.home_fallback)
             .setPositiveButton(R.string.stop_home) { _, _ -> if (offer(false)) exitToPhone() }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .show().inControls(activity)
     }
 
     private fun launch(intent: Intent): Boolean = try {

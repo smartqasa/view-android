@@ -6,6 +6,7 @@ import android.os.PowerManager
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.kiosk.Levels
 import com.smartqasa.view.kiosk.Sound
+import com.smartqasa.view.kiosk.saverMinutes
 import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.updates.UpdateLog
 import com.smartqasa.view.updates.UpdateReport
@@ -102,7 +103,7 @@ internal data class Status(
                 levels.read(sound)?.let { sound to it.percent }
             }.toMap() else emptyMap()
             val screen = if (mode.kiosk && saved.remoteDisplay) DisplayReport(mode.brightness,
-                mode.keepAwake, prefs.getInt("minutes", 0), prefs.getBoolean("recovery", false), content) else null
+                mode.keepAwake, prefs.saverMinutes, prefs.getBoolean("recovery", false), content) else null
             return Status(level, level?.let { runCatching { battery.isCharging }.getOrNull() },
                 context.getSystemService(PowerManager::class.java).isInteractive, mode.kiosk, audio, screen,
                 if (Updates.supported(context, saved)) UpdateLog(context).report(saved) else null,

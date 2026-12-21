@@ -4,7 +4,7 @@ View uses the [built-in Mobile App API](https://contributors.home-assistant.io/c
 
 ## Registration
 
-After Home Assistant verifies the login, choose a recognizable device name. Tap **Register and share status**, or uncheck reporting and tap **Register device**. View sends app ID `com.smartqasa.view`, an installation-specific random ID for the server origin, and the name, platform, app version, manufacturer and model. Android version and View version appear together in the software metadata. Home Assistant may create a device tracker as part of registration. View does not send location updates.
+After Home Assistant verifies the login, choose a recognizable device name. Tap **Register and share status**, or uncheck reporting and tap **Register device**. View sends app ID `com.smartqasa.view`, an installation-specific random ID for the server origin, and the name, platform, app version, manufacturer and model. Android version and View version appear together in the software metadata. Home Assistant may create a device tracker as part of registration. Sending location updates requires a separate opt-in.
 
 The same installation and origin reuse the ID when registration is retried. Returning to the dashboard, changing display mode, updating the APK in place or switching between addresses during automatic routing does not repeat registration. A fresh install, clearing data or separately setting up a different origin can create another device. Use the saved automatic route when possible. Remove obsolete entries through Home Assistant.
 
@@ -12,7 +12,7 @@ New connections require successful Mobile App registration. If the integration i
 
 ## Diagnostic entities
 
-**Share device status with this home** is selected by default for a new home. Uncheck it while naming the device or turn it off and save under **View settings → Dashboard settings** on a phone. View keeps the existing choice for the same home. Existing entities keep their last value when updates stop.
+**Share device status with this home** is selected by default for a new home. Uncheck it while naming the device or turn off **Share with this home** under **View settings → Dashboard settings** on a phone. This stops new reports without removing registration. Select **What does View share?** for details. View keeps the existing choice for the same home. Existing entities keep their last value when updates stop.
 
 | Entity | Type | Value |
 | --- | --- | --- |

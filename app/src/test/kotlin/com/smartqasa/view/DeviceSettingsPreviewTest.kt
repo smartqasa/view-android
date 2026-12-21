@@ -57,7 +57,7 @@ class DeviceSettingsPreviewTest {
             credential = "fixture", webhook = "fixture", beta = true))
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
-        if (kiosk) activity.onBackPressedDispatcher.onBackPressed()
+        if (kiosk) activity.unlockSettings()
         else activity.findViewById<View>(R.id.settings).performClick()
         val dialog = settingsPage()
         val root = checkNotNull(dialog.findViewById<ViewGroup>(R.id.device_settings_page))
@@ -82,8 +82,11 @@ class DeviceSettingsPreviewTest {
         val h = 1830
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-        root.layout(0, 0, w, h)
-        val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val width = root.measuredWidth
+        if (root.findViewById<View>(R.id.kioskMode) != null) assertTrue(width in 1 until w)
+        else assertEquals(w, width)
+        root.layout(0, 0, width, h)
+        val image = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888)
         root.draw(Canvas(image))
         assertEquals(activity.getColor(R.color.canvas), image.getPixel(0, 0))
         assertTrue((10 until h step 4).any { image.getPixel(130, it) == activity.getColor(R.color.panel) })

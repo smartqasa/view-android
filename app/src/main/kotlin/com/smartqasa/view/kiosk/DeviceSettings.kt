@@ -1,11 +1,17 @@
 package com.smartqasa.view.kiosk
 
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -15,6 +21,9 @@ import android.widget.TextView
 import androidx.activity.ComponentDialog
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -22,13 +31,17 @@ import androidx.core.view.isNotEmpty
 import androidx.core.view.isVisible
 import androidx.core.view.doOnAttach
 import androidx.core.view.doOnDetach
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.sidesheet.SideSheetBehavior
+import com.google.android.material.sidesheet.SideSheetCallback
 import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.R
+import com.smartqasa.view.confirmDiscard
 import kotlin.math.roundToInt
 
-/** One full-screen settings session. Back returns to the category list, then to the live dashboard. */
+/** The entire modal window, including the drawer, is created only after authorization. */
 internal class DeviceSettings(
-    host: AppCompatActivity,
+    private val host: AppCompatActivity,
     private val kiosk: Boolean,
     private val rows: DeviceSettings.() -> Unit,
 ) : ComponentDialog(host, R.style.Theme_View) {
@@ -37,10 +50,12 @@ internal class DeviceSettings(
     private val scroll = ScrollView(context).apply { isFillViewport = true }
     private val heading = text(22f, R.color.ink, true)
     private val mode = text(14f, R.color.secondary_text)
+    private val up = ImageButton(context, null, android.R.attr.borderlessButtonStyle)
     private val close = Button(context, null, android.R.attr.borderlessButtonStyle)
+    private val sheet = SideSheetBehavior<LinearLayout>()
     private var current: Int? = null
     private var indexScroll = 0
-    private var hasForm = false
+    private var pendingEdit: (() -> Boolean)? = null
     // Only scheduled for a focused kiosk page. A child prompt cancels it until focus returns.
     private val timeout = Runnable { dismiss() }
     private fun text(size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
@@ -50,18 +65,25 @@ internal class DeviceSettings(
     }
 
     init {
-        val root = LinearLayout(context).apply {
+        val root = object : LinearLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val available = MeasureSpec.getSize(widthMeasureSpec)
+                val gutter = minOf(dp(56), available / 7)
+                val width = if (current == null) minOf(dp(420) + paddingRight, available - gutter) else available
+                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
+            }
+        }.apply {
             id = R.id.device_settings_page
             orientation = LinearLayout.VERTICAL
+            elevation = dp(12).toFloat()
+            isClickable = true
             setBackgroundColor(context.getColor(R.color.canvas))
         }
         val bar = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(6), dp(14), dp(6))
-            addView(ImageButton(context, null, android.R.attr.borderlessButtonStyle).apply {
+            addView(up.apply {
                 id = R.id.settings_back
-                setImageResource(R.drawable.ic_settings_back)
-                contentDescription = context.getString(R.string.go_back)
                 setOnClickListener { back() }
             }, dp(48), dp(48))
             heading.id = R.id.settings_title
@@ -70,10 +92,11 @@ internal class DeviceSettings(
             mode.setText(if (kiosk) R.string.kiosk else R.string.phone)
             addView(mode)
             close.setText(R.string.close)
+            close.id = R.id.settings_close
             close.setTextColor(context.getColor(R.color.accent))
             close.isAllCaps = false
             close.minHeight = dp(48)
-            close.setOnClickListener { dismiss() }
+            close.setOnClickListener { leave(::hideDrawer) }
             addView(close)
         }
         root.addView(bar, -1, -2)
@@ -82,6 +105,10 @@ internal class DeviceSettings(
         scroll.addView(list, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val panel = requireNotNull(window)
+        panel.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
+        panel.setWindowAnimations(0)
+        panel.setDimAmount(0.42f)
+        panel.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_SECURE)
         WindowCompat.setDecorFitsSystemWindows(panel, false)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val edges = insets.getInsets(WindowInsetsCompat.Type.systemBars() or
@@ -90,33 +117,72 @@ internal class DeviceSettings(
             insets
         }
         root.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-            val inset = maxOf(0, (view.width - view.paddingLeft - view.paddingRight - dp(840)) / 2)
-            scroll.setPadding(inset, 0, inset, 0)
-            bar.setPadding(inset + dp(4), dp(6), inset + dp(14), dp(6))
+            val margin = maxOf(0, (view.width - view.paddingLeft - view.paddingRight - dp(840)) / 2)
+            bar.setPadding(margin + dp(4), dp(6), margin + dp(14), dp(6))
+            scroll.setPadding(margin, 0, margin, 0)
         }
-        setContentView(root)
+        val overlay = CoordinatorLayout(context)
+        overlay.addView(View(context).apply {
+            id = R.id.settings_scrim
+            contentDescription = context.getString(R.string.close)
+            setOnClickListener { hideDrawer() }
+        }, -1, -1)
+        // Always use the physical edge where the swipe started, including with RTL layouts.
+        @SuppressLint("RtlHardcoded")
+        val physicalRight = Gravity.RIGHT
+        overlay.addView(root, CoordinatorLayout.LayoutParams(-1, -1).apply {
+            gravity = physicalRight
+            behavior = sheet
+        })
+        sheet.addCallback(object : SideSheetCallback() {
+            override fun onSlide(sheet: View, slideOffset: Float) = Unit
+            override fun onStateChanged(sheet: View, newState: Int) {
+                if (newState == SideSheetBehavior.STATE_HIDDEN) dismiss()
+            }
+        })
+        sheet.expand()
+        root.doOnPreDraw {
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                root.translationX = root.width.toFloat()
+                root.animate().translationX(0f).setDuration(240).setInterpolator(DecelerateInterpolator()).start()
+            }
+        }
+        setContentView(overlay)
         panel.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        panel.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onBackPressedDispatcher.addCallback { back() }
         refresh()
     }
 
+    private fun hideDrawer() {
+        if (!list.isLaidOut || !ValueAnimator.areAnimatorsEnabled()) dismiss() else sheet.hide()
+    }
+
     private fun back() {
-        if (current == null) return dismiss()
-        current = null
-        hasForm = false
-        refresh()
-        scroll.post { scroll.scrollTo(0, indexScroll) }
+        if (current == null) return hideDrawer()
+        leave {
+            current = null
+            pendingEdit = null
+            refresh()
+            scroll.post { scroll.scrollTo(0, indexScroll) }
+        }
+    }
+
+    private fun leave(action: () -> Unit) {
+        if (pendingEdit?.invoke() == true) host.confirmDiscard(action) else action()
     }
 
     fun refresh() {
         // Permission and confirmation dialogs return focus. Preserve in-progress edits.
-        if (hasForm) return
+        if (pendingEdit != null) return
         val title = current ?: R.string.settings
         setTitle(title)
         heading.setText(title)
+        up.setImageResource(if (current == null) R.drawable.ic_settings_close else R.drawable.ic_settings_back)
+        up.contentDescription = context.getString(if (current == null) R.string.close else R.string.go_back)
         mode.isVisible = current == null
         close.isVisible = current != null
+        sheet.isDraggable = current == null
+        findViewById<View>(R.id.settings_scrim)?.isVisible = current == null
         list.removeAllViews()
         rows()
         if (current == null) list.addView(text(13f, R.color.secondary_text).apply {
@@ -140,8 +206,8 @@ internal class DeviceSettings(
         if (current == null) item(title, "", id, icon, detail, action)
     }
 
-    fun form(view: View) {
-        hasForm = true
+    fun form(view: View, hasChanges: () -> Boolean) {
+        pendingEdit = hasChanges
         list.addView(view, -1, -2)
     }
 
@@ -196,24 +262,35 @@ internal class DeviceSettings(
         list.addView(field, -1, -2)
     }
 
-    fun row(title: Int, value: String = "", id: Int = View.NO_ID, action: () -> Unit) =
-        item(title, value, id, 0, 0, action)
+    fun row(title: Int, value: String = "", id: Int = View.NO_ID, detail: Int = 0, action: () -> Unit) =
+        item(title, value, id, 0, detail, action)
 
-    private fun item(title: Int, value: String, viewId: Int, icon: Int, detail: Int, action: () -> Unit) {
+    fun addressRow(title: Int, address: String, id: Int, action: () -> Unit) =
+        item(title, "", id, 0, 0, action, description = address)
+
+    fun toggleRow(title: Int, on: Boolean, id: Int = View.NO_ID, detail: Int = 0,
+        enabled: Boolean = true, action: () -> Unit) =
+        item(title, "", id, 0, detail, action, on, enabled)
+
+    private fun item(title: Int, value: String, viewId: Int, icon: Int, detail: Int, action: () -> Unit,
+        checked: Boolean? = null, enabled: Boolean = true,
+        description: String = if (detail != 0) context.getString(detail) else "") {
         if (list.isNotEmpty() && list.getChildAt(list.childCount - 1).isClickable) {
             list.addView(View(context).apply { setBackgroundColor(context.getColor(R.color.line)) },
                 LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(if (icon == 0) 20 else 64) })
         }
         val item = LinearLayout(context).apply {
             id = viewId
+            isEnabled = enabled
+            if (!enabled) alpha = 0.55f
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(if (icon == 0) 56 else 72)
             setPadding(dp(20), dp(12), dp(16), dp(12))
             isFocusable = true
             setBackgroundResource(android.R.drawable.list_selector_background)
-            contentDescription = listOf(context.getString(title), value,
-                if (detail != 0) context.getString(detail) else "").filter { it.isNotBlank() }.joinToString(", ")
-            setOnClickListener { action() }
+            contentDescription = listOf(context.getString(title), value, description)
+                .filter { it.isNotBlank() }.joinToString(", ")
+            setOnClickListener { if (enabled) action() }
             if (icon != 0) addView(ImageView(context).apply {
                 setImageResource(icon)
                 setColorFilter(context.getColor(R.color.accent))
@@ -221,8 +298,8 @@ internal class DeviceSettings(
             val label = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(text(17f, R.color.ink, icon != 0).apply { setText(title) })
-                if (detail != 0) addView(text(14f, R.color.secondary_text).apply {
-                    setText(detail)
+                if (description.isNotEmpty()) addView(text(14f, R.color.secondary_text).apply {
+                    text = description
                     setPadding(0, dp(2), 0, 0)
                 })
             }
@@ -232,7 +309,29 @@ internal class DeviceSettings(
                 maxWidth = dp(128)
                 gravity = Gravity.END
             }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-            addView(ImageView(context).apply { setImageResource(R.drawable.ic_forward) },
+            if (checked != null) {
+                val switch = MaterialSwitch(context).apply {
+                    isChecked = checked
+                    isClickable = false
+                    isFocusable = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                addView(switch, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
+                accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = "android.widget.Switch"
+                        info.isCheckable = true
+                        if (Build.VERSION.SDK_INT >= 36) {
+                            info.setChecked(if (checked) AccessibilityNodeInfo.CHECKED_STATE_TRUE
+                                else AccessibilityNodeInfo.CHECKED_STATE_FALSE)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            info.isChecked = checked
+                        }
+                    }
+                }
+            } else addView(ImageView(context).apply { setImageResource(R.drawable.ic_forward) },
                 LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(10) })
         }
         list.addView(item, -1, -2)

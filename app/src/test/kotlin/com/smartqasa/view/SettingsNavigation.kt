@@ -1,9 +1,55 @@
 package com.smartqasa.view
 
+import android.content.DialogInterface
+import android.content.Context
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.Looper
 import android.view.View
+import android.widget.EditText
+import androidx.appcompat.app.AlertDialog
 import com.smartqasa.view.kiosk.DeviceSettings
+import com.smartqasa.view.kiosk.Protection
+import com.smartqasa.view.kiosk.Verifier
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowCameraCharacteristics
+import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertTrue
+
+internal fun Context.addFrontCamera() {
+    shadowOf(packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_FRONT, true)
+    val front = ShadowCameraCharacteristics.newCameraCharacteristics()
+    shadowOf(front).set(CameraCharacteristics.LENS_FACING, CameraCharacteristics.LENS_FACING_FRONT)
+    shadowOf(getSystemService(CameraManager::class.java)).addCamera("front", front)
+}
+
+// Robolectric has no Android Keystore. Keep the real enrollment, cooldown and dialog code.
+internal fun MainActivity.testPin(enroll: Boolean = true): Verifier {
+    val verifier = ReflectionHelpers.getField<Protection>(this, "protection").pin.verifier
+    val fixture: (String, Boolean) -> String = { value, _ -> "fixture-$value" }
+    ReflectionHelpers.setField(verifier, "tag", fixture)
+    if (enroll && !verifier.enabled) check(verifier.set("4792", "1234567890123456"))
+    return verifier
+}
+
+internal fun submitPin(value: String = "4792") {
+    val prompt = ShadowDialog.getLatestDialog() as AlertDialog
+    check(prompt.isShowing)
+    prompt.findViewById<EditText>(R.id.kiosk_pin)?.setText(value)
+    prompt.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+    shadowOf(Looper.getMainLooper()).idle()
+}
+
+internal fun MainActivity.unlockSettings() {
+    testPin()
+    onBackPressedDispatcher.onBackPressed()
+    submitPin()
+}
+
+internal fun settleDrawer() = shadowOf(Looper.getMainLooper()).idleFor(800, TimeUnit.MILLISECONDS)
 
 internal fun settingsPage() = (ShadowDialog.getLatestDialog() as DeviceSettings).also { assertTrue(it.isShowing) }
 

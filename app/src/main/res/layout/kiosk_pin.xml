@@ -1,0 +1,47 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:overScrollMode="ifContentScrolls">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="8dp">
+        <TextView
+            android:id="@+id/pinPrompt"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/secondary_text"
+            android:textSize="15sp"
+            android:lineSpacingExtra="2dp" />
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/pinBox"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:hint="@string/pin_title"
+            app:errorTextColor="@color/error">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@id/kiosk_pin"
+                style="@style/PinInput"
+                android:imeOptions="actionDone|flagNoExtractUi|flagNoPersonalizedLearning" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/confirmBox"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:hint="@string/pin_confirm"
+            app:errorTextColor="@color/error">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/confirmPin"
+                style="@style/PinInput"
+                android:imeOptions="actionDone|flagNoExtractUi|flagNoPersonalizedLearning" />
+        </com.google.android.material.textfield.TextInputLayout>
+    </LinearLayout>
+</ScrollView>

@@ -197,7 +197,7 @@ class TrustedNetworkTest {
         wifi("Home")
         store.save(registeredHome(kiosk = true))
         val screen = launch()
-        screen.onBackPressedDispatcher.onBackPressed()
+        screen.unlockSettings()
         chooseSetting(R.id.editNetwork)
         assertNotNull(screen.findViewById<View>(R.id.internalAddress))
         screen.draft.localCandidate = checkNotNull(Dashboard.forSetup("http://192.168.4.22:8123/dash?area=1#light"))

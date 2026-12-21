@@ -1,0 +1,26 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="24dp"
+    android:paddingTop="16dp"
+    android:paddingBottom="8dp">
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/pathLayout"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/path_label"
+        app:errorTextColor="@color/error"
+        app:helperText="@string/path_hint">
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/path"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:importantForAutofill="no"
+            android:imeOptions="actionDone|flagNoExtractUi|flagNoPersonalizedLearning"
+            android:inputType="textUri|textNoSuggestions"
+            android:maxLength="2048"
+            android:singleLine="true" />
+    </com.google.android.material.textfield.TextInputLayout>
+</FrameLayout>

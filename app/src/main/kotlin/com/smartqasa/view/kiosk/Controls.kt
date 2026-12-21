@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.edit
+import androidx.core.util.Consumer
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -33,12 +34,22 @@ import com.smartqasa.view.updates.Updates
 import com.smartqasa.view.updates.updateRows
 
 /** Nested settings and PIN dialogs must never outlive the current controls session. */
-internal fun <T : Dialog> T.inControls(host: AppCompatActivity): T {
+internal fun <T : Dialog> T.inControls(host: AppCompatActivity, onClose: () -> Unit = {}): T {
     val lifecycle = host.lifecycle
+    // A single-task launcher can receive Home without ever reaching onStop.
+    // Close open value editors and confirmations along with the authorized drawer.
+    val onHome = Consumer<Intent> {
+        if (it.action == Intent.ACTION_MAIN && it.hasCategory(Intent.CATEGORY_HOME)) dismiss()
+    }
     val observer = object : DefaultLifecycleObserver {
         override fun onStop(owner: LifecycleOwner) { dismiss() }
     }
-    setOnDismissListener { lifecycle.removeObserver(observer) }
+    setOnDismissListener {
+        lifecycle.removeObserver(observer)
+        host.removeOnNewIntentListener(onHome)
+        onClose()
+    }
+    host.addOnNewIntentListener(onHome)
     lifecycle.addObserver(observer)
     return this
 }
@@ -104,34 +115,56 @@ internal class Controls(
         else if (choice?.fromSetup == false) activity.note(R.string.notice_unavailable)
     }
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && read()?.display?.kiosk == true) motion(true)
-        else activity.note(R.string.motion_denied)
+        if (read()?.display?.kiosk == true) {
+            motion(granted)
+            if (!granted) activity.note(R.string.motion_denied)
+        }
     }
     private val picture = activity.registerForActivityResult(ActivityResultContracts.GetContent()) {
         if (it != null && read()?.display?.kiosk == true) screen.picture(it)
     }
 
     private var page: DeviceSettings? = null
+    private var cameraPrompt: Dialog? = null
     fun close() { page?.dismiss(); page = null }
-    private fun toggleLabel(on: Boolean) = label(if (on) R.string.option_on else R.string.option_off)
-    val showing get() = page?.isShowing == true
+    val showing get() = page?.isShowing == true || cameraPrompt?.isShowing == true
 
-    fun show() {
+    fun show(category: Int? = null) {
         if (showing) return
         val kiosk = read()?.display?.kiosk ?: return
         page = DeviceSettings(activity, kiosk) {
             val saved = read() ?: return@DeviceSettings
             val mode = saved.display
             val registered = saved.webhook != null && !saved.credential.isNullOrEmpty()
-            fun editor(modeOnly: Boolean) = form.show(saved, modeOnly, {
-                close()
-                changeServer()
-            }) {
-                close()
-                saveAndOpen(it)
-            }
             if (!kiosk) category(R.string.dashboard_settings, R.string.dashboard_summary,
-                R.drawable.ic_server, R.id.dashboardSettings) { form(editor(false)) }
+                R.drawable.ic_server, R.id.dashboardSettings) {
+                section(R.string.home_server)
+                addressRow(R.string.change_server, saved.dashboard.origin, R.id.changeServer) {
+                    close()
+                    changeServer()
+                }
+                addressRow(R.string.dashboard_path, saved.dashboard.path, R.id.dashboardPath) {
+                    form.path(saved) { save(it); refresh() }
+                }
+                if (saved.webhook != null) {
+                    section(R.string.status_sharing)
+                    fun toggleReports() {
+                        val latest = read() ?: return
+                        if (latest.webhook != saved.webhook || latest.display.kiosk) return
+                        save(latest.copy(reports = !saved.reports))
+                        refresh()
+                    }
+                    toggleRow(R.string.share_status, saved.reports, R.id.reports, R.string.status_summary) {
+                        if (saved.reports) toggleReports()
+                        else confirm(R.string.reports, R.string.report_detail, ::toggleReports)
+                    }
+                    row(R.string.status_disclosure, id = R.id.reportDetail) {
+                        MaterialAlertDialogBuilder(activity).setTitle(R.string.status_disclosure)
+                            .setMessage(R.string.report_detail).setPositiveButton(R.string.close, null)
+                            .show().inControls(activity)
+                    }
+                }
+            }
             if (saved.canEditConnection) link(R.string.connection_security, R.string.connection_summary,
                 R.drawable.ic_connection, R.id.editNetwork) {
                 close()
@@ -144,7 +177,7 @@ internal class Controls(
                         else activity.getString(R.string.percent, mode.brightness)) {
                         slider(R.string.brightness, mode.brightness, null) { setBrightness(it); refresh() }
                     }
-                    row(R.string.screen_awake, toggleLabel(mode.keepAwake)) {
+                    toggleRow(R.string.screen_awake, mode.keepAwake, detail = R.string.awake_summary) {
                         save(saved.copy(display = mode.copy(keepAwake = !mode.keepAwake)))
                         refresh()
                     }
@@ -161,8 +194,9 @@ internal class Controls(
                         ?: label(R.string.device_unavailable)) { soundItem(sound).second() }
                 }
                 row(R.string.other_channels) {
-                    activity.menu(R.string.other_channels, Sound.entries.filter { it != Sound.MEDIA && it != Sound.ALARM }
-                        .map(::soundItem))
+                    val others = Sound.entries.filter { it != Sound.MEDIA && it != Sound.ALARM &&
+                        (it == Sound.ACCESSIBILITY || levels.read(it) != null) }
+                    activity.menu(R.string.other_channels, others.map(::soundItem))
                 }
                 if (registered) {
                     section(R.string.automations_section)
@@ -176,7 +210,7 @@ internal class Controls(
                         location()
                     }
                 }
-                if (ManagedDevice(activity).isOwner()) {
+                if (kiosk && ManagedDevice(activity).isOwner()) {
                     section(R.string.management)
                     row(R.string.device_owner, label(R.string.owner_active)) {
                         MaterialAlertDialogBuilder(activity).setTitle(R.string.owner_active)
@@ -187,10 +221,17 @@ internal class Controls(
             }
             category(R.string.kiosk_settings, if (kiosk) R.string.kiosk_settings_summary else R.string.kiosk_start_summary,
                 R.drawable.ic_kiosk, R.id.kioskMode) {
-                if (!kiosk) form(editor(true))
-                else {
+                if (!kiosk) {
+                    val editor = form.mode(saved) {
+                        close()
+                        saveAndOpen(it)
+                    }
+                    form(editor.root) { editor.kiosk.isChecked }
+                } else {
                     protection.settings(this)
-                    row(R.string.recovery, toggleLabel(protection.recovery)) { protection.chooseRecovery() }
+                    toggleRow(R.string.recovery, protection.recovery, detail = R.string.recovery_summary) {
+                        protection.chooseRecovery()
+                    }
                     section(R.string.launcher_section)
                     row(if (homeApp.isCurrent()) R.string.change_home else R.string.use_home, id = R.id.homeApp) {
                         if (protection.locked) activity.note(R.string.stop_first)
@@ -203,14 +244,19 @@ internal class Controls(
                 }
             }
             category(R.string.messages_section, R.string.notifications_summary, R.drawable.ic_bell, R.id.messageSettings) {
-                row(R.string.notifications, toggleLabel(options.enabled(saved, "messages"))) { toggle(saved, "messages") }
-                row(R.string.find_phone, toggleLabel(options.enabled(saved, "find"))) { toggle(saved, "find") }
+                toggleRow(R.string.notifications, options.enabled(saved, "messages"), detail = R.string.notice_summary) {
+                    toggle(saved, "messages")
+                }
+                toggleRow(R.string.find_phone, options.enabled(saved, "find"), detail = R.string.find_summary) {
+                    toggle(saved, "find")
+                }
             }
             category(R.string.remote_settings, R.string.remote_summary, R.drawable.ic_remote, R.id.remoteSettings) {
                 section(R.string.remote_section)
-                if (kiosk) row(R.string.remote_display, toggleLabel(saved.remoteDisplay)) { remote(saved, false) }
-                row(R.string.remote_audio, toggleLabel(saved.remoteAudio)) { remote(saved, true) }
-                row(R.string.maintenance, toggleLabel(saved.commands), R.id.maintenance, maintenance)
+                if (kiosk) toggleRow(R.string.remote_display, saved.remoteDisplay, detail = R.string.remote_display_summary) { remote(saved, false) }
+                toggleRow(R.string.remote_audio, saved.remoteAudio, detail = R.string.remote_audio_summary) { remote(saved, true) }
+                row(R.string.maintenance, label(if (saved.commands) R.string.option_on else R.string.option_off),
+                    R.id.maintenance, R.string.maintenance_summary, maintenance)
             }
             if (Updates.supported(activity, saved)) category(R.string.update_title, R.string.updates_summary,
                 R.drawable.ic_update, R.id.viewUpdates) {
@@ -229,7 +275,11 @@ internal class Controls(
                 close()
                 dashboard()
             }
-        }.also { it.show() }
+        }.also { dialog ->
+            dialog.setOnDismissListener { if (page === dialog) page = null }
+            dialog.show()
+            category?.let { dialog.findViewById<android.view.View>(it)?.performClick() }
+        }
     }
 
     fun setBrightness(value: Int): Outcome {
@@ -344,19 +394,26 @@ internal class Controls(
     }
 
     private fun motion(enabled: Boolean) {
-        prefs.edit {
-            putBoolean("motion", enabled)
-            if (enabled && screen.delay == 0) putInt("minutes", 5)
-        }
+        prefs.edit { putBoolean("motion", enabled) }
         screen.reset()
         page?.refresh()
     }
 
-    private fun chooseMotion() {
-        if (screen.useMotion) motion(false)
-        else activity.confirm(R.string.motion_wake, R.string.motion_detail, R.string.allow_motion) {
-            permission.launch(Manifest.permission.CAMERA)
-        }
+    fun offerMotion() {
+        if (read()?.display?.kiosk != true || prefs.contains("motion") || !screen.hasCamera ||
+            screen.delay == 0 || activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) return
+        // A dismissal or an interrupted permission request never opts a camera in.
+        motion(false)
+        askForCamera()
+    }
+
+    private fun askForCamera() {
+        cameraPrompt = MaterialAlertDialogBuilder(activity).setTitle(R.string.motion_wake)
+            .setMessage(R.string.motion_detail)
+            .setNegativeButton(R.string.motion_tap_only) { _, _ -> motion(false) }
+            .setPositiveButton(R.string.allow_motion) { _, _ ->
+                if (read()?.display?.kiosk == true && screen.hasCamera) permission.launch(Manifest.permission.CAMERA)
+            }.show().inControls(activity) { cameraPrompt = null }
     }
 
     private fun timerLabel(minutes: Int = screen.delay) = if (minutes == 0) label(R.string.option_off)
@@ -364,23 +421,42 @@ internal class Controls(
 
     private fun DeviceSettings.saverRows() {
         section(R.string.idle_section)
-        row(R.string.saver_timer, timerLabel()) {
-            activity.menu(R.string.saver_timer, listOf(0, 1, 2, 5, 10, 15, 30, 60).map { value ->
-                timerLabel(value) to {
-                    prefs.edit { putInt("minutes", value) }
+        row(R.string.saver_timer, timerLabel(), R.id.saverTimer) {
+            val delays = listOf(0, 1, 2, 5, 10, 15, 30, 60)
+            var choice = screen.delay
+            MaterialAlertDialogBuilder(activity).setTitle(R.string.saver_timer)
+                .setSingleChoiceItems(delays.map(::timerLabel).toTypedArray(), delays.indexOf(choice)) { _, index ->
+                    choice = delays[index]
+                }.setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.apply_value) { _, _ ->
+                    prefs.edit { putInt("minutes", choice) }
                     screen.reset()
                     refresh()
-                }
-            })
+                }.show().inControls(activity)
         }
-        row(R.string.motion_wake, toggleLabel(screen.useMotion)) { chooseMotion() }
-        row(R.string.background_photo) {
+        val camera = screen.hasCamera
+        val needsAccess = screen.useMotion && !screen.motionApproved
+        val motionInfo = when {
+            !camera -> R.string.no_front_camera
+            screen.delay == 0 -> R.string.motion_idle_off
+            needsAccess -> R.string.motion_needs_permission
+            else -> R.string.motion_summary
+        }
+        toggleRow(R.string.motion_wake, screen.useMotion && camera, R.id.wakeOnMotion,
+            motionInfo, enabled = camera && screen.delay > 0) {
+            if (screen.useMotion) motion(false) else askForCamera()
+        }
+        if (camera && screen.delay > 0 && needsAccess)
+            row(R.string.allow_motion) { askForCamera() }
+        section(R.string.saver_content)
+        row(R.string.background_photo, label(if (screen.customPhoto) R.string.custom_photo else R.string.default_art),
+            detail = if (screen.customPhoto) R.string.photo_summary else R.string.essentials_summary) {
             activity.menu(R.string.background_photo, listOf(
                 label(R.string.choose_photo) to {
                     if (protection.locked) activity.note(R.string.stop_first)
                     else runCatching { picture.launch("image/*") }.onFailure { activity.note(R.string.not_supported) }
                 },
-                label(R.string.default_art) to { screen.picture(null) },
+                label(R.string.default_art) to { screen.picture(null) { refresh() } },
             ))
         }
         row(R.string.wallpaper) {

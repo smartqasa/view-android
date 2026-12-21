@@ -1,15 +1,22 @@
 package com.smartqasa.view
 
+import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.DialogInterface
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.text.method.PasswordTransformationMethod
+import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.textfield.TextInputLayout
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.kiosk.Verifier
@@ -80,6 +87,7 @@ class SettingsAccessTest {
         assertEquals(-1, page.window!!.attributes.width)
         assertEquals(-1, page.window!!.attributes.height)
         chooseSetting(R.id.deviceControls, R.id.settings_back, R.id.settings_back)
+        settleDrawer()
         assertFalse(page.isShowing)
         assertEquals(false, store.read()?.display?.kiosk)
         assertEquals(site.url, store.read()?.dashboard?.url)
@@ -93,7 +101,7 @@ class SettingsAccessTest {
             assertTrue(dialog.isShowing)
             assertTrue(dialog.window!!.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
             assertNull(dialog.findViewById<View>(R.id.device_settings_page))
-            assertEquals(kiosk.getString(R.string.pin_ask), dialog.findViewById<TextView>(android.R.id.message)!!.text)
+            assertEquals(kiosk.getString(R.string.pin_ask), dialog.findViewById<TextView>(R.id.pinPrompt)!!.text)
             dialog.cancel()
             shadowOf(Looper.getMainLooper()).idle()
         }
@@ -106,9 +114,187 @@ class SettingsAccessTest {
         assertEquals(true, store.read()?.display?.kiosk)
     }
 
+    private fun prompt() = (ShadowDialog.getLatestDialog() as AlertDialog).also {
+        assertTrue(it.isShowing)
+        assertNull(it.findViewById<View>(R.id.device_settings_page))
+    }
+
+    @Test fun managedCornerShortcutStillStopsAtThePin() {
+        val kiosk = screen(true, owner = true)
+        kiosk.testPin()
+        shadowOf(kiosk.getSystemService(ActivityManager::class.java))
+            .setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_LOCKED)
+        repeat(5) { index ->
+            assertNull(ShadowDialog.getLatestDialog())
+            val time = 500L + index * 300
+            for (type in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(time, time, type, 8f, 8f, 0)
+                kiosk.dispatchTouchEvent(event)
+                event.recycle()
+            }
+        }
+        assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
+    }
+
+    @Test fun enrollmentOnAScreenLockedDeviceDoesNotExposeSettingsBeforeAndroidConfirmation() {
+        val kiosk = screen(true)
+        val verifier = kiosk.testPin(enroll = false)
+        shadowOf(kiosk.getSystemService(KeyguardManager::class.java)).apply {
+            setIsKeyguardSecure(true)
+            setIsDeviceSecure(true)
+        }
+        kiosk.swipe()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(verifier.enabled)
+        assertNull(ShadowDialog.getLatestDialog())
+    }
+
+    @Test fun firstKioskEntryProtectsBothFieldsAndRequiresConfirmationAndARealUnlock() {
+        val kiosk = screen(true)
+        val verifier = kiosk.testPin(enroll = false)
+        kiosk.swipe()
+        val dialog = prompt()
+        val pin = dialog.findViewById<EditText>(R.id.kiosk_pin)!!
+        val confirmation = dialog.findViewById<EditText>(R.id.confirmPin)!!
+        for (field in listOf(pin, confirmation)) {
+            assertTrue(field.transformationMethod is PasswordTransformationMethod)
+            assertFalse(field.isSaveEnabled)
+        }
+        assertFalse(verifier.enabled)
+        pin.setText("0123")
+        pin.onEditorAction(EditorInfo.IME_ACTION_NEXT)
+        assertTrue(confirmation.isFocused)
+        confirmation.setText("0123")
+        confirmation.onEditorAction(EditorInfo.IME_ACTION_DONE)
+        val recovery = prompt()
+        assertFalse(verifier.enabled)
+        assertTrue(recovery.findViewById<TextView>(android.R.id.message)!!.text.contains(
+            Regex("[0-9]{4}( [0-9]{4}){3}")))
+        recovery.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(verifier.enabled)
+        assertTrue(pin.text.isEmpty() && confirmation.text.isEmpty())
+        assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
+        submitPin("0123")
+        val drawer = settingsPage()
+        chooseSetting(R.id.kioskMode)
+        drawer.onBackPressedDispatcher.onBackPressed()
+        assertNotNull(settingsPage().findViewById<View>(R.id.deviceControls))
+        settleDrawer()
+        chooseSetting(R.id.settings_scrim)
+        settleDrawer()
+        assertFalse(drawer.isShowing)
+        kiosk.swipe()
+        prompt().cancel()
+        assertFalse(drawer.isShowing)
+    }
+
+    @Test fun invalidLengthAndMismatchAreCorrectableAndCancelledRecoveryDoesNotReplaceAPin() {
+        val kiosk = screen(true)
+        val verifier = kiosk.testPin()
+        kiosk.swipe()
+        submitPin()
+        chooseSetting(R.id.kioskMode, R.id.pinSettings)
+        val setup = prompt()
+        for (pin in listOf("123", "12345678901")) {
+            submitPin(pin)
+            assertEquals(kiosk.getString(R.string.pin_length), setup.findViewById<TextInputLayout>(R.id.pinBox)!!.error)
+        }
+        val confirmation = setup.findViewById<EditText>(R.id.confirmPin)!!
+        confirmation.setText("1234")
+        submitPin("0123456789")
+        assertEquals(kiosk.getString(R.string.pin_mismatch), setup.findViewById<TextInputLayout>(R.id.confirmBox)!!.error)
+        assertEquals(10, setup.findViewById<EditText>(R.id.kiosk_pin)!!.length())
+        assertTrue(confirmation.text.isEmpty())
+        confirmation.setText("0123456789")
+        setup.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        assertNotNull(prompt().findViewById<View>(android.R.id.message))
+        prompt().cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(verifier.check("4792", 10))
+    }
+
+    @Test fun cooldownBlocksAValidPinAndRecoveryUntilItExpiresThenBackRelocksTheDrawer() {
+        val kiosk = screen(true)
+        kiosk.testPin()
+        kiosk.swipe()
+        val attempted = prompt()
+        repeat(5) { submitPin("8888") }
+        assertFalse(attempted.isShowing)
+        kiosk.swipe()
+        kiosk.findViewById<View>(R.id.options).performClick()
+        assertFalse(ShadowDialog.getLatestDialog().isShowing)
+        app.getSharedPreferences("control_pin", 0).edit().putLong("until", System.currentTimeMillis() / 1000 - 1).apply()
+        kiosk.swipe()
+        submitPin("1234567890123456")
+        settleDrawer()
+        val page = settingsPage()
+        page.onBackPressedDispatcher.onBackPressed()
+        settleDrawer()
+        assertFalse(page.isShowing)
+        kiosk.onBackPressedDispatcher.onBackPressed()
+        assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
+    }
+
+    @Test fun aBackgroundedKioskClosesTheDrawerAndAnyPinPrompt() {
+        store.save(Configuration(site, DisplayMode(kiosk = true)))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val kiosk = controller.get()
+        kiosk.unlockSettings()
+        val drawer = settingsPage()
+        chooseSetting(R.id.kioskMode, R.id.pinSettings)
+        val editPin = prompt()
+        controller.pause().stop()
+        assertFalse(drawer.isShowing || editPin.isShowing)
+        controller.restart().start().resume()
+        kiosk.swipe()
+        assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun returningHomeAlsoCancelsChildEditorsWithoutLeavingSettingsUnlocked() {
+        store.save(Configuration(site, DisplayMode(kiosk = true)))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val kiosk = controller.get()
+        kiosk.unlockSettings()
+        val drawer = settingsPage()
+        chooseSetting(R.id.saverSettings, R.id.saverTimer)
+        val timer = prompt()
+        controller.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(drawer.isShowing || timer.isShowing)
+        kiosk.swipe()
+        assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun cancellingNestedSetupReturnsToThePreviousPageOnlyDuringAnActiveSession() {
+        val phone = screen(false)
+        phone.swipe()
+        chooseSetting(R.id.dashboardSettings, R.id.changeServer)
+        phone.onBackPressedDispatcher.onBackPressed()
+        assertNotNull(settingsPage().findViewById<View>(R.id.dashboardPath))
+        settingsPage().dismiss()
+        store.save(Configuration(site, DisplayMode(kiosk = true), "sealed", webhook = "fixture"))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val kiosk = controller.get()
+        kiosk.unlockSettings()
+        chooseSetting(R.id.deviceControls, R.id.locationSettings)
+        kiosk.onBackPressedDispatcher.onBackPressed()
+        assertNotNull(settingsPage().findViewById<View>(R.id.locationSettings))
+        chooseSetting(R.id.locationSettings)
+        controller.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(kiosk.findViewById<View>(R.id.swipeDashboard))
+        kiosk.swipe()
+        assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
+    }
+
     @Test fun managedKioskHasItsOwnUpdatePageAndRequiresSeparateConsent() {
         val kiosk = screen(true, owner = true)
+        kiosk.testPin()
         kiosk.swipe()
+        submitPin()
         val page = settingsPage()
         assertNull(page.findViewById<View>(R.id.dashboardSettings))
         chooseSetting(R.id.viewUpdates)

@@ -5,7 +5,7 @@ View 0.1.0-beta.2 introduces in-place updates for Android 12+ tablets enrolled w
 ## Prepare one tablet
 
 1. Connect View to Home Assistant and register the tablet with a unique name. Enable **Share device status with this home** to see version and progress sensors.
-2. Swipe left from the middle of the right edge or press Android **Back**. Enter the kiosk PIN if prompted. Open **View updates** in the main settings list. On releases through 0.1.0-beta.5, it is under **Device settings**.
+2. Swipe left from the middle of the right edge or press Android **Back**. Enter the kiosk PIN and choose **View updates** in the drawer. On releases through 0.1.0-beta.5, it is under **Device settings**.
 3. Select **Stable** for routine use. **Beta** follows the newest approved build across both channels. It can receive previews. Returning to Stable waits for a newer stable build. The app never downgrades. A channel with no published version shows **No release**.
 4. **View updates** shows the installed build, channel, latest release and live status. Tap **Check for updates** to refresh the result. **Update View** checks again and asks for confirmation before starting a local update.
 5. To manage updates from Home Assistant, opt into **Remote updates** on this tablet. This grants anyone with the ability to send the relevant Mobile App commands permission to choose either channel, enable or disable overnight installs and request an immediate update. Limit access to trusted administrators. The regular Remote maintenance switch does not authorize updates. Home Assistant cannot grant itself access.

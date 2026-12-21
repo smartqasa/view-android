@@ -15,24 +15,26 @@ import androidx.core.graphics.PathParser
 import androidx.core.graphics.withSave
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat.Type
-import androidx.core.splashscreen.SplashScreen
+import androidx.core.view.doOnPreDraw
 import kotlin.math.min
 
 /** A skippable overlay. Setup or the dashboard starts immediately underneath it. */
-fun Activity.showLaunchBrand(splash: SplashScreen) {
+fun Activity.showLaunchBrand() {
     if (!ValueAnimator.areAnimatorsEnabled()) return
-    // Android can resume the kiosk after package replacement without a splash exit.
-    // Only cover the dashboard when we can start the animation immediately.
-    splash.setOnExitAnimationListener {
-        it.remove()
-        if (isFinishing || isDestroyed) return@setOnExitAnimationListener
-        val content = findViewById<ViewGroup>(android.R.id.content)
-        if (!content.isAttachedToWindow) return@setOnExitAnimationListener
-        val brand = LaunchBrand(this)
-        content.addView(brand)
-        brand.setOnClickListener { content.removeView(brand) }
-        brand.play { content.removeView(brand) }
+    val content = findViewById<ViewGroup>(android.R.id.content)
+    // Launching Home or resuming after an APK replacement may have no platform splash.
+    // Start on our own first draw and bound the overlay even if animation callbacks stop.
+    val brand = LaunchBrand(this)
+    content.addView(brand)
+    brand.doOnPreDraw {
+        if (isFinishing || isDestroyed || !ValueAnimator.areAnimatorsEnabled()) brand.finish()
+        else brand.play()
     }
+    brand.postDelayed(brand.timeout, 2_000)
+}
+
+fun Activity.dismissLaunchBrand() {
+    findViewById<LaunchBrand>(R.id.launch_brand)?.finish()
 }
 
 private class LaunchBrand(context: Context) : View(context) {
@@ -41,6 +43,7 @@ private class LaunchBrand(context: Context) : View(context) {
     private val wordmark = requireNotNull(AppCompatResources.getDrawable(context, R.drawable.smartqasa))
     private var frame = 0f
     private var animator: ValueAnimator? = null
+    val timeout = Runnable { finish() }
 
     // Letterforms in a 252 × 100 coordinate system, independently hinged for the reveal.
     private val v = letter(
@@ -66,15 +69,21 @@ private class LaunchBrand(context: Context) : View(context) {
     )
 
     init {
+        id = R.id.launch_brand
         setBackgroundColor(context.getColor(R.color.canvas))
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        setOnClickListener { finish() }
     }
 
     private fun letter(data: String) = PathParser.createPathFromPathData(data).apply {
         fillType = Path.FillType.EVEN_ODD
     }
 
-    fun play(done: () -> Unit) {
+    fun finish() {
+        (parent as? ViewGroup)?.removeView(this)
+    }
+
+    fun play() {
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1020
             interpolator = LinearInterpolator()
@@ -83,12 +92,13 @@ private class LaunchBrand(context: Context) : View(context) {
                 alpha = 1f - ease(0.87f, 1f)
                 invalidate()
             }
-            doOnEnd { done() }
+            doOnEnd { finish() }
             start()
         }
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(timeout)
         animator?.removeAllListeners()
         animator?.cancel()
         animator = null

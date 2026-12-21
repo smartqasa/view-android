@@ -1,5 +1,8 @@
 <resources>
     <item type="id" name="device_settings_page" />
+    <item type="id" name="settings_scrim" />
+    <item type="id" name="kiosk_pin" />
+    <item type="id" name="launch_brand" />
     <item type="id" name="search" />
     <item type="id" name="searchStatus" />
     <item type="id" name="homes" />
@@ -39,10 +42,16 @@
     <item type="id" name="settings_back" />
     <item type="id" name="settings_title" />
     <item type="id" name="dashboardSettings" />
+    <item type="id" name="dashboardPath" />
+    <item type="id" name="reports" />
+    <item type="id" name="reportDetail" />
+    <item type="id" name="settings_close" />
     <item type="id" name="deviceControls" />
     <item type="id" name="kioskMode" />
     <item type="id" name="powerSettings" />
     <item type="id" name="saverSettings" />
+    <item type="id" name="saverTimer" />
+    <item type="id" name="wakeOnMotion" />
     <item type="id" name="messageSettings" />
     <item type="id" name="remoteSettings" />
     <item type="id" name="viewUpdates" />

@@ -1,6 +1,7 @@
 package com.smartqasa.view
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.content.DialogInterface
 import android.net.ConnectivityManager
 import android.os.Looper
@@ -27,6 +28,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.util.ReflectionHelpers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -49,9 +51,30 @@ class ViewTest {
         store.save(Configuration(home, DisplayMode(kiosk = true)))
         val activity = launch()
         // A package replacement can resume the existing task without delivering a splash exit.
+        shadowOf(Looper.getMainLooper()).idleFor(2100, java.util.concurrent.TimeUnit.MILLISECONDS)
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
         assertEquals(1, content.childCount)
         assertEquals(activity.findViewById<View>(R.id.swipeDashboard), content.getChildAt(0))
+    }
+
+    @Test fun systemAnimationPreferenceAndBackgroundingNeverLeaveBrandingInFrontOfSetup() {
+        val original = ValueAnimator.getDurationScale()
+        fun scale(value: Float) = ReflectionHelpers.callStaticMethod<Unit>(ValueAnimator::class.java,
+            "setDurationScale", ReflectionHelpers.ClassParameter.from(Float::class.javaPrimitiveType!!, value))
+        try {
+            scale(0f)
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+            val screen = controller.get()
+            assertNull(screen.findViewById<View>(R.id.launch_brand))
+            scale(1f)
+            screen.showLaunchBrand()
+            assertNotNull(screen.findViewById<View>(R.id.launch_brand))
+            controller.pause().stop()
+            assertNull(screen.findViewById<View>(R.id.launch_brand))
+            controller.destroy()
+        } finally {
+            scale(original)
+        }
     }
 
     private fun manual(): MainActivity {
@@ -114,7 +137,9 @@ class ViewTest {
         val first = settingsPage()
         chooseSetting(R.id.kioskMode, R.id.kiosk)
         dialog().cancel()
-        first.findViewById<View>(R.id.open)!!.performClick()
+        assertFalse(first.findViewById<View>(R.id.open)!!.isVisible)
+        first.onBackPressedDispatcher.onBackPressed()
+        first.dismiss()
         assertFalse(checkNotNull(store.read()).display.kiosk)
         screen.tap(R.id.settings)
         val second = settingsPage()
@@ -126,6 +151,36 @@ class ViewTest {
         val again = launch()
         assertEquals(View.GONE, again.findViewById<View>(R.id.toolbar).visibility)
         assertNull(again.findViewById<View>(R.id.kiosk))
+    }
+
+    @Test fun switchingToKioskOffersMotionOnceAndHonorsTapOnlyAndExistingTimer() {
+        val app = RuntimeEnvironment.getApplication()
+        app.addFrontCamera()
+        val tablet = app.getSharedPreferences("tablet", 0)
+        fun enterKiosk(): MainActivity {
+            store.save(Configuration(home, DisplayMode()))
+            val screen = launch()
+            screen.tap(R.id.settings)
+            val settings = settingsPage()
+            chooseSetting(R.id.kioskMode, R.id.kiosk)
+            dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            settings.findViewById<View>(R.id.open)!!.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            return screen
+        }
+        val first = enterKiosk()
+        assertEquals(first.getString(R.string.motion_tap_only), dialog().getButton(DialogInterface.BUTTON_NEGATIVE).text)
+        assertNull(shadowOf(first).lastRequestedPermission)
+        dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(tablet.getBoolean("motion", true))
+        tablet.edit().putInt("minutes", 15).apply()
+        val next = enterKiosk()
+        assertFalse(dialog().isShowing)
+        assertNull(shadowOf(next).lastRequestedPermission)
+        assertFalse(tablet.getBoolean("motion", true))
+        assertEquals(15, tablet.getInt("minutes", -1))
     }
 
     @Test fun setupExplainsInvalidAddressesWithoutSavingThem() {
@@ -205,13 +260,88 @@ class ViewTest {
         screen.findViewById<View>(R.id.settings).performClick()
         chooseSetting(R.id.dashboardSettings)
         val page = settingsPage()
-        page.findViewById<EditText>(R.id.path)!!.setText("/other")
+        assertNull(page.findViewById<View>(R.id.open))
+        chooseSetting(R.id.dashboardPath)
+        val editor = dialog()
+        val path = editor.findViewById<EditText>(R.id.path)!!
+        path.setText("/other")
+        editor.onBackPressedDispatcher.onBackPressed()
+        dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(editor.isShowing)
+        assertEquals("/other", path.text.toString())
+        editor.onBackPressedDispatcher.onBackPressed()
+        dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(editor.isShowing)
         page.onBackPressedDispatcher.onBackPressed()
         assertNotNull(page.findViewById<View>(R.id.dashboardSettings))
         page.onBackPressedDispatcher.onBackPressed()
+        settleDrawer()
         assertFalse(page.isShowing)
         assertEquals(home.url, store.read()?.dashboard?.url)
         assertEquals(web, shadowOf(screen.web()))
+    }
+
+    @Test fun dashboardValuesUseExplicitApplyAndStatusIsSeparateFromRegistration() {
+        store.save(Configuration(home, DisplayMode(), webhook = "fixture", reports = true))
+        val screen = launch()
+        screen.tap(R.id.settings)
+        val settings = settingsPage()
+        chooseSetting(R.id.dashboardSettings, R.id.reports)
+        assertFalse(checkNotNull(store.read()).reports)
+        assertEquals("fixture", store.read()?.webhook)
+        settings.findViewById<View>(R.id.reportDetail)!!.performClick()
+        assertEquals(screen.getString(R.string.report_detail), dialog().findViewById<TextView>(android.R.id.message)!!.text)
+        dialog().dismiss()
+        settings.findViewById<View>(R.id.reports)!!.performClick()
+        assertFalse(checkNotNull(store.read()).reports)
+        dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(checkNotNull(store.read()).reports)
+        settings.findViewById<View>(R.id.dashboardPath)!!.performClick()
+        val edit = dialog()
+        val field = edit.findViewById<EditText>(R.id.path)!!
+        val apply = edit.getButton(DialogInterface.BUTTON_POSITIVE)
+        assertFalse(apply.isEnabled)
+        field.setText("https://other.example.org/")
+        apply.performClick()
+        assertNotNull(edit.findViewById<TextInputLayout>(R.id.pathLayout)!!.error)
+        assertEquals(home.url, store.read()?.dashboard?.url)
+        field.setText("/other")
+        apply.performClick()
+        assertEquals("/other", store.read()?.dashboard?.path)
+        assertEquals("fixture", store.read()?.webhook)
+        assertTrue(settings.isShowing)
+        assertTrue(settings.findViewById<View>(R.id.dashboardPath)!!.contentDescription.contains("/other"))
+    }
+
+    @Test fun pendingKioskChoiceCanBeKeptOrDiscardedUsingUpBackOrClose() {
+        for (exit in listOf(R.id.settings_back, R.id.settings_close, 0)) {
+            store.save(Configuration(home, DisplayMode()))
+            val screen = launch()
+            screen.tap(R.id.settings)
+            val settings = settingsPage()
+            chooseSetting(R.id.kioskMode, R.id.kiosk)
+            dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            fun leave() {
+                if (exit == 0) settings.onBackPressedDispatcher.onBackPressed()
+                else settings.findViewById<View>(exit)!!.performClick()
+            }
+            leave()
+            dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(settings.findViewById<View>(R.id.open)!!.isVisible)
+            assertFalse(checkNotNull(store.read()).display.kiosk)
+            leave()
+            dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            settleDrawer()
+            assertFalse(checkNotNull(store.read()).display.kiosk)
+            if (exit == R.id.settings_close) assertFalse(settings.isShowing)
+            else assertNotNull(settings.findViewById<View>(R.id.dashboardSettings))
+            settings.dismiss()
+        }
     }
 
     @Test fun offlineKioskKeepsHelpLocalAndBackProvidesAnExplicitExit() {
@@ -223,7 +353,9 @@ class ViewTest {
         assertEquals(screen.getString(R.string.offline), screen.findViewById<TextView>(R.id.problemTitle).text)
         assertEquals(0.4f, screen.window.attributes.screenBrightness)
         screen.findViewById<View>(R.id.retry).performClick()
+        screen.testPin()
         screen.findViewById<View>(R.id.options).performClick()
+        submitPin()
         val page = settingsPage()
         chooseSetting(R.id.helpPrivacy, R.id.help)
         assertFalse(dialog().getButton(DialogInterface.BUTTON_NEUTRAL).isShown)

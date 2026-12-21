@@ -76,7 +76,7 @@ class PrivacyTest {
     @Test fun kioskPolicyStaysInsideTheApp() {
         store.save(Configuration(home, DisplayMode(kiosk = true)))
         val screen = launch()
-        screen.onBackPressedDispatcher.onBackPressed()
+        screen.unlockSettings()
         chooseSetting(R.id.helpPrivacy, R.id.privacyPolicy)
         checkPolicy(screen)
         assertTrue(checkNotNull(store.read()).display.kiosk)

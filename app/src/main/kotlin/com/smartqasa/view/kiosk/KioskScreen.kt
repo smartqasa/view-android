@@ -1,7 +1,10 @@
 package com.smartqasa.view.kiosk
 
+import android.Manifest
 import android.app.WallpaperManager
 import android.content.Context
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -9,6 +12,8 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.view.Gravity
 import android.view.View
@@ -24,6 +29,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.view.children
 import androidx.lifecycle.lifecycleScope
 import com.smartqasa.view.R
+import com.smartqasa.view.connection.Session
 import com.smartqasa.view.core.DisplayMode
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -31,25 +37,46 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal val SharedPreferences.saverMinutes get() = getInt("minutes", 5)
+
 internal class KioskScreen(
     private val activity: AppCompatActivity,
     private val controller: KioskController,
+    private val home: () -> Session? = { null },
 ) {
     val prefs = activity.getSharedPreferences("tablet", Context.MODE_PRIVATE)
     private val motion = MotionWake(activity)
     private val parent get() = activity.findViewById<ViewGroup>(android.R.id.content)
     private var display = DisplayMode()
     private var cover: FrameLayout? = null
+    private var essentials: EssentialsScreen? = null
     private var underneath = emptyMap<View, Int>()
     private var download: Job? = null
     private var resumed = false
+    private var touching = false
     private val saver = Runnable { if (resumed && activity.hasWindowFocus()) show(false) }
     val covered get() = cover != null
     @Volatile var state: String = "Dashboard"
         private set
-    val delay get() = prefs.getInt("minutes", 0)
-    val useMotion get() = prefs.getBoolean("motion", false)
+    val delay get() = prefs.saverMinutes
+    val useMotion get() = prefs.getBoolean("motion", true)
+    // Some Android images advertise a front camera even when none is connected.
+    // Reading the lens direction does not open the camera or start analysis.
+    val hasCamera: Boolean get() {
+        if (!activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)) return false
+        return runCatching {
+            val manager = activity.getSystemService(CameraManager::class.java)
+            manager.cameraIdList.any { id ->
+                manager.getCameraCharacteristics(id)[CameraCharacteristics.LENS_FACING] ==
+                    CameraCharacteristics.LENS_FACING_FRONT
+            }
+        }.getOrDefault(false)
+    }
+    val motionApproved get() = prefs.getBoolean("motion", false) &&
+        activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    val motionReady get() = motionApproved && hasCamera
     private val photo get() = File(activity.filesDir, "saver.jpg")
+    val customPhoto get() = photo.isFile
 
     fun configure(mode: DisplayMode) {
         display = mode
@@ -59,16 +86,22 @@ internal class KioskScreen(
     }
 
     fun resume() { resumed = true; reset() }
-    fun pause() { resumed = false; wake() }
+    fun pause() { resumed = false; touching = false; wake() }
     fun close() { pause(); motion.release() }
+
+    fun touch(active: Boolean) {
+        touching = active
+        reset()
+    }
 
     fun reset() {
         parent.removeCallbacks(saver)
-        if (resumed && display.kiosk && !covered && delay > 0) parent.postDelayed(saver, delay * 60_000L)
+        if (resumed && display.kiosk && !touching && !covered && delay > 0) parent.postDelayed(saver, delay * 60_000L)
     }
 
     fun wake() {
         motion.stop()
+        releaseHome()
         download?.cancel()
         cover?.let { parent.removeView(it) }
         cover = null
@@ -77,6 +110,11 @@ internal class KioskScreen(
         state = "Dashboard"
         controller.apply(display)
         reset()
+    }
+
+    fun releaseHome() {
+        essentials?.close()
+        essentials = null
     }
 
     private fun dim(blank: Boolean) {
@@ -120,7 +158,14 @@ internal class KioskScreen(
             format12Hour = "h:mm a"
             format24Hour = "HH:mm"
         })
-        val hint = TextView(activity).apply { setTextColor(Color.WHITE); textSize = 16f; setText(R.string.wake_hint) }
+        val hint = TextView(activity).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            val margin = (24 * density).toInt()
+            setPadding(margin, (6 * density).toInt(), margin, 0)
+            setText(R.string.wake_hint)
+        }
         stack.addView(hint)
         layer.addView(stack, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         layer.addView(ImageView(activity).apply {
@@ -128,7 +173,16 @@ internal class KioskScreen(
             setColorFilter(Color.WHITE)
         }, FrameLayout.LayoutParams((146*density).toInt(),(42*density).toInt(),Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM)
             .apply { bottomMargin = (44*density).toInt() })
-        if (useMotion) {
+        if (!customPhoto) home()?.let {
+            essentials = EssentialsScreen(layer, it)
+            runCatching { essentials?.start() }.onFailure { releaseHome() }
+            // No page or dashboard actions should be triggered by a wake tap.
+            layer.addView(View(activity).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                setOnClickListener { wake() }
+            }, -1, -1)
+        }
+        if (motionReady) {
             hint.setText(R.string.motion_hint)
             motion.start(::wake) { hint.setText(R.string.motion_error) }
         }
@@ -145,7 +199,7 @@ internal class KioskScreen(
         return bitmap
     }
 
-    fun picture(uri: Uri?) {
+    fun picture(uri: Uri?, changed: () -> Unit = {}) {
         activity.lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
@@ -165,6 +219,7 @@ internal class KioskScreen(
                 }.getOrDefault(false)
             }
             activity.note(if (ok) R.string.picture_done else R.string.not_supported)
+            changed()
         }
     }
 

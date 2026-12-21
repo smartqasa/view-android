@@ -55,7 +55,7 @@ class DeviceBehaviorTest {
 
     private fun dialog() = ShadowDialog.getLatestDialog() as AlertDialog
     private fun MainActivity.control(id: Int) {
-        onBackPressedDispatcher.onBackPressed()
+        unlockSettings()
         chooseSetting(R.id.kioskMode, id)
     }
 

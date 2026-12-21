@@ -31,7 +31,10 @@ internal class Protection(private val activity: AppCompatActivity, private val r
             row(if (secured) R.string.pin_replace else R.string.pin_new, id = R.id.pinSettings) { pin.enroll() }
             if (secured) row(R.string.pin_disable) {
                 pin.authorize {
-                    if (pin.verifier.clear()) prefs.edit { remove("managed") }
+                    if (pin.verifier.clear()) {
+                        prefs.edit { remove("managed") }
+                        page.dismiss()
+                    }
                     else activity.note(R.string.not_supported)
                 }
             }
@@ -47,7 +50,7 @@ internal class Protection(private val activity: AppCompatActivity, private val r
         row(R.string.manage_apps) { allowlist() }
         if (owner) {
             val enabled = prefs.getBoolean("ownerRecovery", false)
-            row(R.string.owner_recovery, name(if (enabled) R.string.option_on else R.string.option_off)) {
+            toggleRow(R.string.owner_recovery, enabled, detail = R.string.restart_summary) {
                 activity.confirm(R.string.owner_recovery, R.string.owner_recovery_info,
                     if (enabled) R.string.disable_option else R.string.enable_option) {
                     prefs.edit { putBoolean("ownerRecovery", !enabled && owner) }
