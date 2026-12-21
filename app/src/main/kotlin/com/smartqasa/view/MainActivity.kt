@@ -118,7 +118,6 @@ class MainActivity : AppCompatActivity() {
         ui.reload.setOnClickListener { web?.reload() ?: loadHome() }
         ui.help.setOnClickListener { signInHelp(inKiosk) }
         ui.settings.setOnClickListener { edit() }
-        ui.assist.setOnClickListener { openHomeAssist(null) }
         ui.retry.setOnClickListener {
             when {
                 issue == Problem.NETWORK && config?.needsSecurityChoice == true -> {
@@ -246,16 +245,10 @@ class MainActivity : AppCompatActivity() {
         // DayNight supplies the system color scheme to WebView. Leave dashboard CSS in charge.
         view.setBackgroundColor(getColor(R.color.canvas))
         web = view
-        ui.assist.isVisible = true
         ui.browser.addView(view)
         DashboardClient(
             home, inKiosk, ::offline,
-            loading = { started ->
-                if (web === view) {
-                    if (started) ui.assist.isVisible = true
-                    loading(started)
-                }
-            },
+            loading = { started -> if (web === view) loading(started) },
             problem = { reason ->
                 if (web === view) {
                     if (reason == Problem.NETWORK) checkRoute()
@@ -272,7 +265,6 @@ class MainActivity : AppCompatActivity() {
                 current = { web === view && routes.resolve(saved)?.origin == home.origin },
                 problem = ::showProblem,
                 showAssist = ::openHomeAssist,
-                assistDock = { present -> ui.assist.isVisible = !present },
                 signedOut = {
                     val ended = (config ?: saved).copy(credential = "")
                     config = ended
@@ -545,7 +537,6 @@ class MainActivity : AppCompatActivity() {
     private fun disposeBrowser() {
         mobile.stop()
         assist.close()
-        ui.assist.isVisible = false
         selected = null
         loading(false)
         recovery.stop()

@@ -2,6 +2,7 @@ package com.smartqasa.view
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.view.View
 import android.widget.TextView
 import com.smartqasa.view.assist.Assist
 import com.smartqasa.view.assist.Pipeline
@@ -17,12 +18,14 @@ import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -66,13 +69,30 @@ class ChannelTest {
         Unit
     }
 
-    @Test fun syntheticSpeechReachesThePreferredPipelineAndNeverRequestsTheMicrophone() = runBlocking {
+    private val site = checkNotNull(Dashboard.forSetup("https://test.example.org"))
+
+    private fun openAssist(): Pair<MainActivity, Assist> {
         val controller = Robolectric.buildActivity(MainActivity::class.java)
         val screen = controller.get()
         val assist = Assist(screen)
         controller.setup()
-        val site = checkNotNull(Dashboard.forSetup("https://test.example.org"))
         assist.show(Session(HomeRoutes(screen, screen.lifecycle), Configuration(site, DisplayMode()), site))
+        return screen to assist
+    }
+
+    @Test fun assistWaitsForTapToTalkBeforeRequestingMicrophoneAccess() {
+        val (screen, assist) = openAssist()
+        val dialog = ShadowDialog.getLatestDialog()
+        assertTrue(dialog.isShowing)
+        assertNull(shadowOf(screen).lastRequestedPermission)
+        dialog.findViewById<View>(R.id.talk).performClick()
+        assertEquals(listOf(Manifest.permission.RECORD_AUDIO),
+            shadowOf(screen).lastRequestedPermission.requestedPermissions.toList())
+        assist.close()
+    }
+
+    @Test fun syntheticSpeechReachesThePreferredPipelineAndNeverRequestsTheMicrophone() = runBlocking {
+        val (screen, assist) = openAssist()
         val wire = Fixture(
             """{"id":1,"type":"result","success":true,"result":{"preferred_pipeline":"p","pipelines":[{"id":"p","tts_engine":"test"}]}}""",
             """{"id":2,"type":"result","success":true}""",

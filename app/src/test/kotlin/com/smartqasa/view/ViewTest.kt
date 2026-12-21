@@ -13,6 +13,8 @@ import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.children
+import androidx.core.view.isVisible
 import com.google.android.material.textfield.TextInputLayout
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.Dashboard
@@ -56,7 +58,7 @@ class ViewTest {
         val screen = launch()
         assertNull(shadowOf(screen).lastRequestedPermission)
         for (id in listOf(R.id.search, R.id.address, R.id.brightness, R.id.help, R.id.keepAwake,
-            R.id.open, R.id.homes, R.id.login, R.id.settings, R.id.assist)) {
+            R.id.open, R.id.homes, R.id.login, R.id.settings)) {
             assertNull(screen.findViewById<View>(id))
         }
         assertTrue(screen.findViewById<View>(R.id.phone).contentDescription.startsWith("Phone."))
@@ -155,6 +157,30 @@ class ViewTest {
         screen.tap(R.id.open)
         assertEquals(screen.getString(R.string.offline), screen.findViewById<TextView>(R.id.heading).text)
         assertEquals(home.url, store.read()?.dashboard?.url)
+    }
+
+    @Test fun phoneAndKioskNeverOverlayAssistDuringLoadingOrNavigation() {
+        for (kiosk in listOf(false, true)) {
+            store.save(Configuration(home, DisplayMode(kiosk = kiosk)))
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+            val screen = controller.get()
+            val web = screen.web()
+            val panel = screen.findViewById<ViewGroup>(R.id.browser).parent as ViewGroup
+            fun checkPage(loading: Boolean) {
+                assertEquals(loading, screen.findViewById<View>(R.id.loading).isVisible)
+                // Include hidden children so a dormant fallback also fails this check.
+                assertEquals(setOf(R.id.browser, R.id.loading, R.id.problem), panel.children.map { it.id }.toSet())
+            }
+            checkPage(true)
+            web.webViewClient.onPageFinished(web, home.url)
+            checkPage(false)
+            val other = "${home.origin}/lovelace/0"
+            web.webViewClient.onPageStarted(web, other, null)
+            checkPage(true)
+            web.webViewClient.onPageFinished(web, other)
+            checkPage(false)
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test fun phoneBackUsesHistoryAndSettingsCanBeCancelled() {

@@ -50,7 +50,7 @@ View follows your device’s light or dark setting and uses SmartQasa Dash’s d
 
 ### Assist and device status
 
-In Phone or Kiosk mode, tap the **Assist** microphone in a compatible SmartQasa Dash dock. View shows its own **Assist** button when the dock shortcut is absent. You can also use a Home Assistant dashboard’s Assist action.
+In Phone or Kiosk mode, tap the **Assist** microphone between **Media** and **More** in the bottom dock of a compatible SmartQasa Dash dashboard. A Home Assistant dashboard’s Assist action also opens View’s native dialog. View never adds a floating shortcut, even on dashboards without a dock microphone.
 
 Type a question or choose **Tap to talk**. Allow microphone access only if you want voice. Use **Stop listening** to finish or **Cancel** to stop the active request. Your home’s preferred Assist pipeline controls speech processing, actions and responses unless the dashboard specifies a pipeline. A pipeline may use a cloud provider chosen by the owner.
 
