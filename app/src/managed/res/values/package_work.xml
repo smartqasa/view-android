@@ -1,0 +1,29 @@
+<resources>
+    <item type="id" name="localApk" />
+    <item type="id" name="webApk" />
+    <item type="id" name="remoteApps" />
+    <string name="apk_section">Install an APK</string>
+    <string name="apk_file">Choose a file</string>
+    <string name="apk_file_locked">Use a web link while protection is on. Android’s file picker needs access outside View.</string>
+    <string name="apk_link">Use a web link</string>
+    <string name="apk_link_hint">https://example.com/app.apk</string>
+    <string name="apk_load">Load APK</string>
+    <string name="apk_working">Checking the APK…</string>
+    <string name="apk_review">%1$s\nVersion %2$s · %3$d\n%4$s\n\nSigning certificate (SHA-256)\n%5$s\n\nAPK (SHA-256)\n%6$s</string>
+    <string name="apk_install">Install</string>
+    <string name="apk_installing">Installing…</string>
+    <string name="apk_installed">Installed %1$s · %2$s</string>
+    <string name="apk_error">Android couldn’t install this app. Check available storage and device policy.</string>
+    <string name="apk_network">Can’t load the APK. Check the link and connection.</string>
+    <string name="apk_invalid">Choose one signed release APK for this Android version.</string>
+    <string name="apk_blocked">This app or source is protected. Use a public HTTPS link ending in .apk or choose an ordinary app file.</string>
+    <string name="apk_mismatch">This file doesn’t match the installed app or its signing certificate.</string>
+    <string name="apk_old">The same or a newer version is already installed.</string>
+    <string name="apk_large">Choose a single APK up to 200 MB.</string>
+    <string name="apk_unconfirmed">Android hasn’t confirmed installation. Check the app before trying again.</string>
+    <string name="apk_remote">Remote app management</string>
+    <string name="apk_remote_summary">Let this home’s administrators install and update apps from HTTPS links, list eligible apps on request and uninstall them with their data. No tablet confirmation.</string>
+    <string name="apk_remote_missing">Register this tablet with this home first.</string>
+    <string name="apk_secure_needed">Sign in to this home using HTTPS or pair its secure Link. The dashboard can stay on local HTTP.</string>
+    <string name="apk_requirements">Installation requires Android 12 or later and View Managed as Device Owner.</string>
+</resources>

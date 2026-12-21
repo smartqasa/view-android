@@ -136,6 +136,8 @@ internal class Controls(
     }
 
     private var page: DeviceSettings? = null
+    private val packages = com.smartqasa.view.apps.PackageControls(activity, protection, read, save,
+        { page }, { show(R.id.tabletApps) })
     private var cameraPrompt: Dialog? = null
     fun close() { page?.dismiss(); page = null }
     val showing get() = page?.isShowing == true || cameraPrompt?.isShowing == true
@@ -242,6 +244,7 @@ internal class Controls(
             if (kiosk == Product.kiosk) category(R.string.tablet_apps, R.string.tablet_apps_summary,
                 R.drawable.ic_settings, R.id.tabletApps) {
                 apps.rows(this)
+                if (Product.managed) packages.rows(this)
             }
             if (kiosk) category(R.string.screen_saver, R.string.saver_summary, R.drawable.ic_saver,
                 R.id.saverSettings) { saverRows() }

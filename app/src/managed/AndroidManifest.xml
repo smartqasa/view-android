@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Only this privately managed DPC can check existing packages, including non-launchers. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -17,6 +19,7 @@
         </intent>
     </queries>
     <application>
+        <receiver android:name=".apps.PackageResult" android:exported="false" />
         <service android:name=".kiosk.ReturnService" android:exported="false"
             android:foregroundServiceType="systemExempted" />
         <receiver android:name=".kiosk.AppReturn" android:exported="false" />
