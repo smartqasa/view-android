@@ -355,6 +355,27 @@ class MainActivity : AppCompatActivity() {
             },
             external = { if (web === view && !inKiosk) confirmExternal(it) },
             blocked = { Toast.makeText(this, R.string.blocked, Toast.LENGTH_SHORT).show() },
+            openApp = { url ->
+                val source = view.url
+                fun current(): Boolean = inKiosk == Product.kiosk && web === view &&
+                    authenticatedPage === view && saved.credential != null && config?.credential == saved.credential &&
+                    config?.installId == saved.installId && !setup.active && !showingOffline && issue == null &&
+                    !screen.covered && !device.showing && !protection.pin.showing &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && source == view.url &&
+                    Dashboard.parse(source.orEmpty())?.origin == home.origin && routes.resolve(saved)?.origin == home.origin
+                if (current() && hasWindowFocus()) {
+                    // In particular, a subframe targeting _top cannot supply a top-document gesture.
+                    view.evaluateJavascript("""(() => {
+                        const h = document.querySelector("home-assistant")?.hass;
+                        return h?.user && h.connection?.connected && !document.hidden &&
+                            window === window.top && window.__viewTakeAppTap?.();
+                    })()""") { proof ->
+                        if (current() && hasWindowFocus() && runCatching {
+                            org.json.JSONTokener(proof).nextValue() == url
+                        }.getOrDefault(false)) device.apps.open(url, ::current)
+                    }
+                }
+            },
             permitted = { routes.resolve(saved)?.origin == home.origin },
         ).attach(view)
         if (saved.credential != null) {
@@ -660,6 +681,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        device.apps.resume()
         if (restoreDashboard) loadHome()
         config?.let { LocationSharing.schedule(this, it) }
         checkRoute()

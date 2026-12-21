@@ -74,6 +74,14 @@ Remote volume, display, maintenance and [dashboard capture](docs/mobile-app.md#o
 
 Settings commands need View’s dashboard in the foreground. Notifications and Find my phone use a visible background service with Android notification permission. For local Wi-Fi delivery while View is in the background, Android must let View read the exact network name. See [notification setup](docs/mobile-app.md#alerts). With only HTTP and no local grant, ordinary messages work while the dashboard is open. Find my phone can leave alarm volume at maximum.
 
+### Open another app
+
+In **View settings → Apps → Add app**, select the installed app you trust. That selection allows its dashboard link. The two tablet apps require their settings PIN. Under **My apps** choose an app to open it, copy its dashboard link or remove approval. Choices are local. Other devices and Home Assistant never receive the list.
+
+Use a normal same-window link such as `app://org.example.player` or `app://org.example.player/org.example.player.MainActivity`. A real tap in the signed-in dashboard opens the approved launcher directly. Use the full link when multiple launchers are approved for one package. Targeted Android intent links can also open the approved launcher. A simple app-specific data path must match its browsable filter. Arbitrary intents, extras, embedded frames, redirects, notifications and remote launches are unsupported. A different signing key or activity requires new approval.
+
+During managed protection, Android 11 or newer temporarily permits only View and the selected app. Trust that app’s entire user interface before allowing it. Use Back or turn the display off and on to return. A recovery timer defaults to 60 minutes. Change it in Apps. Android may defer the timer. Other devices use normal Android navigation.
+
 ### Update managed tablets
 
 In View Managed on an enrolled Android 12+ tablet, open **View settings → Software updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.

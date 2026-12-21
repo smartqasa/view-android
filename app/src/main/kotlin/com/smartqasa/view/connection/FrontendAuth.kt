@@ -60,7 +60,8 @@ object FrontendAuth {
                 .put("id", id).put("type", "result").put("success", true)
                 .put("result", JSONObject().put("hasAssist", true)
                     .put("hasSettingsScreen", true).put("smartqasaView", true)
-                    .put("smartqasaViewKiosk", com.smartqasa.view.Product.kiosk))).toString()
+                    .put("smartqasaViewKiosk", com.smartqasa.view.Product.kiosk)
+                    .put("smartqasaAppLaunch", true))).toString()
         }
     }
 
@@ -151,5 +152,22 @@ object FrontendAuth {
         val sidebar = view.resources.openRawResource(com.smartqasa.view.R.raw.view_settings)
             .bufferedReader().use { it.readText() }
         WebViewCompat.addDocumentStartJavaScript(view, script(sidebar), allowed)
+        if (config.display.kiosk == com.smartqasa.view.Product.kiosk) {
+            WebViewCompat.addDocumentStartJavaScript(view, """
+                if (window === window.top) (() => {
+                    let tap, at;
+                    addEventListener('click', e => {
+                        if (!e.isTrusted) return;
+                        tap = e.composedPath().find(node => node.localName === 'a')?.href;
+                        at = performance.now();
+                    }, true);
+                    Object.defineProperty(window, '__viewTakeAppTap', {value: () => {
+                        const url = tap;
+                        tap = null;
+                        return performance.now() - at < 1200 && url;
+                    }});
+                })();
+            """.trimIndent(), allowed)
+        }
     }
 }

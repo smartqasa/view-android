@@ -16,6 +16,7 @@ import com.smartqasa.view.updates.Updates
 class RecoveryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, CRASH)) return
+        if (intent.action != CRASH) AppReturn.end(context)
         val updated = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED &&
             UpdateLog(context).reconcile(System.currentTimeMillis())
         val saved = SettingsStore(context).read()

@@ -27,6 +27,7 @@ class DashboardClient(
     private val external: (Dashboard) -> Unit,
     private val blocked: () -> Unit,
     private val returned: ((String) -> Unit)? = null,
+    private val openApp: ((String) -> Unit)? = null,
     private val permitted: () -> Boolean = { true },
 ) : WebViewClient() {
 
@@ -55,6 +56,12 @@ class DashboardClient(
         if (returned != null && url.startsWith(Authorization.RETURN)) {
             if (request.isForMainFrame && request.method == "GET" &&
                 Dashboard.parse(view.url.orEmpty())?.origin == home.origin) returned.invoke(url)
+            return true
+        }
+        if (request.url.scheme in setOf("app", "intent")) {
+            if (request.isForMainFrame && request.hasGesture() && !request.isRedirect &&
+                request.method == "GET" && openApp != null) openApp.invoke(url)
+            else if (request.isForMainFrame) blocked()
             return true
         }
         if (!request.isForMainFrame) return false

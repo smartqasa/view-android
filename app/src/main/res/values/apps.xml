@@ -1,0 +1,23 @@
+<resources>
+    <item name="tabletApps" type="id"/>
+    <item name="approvedApps" type="id"/>
+    <item name="chooseApp" type="id"/>
+    <item name="returnTimer" type="id"/>
+    <string name="tablet_apps">Apps</string>
+    <string name="tablet_apps_summary">Choose apps you can open from the dashboard</string>
+    <string name="choose_app">Add app</string>
+    <string name="pick_app">Choose an app to allow</string>
+    <string name="approved_apps">My apps</string>
+    <string name="approved_count">%1$d approved</string>
+    <string name="app_none">No apps approved yet</string>
+    <string name="app_missing">App unavailable. Check Apps in View settings.</string>
+    <string name="app_launch">Open app</string>
+    <string name="app_launch_disabled">This app can’t open while Android is restricting access.</string>
+    <string name="app_copy">Copy app link</string>
+    <string name="app_revoke">Remove from My apps</string>
+    <string name="app_return_timer">Return to View after</string>
+    <string name="app_return_hint">During protection, use Back or turn the display off and on to return. This timer also returns you to View, even if the app is in use.</string>
+    <string name="app_return_note">Use Back or turn the display off and on to return to View. Automatic return in %1$d minutes.</string>
+    <string name="app_return_duration">%1$d minutes</string>
+    <string name="app_return_service">Turn the display off and on to return to View.</string>
+</resources>

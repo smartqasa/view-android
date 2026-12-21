@@ -342,6 +342,7 @@ class ViewProtocolTest {
             assertTrue(capabilities.getBoolean("smartqasaView"))
             assertEquals(Product.kiosk, capabilities.getBoolean("smartqasaViewKiosk"))
             assertTrue(capabilities.getBoolean("hasSettingsScreen"))
+            assertTrue(capabilities.getBoolean("smartqasaAppLaunch"))
             assertTrue(capabilities.getBoolean("hasAssist"))
         }
         assertEquals(Request.Refresh, FrontendAuth.request("""{"type":"getExternalAuth","payload":{"callback":"externalAuthSetToken"}}"""))

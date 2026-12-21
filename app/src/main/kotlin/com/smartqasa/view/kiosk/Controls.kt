@@ -106,6 +106,7 @@ internal class Controls(
     private val reload: () -> Unit,
 ) {
     val levels = Levels(activity)
+    val apps = TabletApps(activity, protection, read)
     private val routes = HomeRoutes(activity, activity.lifecycle)
     private val options = AlertOptions(activity)
     private val prefs get() = screen.prefs
@@ -237,6 +238,10 @@ internal class Controls(
                             .show().inControls(activity)
                     }
                 }
+            }
+            if (kiosk == Product.kiosk) category(R.string.tablet_apps, R.string.tablet_apps_summary,
+                R.drawable.ic_settings, R.id.tabletApps) {
+                apps.rows(this)
             }
             if (kiosk) category(R.string.screen_saver, R.string.saver_summary, R.drawable.ic_saver,
                 R.id.saverSettings) { saverRows() }
