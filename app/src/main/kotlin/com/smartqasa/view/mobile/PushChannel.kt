@@ -53,6 +53,7 @@ internal class PushChannel(private val protocol: ViewProtocol,
     init { require(protocol.subscription > 0) }
 
     val supportsPermissions get() = protocol.supportsPermissions
+    val supportsBatteryRetention get() = protocol.supportsBatteryRetention
     val supportsProtection get() = protocol.supportsProtection
     private var reportId = 0
     private var reportAck: CompletableDeferred<Boolean>? = null

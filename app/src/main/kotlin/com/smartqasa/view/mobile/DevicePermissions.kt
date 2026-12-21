@@ -28,20 +28,35 @@ internal data class DevicePermissions(val finder: Boolean = false, val reboot: B
     }
 }
 
-/** Only the foreground client may advertise administrative controls. */
-internal suspend fun PushChannel.backgroundPermissions(current: () -> DevicePermissions) {
-    var last: DevicePermissions? = null
-    var next = 0L
-    while (true) {
-        val grants = current().copy(reboot = false)
-        val now = SystemClock.elapsedRealtime()
-        if (grants != last || now >= next) {
-            val fields = JSONObject().put("permissions", grants.fields())
-            if (last == null) fields.put("status", JSONObject.NULL)
-            report(fields)
-            last = grants
-            next = now + PERMISSION_INTERVAL
+/** One background subscription. Withdraw interactive authority even if the home
+ * can keep the last battery value. Never sample or renew a reading here. */
+internal class BackgroundPermissions(private val retention: Boolean) {
+    private var last: DevicePermissions? = null
+    private var next = 0L
+    private var sharing = false
+
+    fun fields(current: DevicePermissions, reports: Boolean, now: Long): JSONObject? {
+        val grants = current.copy(reboot = false)
+        val withdraw = sharing && !reports
+        sharing = reports
+        if (!withdraw && grants == last && now < next) return null
+        val fields = JSONObject().put("permissions", grants.fields())
+        if (last == null || withdraw) {
+            fields.put("status", JSONObject.NULL)
+            if (retention && reports) fields.put("retain_battery", true)
         }
+        last = grants
+        next = now + PERMISSION_INTERVAL
+        return fields
+    }
+}
+
+internal suspend fun PushChannel.backgroundPermissions(context: Context, current: () -> Configuration) {
+    val background = BackgroundPermissions(supportsBatteryRetention)
+    while (true) {
+        val home = current()
+        val grants = DevicePermissions.read(context, home, foreground = false, service = true)
+        background.fields(grants, home.reports, SystemClock.elapsedRealtime())?.let { report(it) }
         delay(10_000)
     }
 }

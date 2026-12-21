@@ -16,6 +16,9 @@ import java.security.spec.ECGenParameterSpec
 import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import com.smartqasa.view.mobile.Gate
+import com.smartqasa.view.mobile.BackgroundPermissions
+import com.smartqasa.view.mobile.DevicePermissions
+import com.smartqasa.view.mobile.PERMISSION_INTERVAL
 import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.mobile.Status
 import com.smartqasa.view.mobile.wantsDelivery
@@ -136,6 +139,62 @@ class ViewProtocolTest {
                     if (sent.size == 1) put("nonce", "ab".repeat(32)) else put("install_id", installId)
                 })
             }
+        }
+    }
+
+    @Test fun onlyNegotiatedBackgroundHandoffMayRetainTheLastBatteryWhileSharing() = runBlocking {
+        val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair())
+        for (supported in listOf(true, false)) {
+            val features = JSONArray().put("device_permissions")
+            if (supported) features.put("retain_battery")
+            val wire = OpenWire(key.id, features)
+            val protocol = ViewProtocol(wire)
+            protocol.open(key, subscribe = true)
+            assertEquals(supported, protocol.supportsBatteryRetention)
+            assertFalse(wire.sent.any { it.has("retain_battery") || it.has("status") })
+            val grants = DevicePermissions(finder = true, reboot = true)
+            val background = BackgroundPermissions(protocol.supportsBatteryRetention)
+            val first = checkNotNull(background.fields(grants, true, 1))
+            assertEquals(if (supported) true else null, first.opt("retain_battery"))
+            assertTrue(first.has("status") && first.isNull("status"))
+            assertEquals(false, first.getJSONObject("permissions").get("reboot"))
+            assertEquals(true, first.getJSONObject("permissions").get("finder"))
+            assertFalse(first.has("battery_level") || first.has("charging") || first.has("location"))
+            assertNull(background.fields(grants, true, 2))
+            val renewal = checkNotNull(background.fields(grants, true, PERMISSION_INTERVAL + 1))
+            assertEquals(setOf("permissions"), renewal.keys().asSequence().toSet())
+            // Even without a changed permission or a timed renewal, opting out clears the value.
+            fun clear(fields: JSONObject?) {
+                checkNotNull(fields)
+                assertEquals(setOf("permissions", "status"), fields.keys().asSequence().toSet())
+                assertTrue(fields.isNull("status"))
+            }
+            clear(background.fields(grants, false, PERMISSION_INTERVAL + 2))
+            assertNull(background.fields(grants, true, PERMISSION_INTERVAL + 3))
+            clear(BackgroundPermissions(supported).fields(grants, false, 1))
+        }
+    }
+
+    @Test fun offlineOptOutCanClearOnAnExistingLocationUpdateButNeverOnOpen() = runBlocking {
+        val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair())
+        for (feature in listOf(null, "device_permissions", "retain_battery")) for (reports in listOf(true, false)) {
+            val features = JSONArray()
+            if (feature != null) features.put(feature)
+            val wire = OpenWire(key.id, features)
+            val protocol = ViewProtocol(wire)
+            protocol.open(key, subscribe = false)
+            assertFalse(wire.sent.last().has("status"))
+            protocol.reportLocation(JSONObject().put("accuracy", 15), reports)
+            assertEquals(3, wire.sent.size)
+            val update = wire.sent.last()
+            assertTrue(update.has("location"))
+            assertEquals(!reports && feature != null, update.has("status"))
+            assertTrue(update.isNull("status"))
+            assertFalse(update.has("permissions") || update.has("retain_battery") || update.has("battery_level"))
         }
     }
 

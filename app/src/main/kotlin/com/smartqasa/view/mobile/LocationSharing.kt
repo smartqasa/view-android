@@ -126,7 +126,11 @@ internal object LocationSharing {
             val network = routes.activeNetwork ?: return
             Session.guarded(saved, site) {
                 check(network == routes.activeNetwork && target()?.origin == site.origin)
-            }.withDevice(app) { it.report(JSONObject().put("location", data)) }
+            }.withDevice(app) { protocol ->
+                val live = store.read() ?: return@withDevice
+                if (saved.sameDelivery(live) && enabled(live))
+                    protocol.reportLocation(data, live.reports)
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

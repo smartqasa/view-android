@@ -123,7 +123,7 @@ internal object Delivery {
                         coroutineScope {
                             val reports = launch {
                                 if (client != null) client.report(session, push, ::current, ::permissions)
-                                else if (push.supportsPermissions) push.backgroundPermissions(::permissions)
+                                else if (push.supportsPermissions) push.backgroundPermissions(routes.app, ::current)
                             }
                             // Also close an idle subscription if Android stops exposing the SSID.
                             val watch = launch {

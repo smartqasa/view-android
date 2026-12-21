@@ -91,6 +91,9 @@ internal class ViewProtocol(val wire: ChannelIO) {
     private var sequence = 0
     var supportsPermissions = false
         private set
+    var supportsBatteryRetention = false
+        private set
+    private var canWithdrawOnLocation = false
     var supportsProtection = false
         private set
     var subscription = 0
@@ -134,6 +137,9 @@ internal class ViewProtocol(val wire: ChannelIO) {
         }
         val result = request("open", fields)
         if (result.opt("install_id") != identity.id) throw ViewFailure(ViewError.AUTHORIZATION)
+        supportsBatteryRetention = challenge.advertises("retain_battery")
+        canWithdrawOnLocation = !subscribe && name == null &&
+            (supportsBatteryRetention || challenge.advertises("device_permissions"))
         if (subscribe) {
             subscription = sequence
             supportsProtection = result.advertises("kiosk_protection")
@@ -145,6 +151,14 @@ internal class ViewProtocol(val wire: ChannelIO) {
     suspend fun report(fields: JSONObject) {
         check(sequence >= 2 && subscription == 0)
         request("report", fields)
+    }
+
+    // An already-authorized location update may be the first contact after an offline opt-out.
+    // Never retain battery or advertise permissions from this independent socket.
+    suspend fun reportLocation(location: JSONObject, sharingStatus: Boolean) {
+        val fields = JSONObject().put("location", location)
+        if (!sharingStatus && canWithdrawOnLocation) fields.put("status", JSONObject.NULL)
+        report(fields)
     }
 
     suspend fun suggestedLink(): String? {

@@ -22,6 +22,8 @@ To disconnect a device, remove its entry in the SmartQasa View integration. It w
 
 Device status is optional. Review **Share device status with this home** at setup or change the sharing switch in View settings. While the dashboard is active, the app reports changes and refreshes status about every four minutes. This includes app version, battery and charging state where available, screen activity, display mode and last check-in. Enabled Kiosk features can add display and audio values, administration permissions and managed update progress. The server can retain unavailable entities so automations keep their IDs.
 
+With sharing enabled, compatible homes can keep showing the last battery percentage while View is in the background or offline. It is a last reading, not a live measurement. A background notification connection withdraws interactive status without reading the battery. When the server offers `retain_battery`, the first such report marks that one reading for retention. Turning off sharing withdraws the reading as well, once the app can reach the home. Older clients or servers can still clear it on backgrounding.
+
 Enable only the controls you need on the device. On SmartQasa View 0.3.2 the device page offers allowed actions automatically and respects Home Assistant entity settings. Use the configuration gear for controls on 0.3.1. Administration needs a fresh status report from an opted-in Kiosk and a visible, active app. Changing registrations clears local administration grants. Turning off status sharing withdraws current status and prevents new administration requests. Historical data follows the home's retention settings. Home notifications, Find my phone and location are independent choices.
 
 ## Location for automations
