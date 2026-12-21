@@ -82,6 +82,14 @@ Use a normal same-window link such as `app://org.example.player` or `app://org.e
 
 During managed protection, Android 11 or newer temporarily permits only View and the selected app. Trust that app’s entire user interface before allowing it. Use Back or turn the display off and on to return. A recovery timer defaults to 60 minutes. Change it in Apps. Android may defer the timer. Other devices use normal Android navigation.
 
+### Install and remove other apps on a managed tablet
+
+In **View Managed → View settings → Apps**, choose a local APK file or load a public HTTPS link. Check the app name, version and signing certificate, then choose **Install**. A local file opens Android’s picker. Use a web link while protection is on. Local package management needs Android 12 or later and Device Owner enrollment.
+
+For Home Assistant administrators, enable **Apps → Remote app management** once on that tablet. This grants install, update, on-demand listing and removal of eligible apps. It starts off. Use the signed SmartQasa View 0.4.0 or newer integration and an HTTPS connection to the registered home. An approved LAN HTTP dashboard can stay in place if the same home also has a paired secure route. View needs to be in front. Kiosk protection and the closed settings drawer can stay as they are. No status sharing or notifications are needed.
+
+In Home Assistant open **View apps**, select the tablet, paste the direct HTTPS APK link and choose **Install**. For removal, request the list, verify the app and tablet, then choose **Uninstall from tablet**. That action also removes the app’s data. The tablet never launches an app remotely. See the [tablet guide](docs/tablets.md) for limits.
+
 ### Update managed tablets
 
 In View Managed on an enrolled Android 12+ tablet, open **View settings → Software updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.

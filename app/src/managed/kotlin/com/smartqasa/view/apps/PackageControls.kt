@@ -1,6 +1,14 @@
 package com.smartqasa.view.apps
 
 import android.net.Uri
+import android.app.KeyguardManager
+import android.content.*
+import android.content.pm.ApplicationInfo
+import android.os.PowerManager
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -22,25 +30,69 @@ import kotlin.coroutines.resume
 
 internal class PackageControls(
     private val host: AppCompatActivity, private val protection: Protection, private val read: () -> Configuration?,
-    private val save: (Configuration) -> Unit, private val active: () -> DeviceSettings?, private val reopen: () -> Unit,
+    private val save: (Configuration) -> Unit, private val active: () -> DeviceSettings?,
 ) {
     private var pickerHome: Configuration? = null
-    private val picker = host.registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        val home = pickerHome
+    private var ticket: PickerSession? = null
+    private val interrupt = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { ticket?.revoke() }
+    }
+    private fun clearPicker() {
+        if (ticket != null) host.unregisterReceiver(interrupt)
+        ticket = null
         pickerHome = null
-        if (uri?.scheme != "content" || home == null) return@registerForActivityResult
-        // A full-screen Android picker can background and relock View. Never reopen a closed session silently.
+    }
+
+    init {
+        host.addOnNewIntentListener { ticket?.revoke() }
+        host.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) = clearPicker()
+            override fun onResume(owner: LifecycleOwner) {
+                // Activity results are delivered before resume. An unrelated resume ends the trip.
+                if (pickerHome != null) clearPicker()
+            }
+        })
+    }
+
+    private val picker = host.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val home = pickerHome
+        val session = ticket
+        clearPicker()
+        val uri = result.data?.data
+        if (result.resultCode != android.app.Activity.RESULT_OK || uri?.scheme != "content" ||
+            home == null || session == null) return@registerForActivityResult
         host.window.decorView.post {
-            if (!eligible(home)) return@post
-            val page = active()
-            if (page != null && page.isShowing) prepare(page, home, uri, null)
-            else protection.pin.authorize {
-                if (eligible(home)) {
-                    reopen()
-                    active()?.let { prepare(it, home, uri, null) }
-                }
+            if (!eligible(home) || protection.locked) return@post
+            val direct = session.take(SystemClock.elapsedRealtime(), true,
+                !host.getSystemService(KeyguardManager::class.java).isDeviceLocked &&
+                    host.getSystemService(PowerManager::class.java).isInteractive,
+                uri.authority in setOf("com.android.externalstorage.documents",
+                    "com.android.providers.downloads.documents", "com.android.providers.media.documents"))
+            if (direct) {
+                // Restore only this APK review, never the drawer or a general-purpose PIN grant.
+                prepare(null, home, uri, null)
+            } else protection.pin.authorize {
+                if (eligible(home)) prepare(null, home, uri, null)
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun chooseFile(page: DeviceSettings, home: Configuration) {
+        if (!eligible(home) || protection.locked || !page.isShowing) return host.note(R.string.apk_file_locked)
+        val request = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/vnd.android.package-archive").putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        val resolver = host.packageManager.resolveActivity(request, android.content.pm.PackageManager.MATCH_SYSTEM_ONLY)
+            ?.activityInfo
+        if (resolver == null || resolver.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0)
+            return host.note(R.string.apk_error)
+        request.setClassName(resolver.packageName, resolver.name)
+        clearPicker()
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS) }
+        ContextCompat.registerReceiver(host, interrupt, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        pickerHome = home
+        ticket = PickerSession(SystemClock.elapsedRealtime())
+        runCatching { picker.launch(request) }.onFailure { clearPicker(); host.note(R.string.apk_error) }
     }
 
     private fun eligible(home: Configuration) = home.display.kiosk && owner(host) &&
@@ -67,11 +119,7 @@ internal class PackageControls(
         }
         row(R.string.apk_link, id = R.id.webApk) { enter(page, home) }
         row(R.string.apk_file, id = R.id.localApk, detail = if (protection.locked) R.string.apk_file_locked else 0) {
-            if (eligible(home) && !protection.locked) {
-                pickerHome = home
-                runCatching { picker.launch("application/vnd.android.package-archive") }
-                    .onFailure { pickerHome = null; host.note(R.string.apk_error) }
-            } else host.note(R.string.apk_file_locked)
+            chooseFile(page, home)
         }
     }
 
@@ -86,7 +134,8 @@ internal class PackageControls(
         val panel = FrameLayout(host).apply { setPadding(pad, pad / 2, pad, 0); addView(field) }
         val dialog = MaterialAlertDialogBuilder(host).setTitle(R.string.apk_link).setView(panel)
             .setPositiveButton(R.string.apk_load, null).setNegativeButton(R.string.go_back, null).show()
-        dialog.inControls(host)
+        val timer = Handler(Looper.getMainLooper())
+        dialog.inControls(host) { timer.removeCallbacksAndMessages(null) }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val link = field.text.toString().trim()
             if (runCatching { Sources.link(link) }.isFailure) field.error = host.getString(R.string.apk_blocked)
@@ -95,12 +144,11 @@ internal class PackageControls(
                 prepare(page, home, null, link)
             }
         }
-        val timer = Handler(Looper.getMainLooper())
-        timer.postDelayed({ if (dialog.isShowing) { dialog.dismiss(); page.dismiss() } }, 300_000)
+        timer.postDelayed({ if (dialog.isShowing) { dialog.dismiss(); page.dismiss() } }, SETTINGS_TIMEOUT_MS)
     }
 
-    private fun prepare(page: DeviceSettings, home: Configuration, uri: Uri?, url: String?) {
-        fun current() = eligible(home) && page.isShowing && active() === page
+    private fun prepare(page: DeviceSettings?, home: Configuration, uri: Uri?, url: String?) {
+        fun current() = eligible(home) && (if (page == null) !protection.locked else page.isShowing && active() === page)
         if (!current() || Build.VERSION.SDK_INT < 31) return
         val dialog = MaterialAlertDialogBuilder(host).setTitle(R.string.apk_section).setMessage(R.string.apk_working)
             .setNegativeButton(R.string.go_back, null).setPositiveButton(R.string.apk_install, null).show()
@@ -109,7 +157,7 @@ internal class PackageControls(
         val job = host.lifecycleScope.launch {
             val work = PackageWork(host)
             try {
-                withTimeout(300_000L) {
+                withTimeout(SETTINGS_TIMEOUT_MS) {
                     temporaryApk(host) { file ->
                         if (url != null) Sources.download(url, file)
                         else withContext(Dispatchers.IO) {
@@ -137,7 +185,7 @@ internal class PackageControls(
                 }
             } catch (_: TimeoutCancellationException) {
                 dialog.dismiss()
-                page.dismiss()
+                page?.dismiss()
                 host.note(R.string.apk_unconfirmed)
                 return@launch
             } catch (e: CancellationException) { throw e }

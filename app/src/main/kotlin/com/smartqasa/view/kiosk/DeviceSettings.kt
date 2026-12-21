@@ -39,7 +39,7 @@ import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.R
 import kotlin.math.roundToInt
 
-private const val SETTINGS_TIMEOUT_MS = 5 * 60_000L
+internal const val SETTINGS_TIMEOUT_MS = 5 * 60_000L
 
 /** The entire modal window, including the drawer, is created only after authorization. */
 internal class DeviceSettings(

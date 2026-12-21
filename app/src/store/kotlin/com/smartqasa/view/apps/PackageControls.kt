@@ -7,6 +7,6 @@ import com.smartqasa.view.kiosk.Protection
 
 @Suppress("UNUSED_PARAMETER")
 internal class PackageControls(host: AppCompatActivity, protection: Protection, read: () -> Configuration?,
-    save: (Configuration) -> Unit, active: () -> DeviceSettings?, reopen: () -> Unit) {
+    save: (Configuration) -> Unit, active: () -> DeviceSettings?) {
     fun rows(page: DeviceSettings) = Unit
 }

@@ -137,7 +137,7 @@ internal class Controls(
 
     private var page: DeviceSettings? = null
     private val packages = com.smartqasa.view.apps.PackageControls(activity, protection, read, save,
-        { page }, { show(R.id.tabletApps) })
+        { page })
     private var cameraPrompt: Dialog? = null
     fun close() { page?.dismiss(); page = null }
     val showing get() = page?.isShowing == true || cameraPrompt?.isShowing == true

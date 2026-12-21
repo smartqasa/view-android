@@ -33,7 +33,7 @@ private class AppSession(
     }
     private var ready = false
     private var renewed = 0L
-    private val lease = scope.launch {
+    private val lease = scope.launch(start = CoroutineStart.LAZY) {
         while (isActive && allowed()) {
             call("apk_state", JSONObject().put("enabled", true), empty = true)
             if (removal) call("apk_removal_state", JSONObject().put("enabled", true), empty = true)
@@ -43,6 +43,9 @@ private class AppSession(
         }
         close()
     }
+
+    // A connection change can close the lease synchronously before its first send.
+    init { lease.start() }
 
     private fun allowed() = !closed && scope.isActive && !session.site.usesHttp && owner(context) &&
         runCatching {
