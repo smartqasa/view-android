@@ -1,6 +1,10 @@
 <resources>
     <string name="app_name">View</string>
     <string name="brand">@string/app_name</string>
+    <string name="low_battery">Low battery</string>
+    <string name="battery_remaining">%1$d%% remaining.\nConnect this tablet to power.</string>
+    <string name="battery_connect">Connect this tablet to power.</string>
+    <string name="dismiss_battery">Dismiss</string>
     <string name="intro">Connect to Home Assistant</string>
     <string name="address">Home Assistant address</string>
     <string name="address_error">Enter your home’s web address. Leave out passwords and sign-in links. For a local address, include http:// or https://.</string>

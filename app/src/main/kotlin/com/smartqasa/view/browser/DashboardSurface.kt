@@ -23,7 +23,14 @@ internal class DashboardSurface(
     private val settled: () -> Unit,
     private val ready: () -> Unit,
     private val failed: () -> Unit,
+    private val availabilityChanged: () -> Unit = {},
 ) {
+    var dashboardVisible = false
+        private set(value) {
+            if (field == value) return
+            field = value
+            availabilityChanged()
+        }
     private var watch: Job? = null
     private var initialized = false
     private var startedAt: Long? = null
@@ -68,6 +75,7 @@ internal class DashboardSurface(
                     continue
                 }
                 val time = now()
+                dashboardVisible = state == READY || state == ACTIVE || state == OTHER
                 val want = wantsSaver()
                 val unavailable = state == OFFLINE || state == STARTING && (initialized || time - start > 18_000)
                 if (unavailable) {
@@ -159,16 +167,16 @@ internal class DashboardSurface(
         private const val GUARD = """
             if (window !== window.top ||
                 /^\/(auth|api|config|onboarding|profile|admin|developer-tools)(\/|$)/i.test(location.pathname))
-                return 'other';
+                return 'private';
             const host = document.querySelector('home-assistant');
-            if (!host) return 'other';
+            if (!host) return 'private';
             const hass = host.hass;
             const saver = window.smartqasaDashSaverV1;
         """
         const val STATUS = """(() => {
             $GUARD
             if (hass?.connected === false || hass?.connection?.connected === false) return 'offline';
-            if (!hass?.user) return host.shadowRoot?.querySelector('ha-authorize,ha-auth-flow') ? 'other' : 'starting';
+            if (!hass?.user) return host.shadowRoot?.querySelector('ha-authorize,ha-auth-flow') ? 'private' : 'starting';
             try {
                 const s = saver?.status?.();
                 if (s?.version === 1 && typeof s.connected === 'boolean' &&

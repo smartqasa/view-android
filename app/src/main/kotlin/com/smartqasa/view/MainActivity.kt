@@ -53,6 +53,7 @@ import com.smartqasa.view.kiosk.KioskScreen
 import com.smartqasa.view.kiosk.Controls
 import com.smartqasa.view.kiosk.Protection
 import com.smartqasa.view.kiosk.RecoveryReceiver
+import com.smartqasa.view.kiosk.TabletPower
 import com.smartqasa.view.updates.Distribution
 
 class MainActivity : AppCompatActivity() {
@@ -105,6 +106,11 @@ class MainActivity : AppCompatActivity() {
     }
     private var wakeGesture = false
     private val inKiosk get() = config?.display?.kiosk == true
+    private val power = TabletPower(this) {
+        inKiosk && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            !setup.active && !device.showing && !protection.pin.showing && screen.state != "Blank" &&
+            (showingOffline || screen.covered || surface?.dashboardVisible == true)
+    }
     private val timeout = Runnable { showProblem(Problem.SERVER) }
     private val draft by viewModels<SetupState>()
     private lateinit var setup: Onboarding
@@ -145,10 +151,12 @@ class MainActivity : AppCompatActivity() {
         } else SystemBarStyle.dark(canvas)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         ui = ActivityMainBinding.inflate(layoutInflater)
+        power.warned = state?.getBoolean("batteryWarned") == true
         kiosk = KioskController(window)
         screen = KioskScreen(this, kiosk, changed = {
             capture.invalidate()
             surface?.refresh()
+            power.refresh()
         }, dashEngaged = { surface?.engaged == true })
         protection = Protection(this, revokeRemote = {
             config?.takeIf { it.remoteProtection }?.let { updateControls(it.copy(remoteProtection = false)) }
@@ -239,6 +247,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         homeApp.save(outState)
+        if (power.warned) outState.putBoolean("batteryWarned", true)
         super.onSaveInstanceState(outState)
     }
 
@@ -388,6 +397,7 @@ class MainActivity : AppCompatActivity() {
                 offerDashboardOptions()
             },
             failed = { if (web === view) showProblem(Problem.SERVER) },
+            availabilityChanged = { ui.root.post(power::refresh) },
         )
         surface = page
         page.refresh()
@@ -523,6 +533,7 @@ class MainActivity : AppCompatActivity() {
         ui.browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         ui.root.setBackgroundColor(getColor(R.color.night_canvas))
         barIcons(false)
+        power.refresh()
     }
 
     private fun hideOffline() {
@@ -556,6 +567,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             hideOffline()
             ui.problem.isVisible = true
+            power.refresh()
         }
         recovery.error(problem)
     }
@@ -629,6 +641,7 @@ class MainActivity : AppCompatActivity() {
         if (web != null && !ui.loading.isVisible && !showingOffline && !setup.active && !device.showing &&
             !protection.pin.showing && !screen.covered && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
             config?.let(device::offerNotifications)
+        ui.root.post(power::refresh)
     }
 
     override fun onResume() {
@@ -640,6 +653,7 @@ class MainActivity : AppCompatActivity() {
         web?.onResume()
         offerDashboardOptions()
         screen.resume()
+        power.start()
         if (inKiosk) protection.resume()
     }
 
@@ -672,6 +686,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        power.stop()
         capture.invalidate()
         RecoveryReceiver.watch(this, false)
         recovery.stop()

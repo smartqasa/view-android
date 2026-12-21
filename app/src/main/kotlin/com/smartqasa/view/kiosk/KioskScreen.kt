@@ -105,7 +105,11 @@ internal class KioskScreen(
             waking = true
             motion.stop()
             changed()
-        } else dismiss()
+        } else {
+            val blank = state == "Blank"
+            dismiss()
+            if (blank) changed()
+        }
     }
 
     fun settled() {
