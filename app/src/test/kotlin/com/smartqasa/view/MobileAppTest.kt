@@ -182,9 +182,11 @@ class MobileAppTest {
         assertEquals(Request.Refresh, FrontendAuth.request("""{"type":"getExternalAuth","payload":{"callback":"externalAuthSetToken"}}"""))
     }
 
-    @Test fun frontendAssistCanOnlyOpenTheDialogAndReportDockPresence() {
+    @Test fun frontendAssistCanOnlyOpenTheDialog() {
         fun show(options: String) = FrontendAuth.request(
             """{"type":"externalBus","payload":{"id":8,"type":"assist/show","payload":$options}}""")
+        assertEquals(Request.ShowAssist(null), FrontendAuth.request(
+            """{"type":"externalBus","payload":{"id":8,"type":"assist/show"}}"""))
         assertEquals(Request.ShowAssist(null), show("""{"pipeline_id":"preferred","start_listening":false}"""))
         assertEquals(Request.ShowAssist(null), show("""{"pipeline_id":"last_used","start_listening":true}"""))
         assertEquals(Request.ShowAssist("test-one"), show("""{"pipeline_id":"test-one"}"""))
@@ -192,12 +194,13 @@ class MobileAppTest {
         assertNull(show("""{"pipeline_id":"https://example.org"}"""))
         assertNull(show("""{"start_listening":"true"}"""))
         assertNull(show("[]"))
-        for (visible in listOf(true, false)) {
-            assertEquals(Request.AssistDock(visible),
-                FrontendAuth.request("""{"type":"assistDock","payload":{"visible":$visible}}"""))
-        }
-        assertNull(FrontendAuth.request("""{"type":"assistDock","payload":{"visible":"true"}}"""))
         assertNull(FrontendAuth.request("""{"type":"assist/show","payload":{"id":1}}"""))
+    }
+
+    @Test fun frontendIgnoresObsoleteDockVisibilityMessages() {
+        for (visible in listOf(true, false)) {
+            assertNull(FrontendAuth.request("""{"type":"assistDock","payload":{"visible":$visible}}"""))
+        }
     }
 
     @Test fun explicitAssistPipelineControlsBothTheRunAndSpeechSelection() {

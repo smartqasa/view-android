@@ -45,7 +45,7 @@ Updates prefer HTTPS. If only local HTTP is available, location can be sent unen
 
 ## Assist
 
-Compatible Dash versions place the microphone in the bottom dock. A `smartqasa-assist-dock` window event with a Boolean detail tells View when that control is present. View hides its floating shortcut while the dock provides one and restores it on departure. Older dashboards retain the floating shortcut.
+Compatible versions of Dash provide the microphone between **Media** and **More** in the bottom dock. View never draws a floating Assist button during loading, navigation or normal use. Older dashboards and pages without the dock shortcut get no replacement from View.
 
 The [Home Assistant Assist action](https://www.home-assistant.io/dashboards/actions/) opens View’s native dialog through `assist/show` while View is in the foreground. Opening the dialog cannot send a prompt, grant permission or start recording, even if the action asks to listen immediately. In a browser, Home Assistant supplies its own dialog.
 

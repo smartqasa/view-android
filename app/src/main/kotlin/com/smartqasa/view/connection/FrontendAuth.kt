@@ -20,12 +20,6 @@ object FrontendAuth {
     private val script = """
         if (window === window.top) {
           const bridge = window.externalAppV2;
-          // Dash signals only whether its dock already contains an Assist shortcut.
-          window.addEventListener("smartqasa-assist-dock", event => {
-            if (typeof event.detail === "boolean") {
-              bridge.postMessage(JSON.stringify({type:"assistDock", payload:{visible:event.detail}}));
-            }
-          });
           bridge.onmessage = event => {
             const result = JSON.parse(event.data);
             if (result.bus) window.externalBus(result.bus);
@@ -50,7 +44,6 @@ object FrontendAuth {
     internal sealed interface Request {
         data object Refresh : Request
         data object Revoke : Request
-        data class AssistDock(val visible: Boolean) : Request
         data class ShowAssist(val pipeline: String?) : Request
 
         // HA waits for this result before requesting a token.
@@ -89,7 +82,6 @@ object FrontendAuth {
             val payload = envelope.getJSONObject("payload")
             when (envelope.getString("type")) {
                 "externalBus" -> bus(payload)
-                "assistDock" -> (payload.opt("visible") as? Boolean)?.let { Request.AssistDock(it) }
                 "getExternalAuth" -> Request.Refresh.takeIf { payload.optString("callback") == "externalAuthSetToken" }
                 "revokeExternalAuth" -> Request.Revoke.takeIf { payload.optString("callback") == "externalAuthRevokeToken" }
                 else -> null
@@ -100,7 +92,7 @@ object FrontendAuth {
     internal fun install(
         view: WebView, scope: CoroutineScope, config: Configuration, site: Dashboard, routes: HomeRoutes,
         current: () -> Boolean, problem: (Problem) -> Unit, signedOut: () -> Unit,
-        showAssist: (String?) -> Unit, assistDock: (Boolean) -> Unit,
+        showAssist: (String?) -> Unit,
     ) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -115,7 +107,6 @@ object FrontendAuth {
             val revoke = when (val request = request(message.data.orEmpty())) {
                 null -> return@addWebMessageListener
                 is Request.Capabilities -> return@addWebMessageListener reply.postMessage(request.reply())
-                is Request.AssistDock -> return@addWebMessageListener assistDock(request.visible)
                 is Request.ShowAssist -> return@addWebMessageListener showAssist(request.pipeline)
                 Request.Refresh -> false
                 Request.Revoke -> true
