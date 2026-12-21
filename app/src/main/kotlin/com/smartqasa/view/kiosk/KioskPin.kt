@@ -85,6 +85,8 @@ internal class KioskPin(private val activity: AppCompatActivity) {
                 submit(value)
             }.create()
         dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        input.requestFocus()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         dialog.show()
         dialog.inControls(activity)
     }

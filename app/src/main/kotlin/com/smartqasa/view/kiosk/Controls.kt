@@ -20,6 +20,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.smartqasa.view.databinding.NotificationOfferBinding
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.SetupForm
+import com.smartqasa.view.showPrivacyPolicy
+import com.smartqasa.view.signInHelp
 import com.smartqasa.view.R
 import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.AlertService
@@ -73,18 +76,20 @@ internal class Controls(
     private val screen: KioskScreen,
     private val read: () -> Configuration?,
     private val save: (Configuration) -> Unit,
-    private val locked: () -> Boolean,
-    private val protect: () -> Unit,
+    private val protection: Protection,
+    private val homeApp: HomeApp,
     private val maintenance: () -> Unit,
-    private val recovery: () -> Unit,
+    private val dashboard: () -> Unit,
+    private val changeServer: () -> Unit,
+    private val connection: () -> Unit,
     private val location: () -> Unit,
+    private val saveAndOpen: (Configuration) -> Unit,
 ) {
     val levels = Levels(activity)
     private val options = AlertOptions(activity)
     private val prefs get() = screen.prefs
     private fun label(id: Int) = activity.getString(id)
-    private fun state(id: Int, on: Boolean) = activity.getString(R.string.option_setting,
-        label(id), label(if (on) R.string.option_on else R.string.option_off))
+    private val form = SetupForm(activity)
     private fun confirm(title: Int, text: Int, action: () -> Unit) =
         activity.confirm(title, text, R.string.enable_option, action)
     private data class Pending(val key: String, val registration: String?, val fromSetup: Boolean)
@@ -109,64 +114,120 @@ internal class Controls(
     private var page: DeviceSettings? = null
     fun close() { page?.dismiss(); page = null }
     private fun toggleLabel(on: Boolean) = label(if (on) R.string.option_on else R.string.option_off)
+    val showing get() = page?.isShowing == true
+
     fun show() {
-        if (page?.isShowing == true) { page?.refresh(); return }
-        page = DeviceSettings(activity, read()?.display?.kiosk == true) {
+        if (showing) return
+        val kiosk = read()?.display?.kiosk ?: return
+        page = DeviceSettings(activity, kiosk) {
             val saved = read() ?: return@DeviceSettings
             val mode = saved.display
-            section(R.string.volume)
-            for (sound in listOf(Sound.MEDIA, Sound.ALARM)) {
-                val percent = levels.read(sound)?.percent
-                row(sound.label, percent?.let { activity.getString(R.string.percent, it) }
-                    ?: label(R.string.device_unavailable)) { soundItem(sound).second() }
+            val registered = saved.webhook != null && !saved.credential.isNullOrEmpty()
+            fun editor(modeOnly: Boolean) = form.show(saved, modeOnly, {
+                close()
+                changeServer()
+            }) {
+                close()
+                saveAndOpen(it)
             }
-            row(R.string.other_channels) {
-                activity.menu(R.string.other_channels, Sound.entries.filter { it != Sound.MEDIA && it != Sound.ALARM }
-                    .map(::soundItem))
+            if (!kiosk) category(R.string.dashboard_settings, R.string.dashboard_summary,
+                R.drawable.ic_server, R.id.dashboardSettings) { form(editor(false)) }
+            if (saved.canEditConnection) link(R.string.connection_security, R.string.connection_summary,
+                R.drawable.ic_connection, R.id.editNetwork) {
+                close()
+                connection()
             }
-            if (mode.kiosk) {
-                section(R.string.display_section)
-                row(R.string.brightness, if (mode.brightness == 0) label(R.string.follow_system)
-                    else activity.getString(R.string.percent, mode.brightness)) {
-                    slider(R.string.brightness, mode.brightness, null) { setBrightness(it); show() }
+            if (kiosk) {
+                category(R.string.power_settings, R.string.power_summary, R.drawable.ic_power, R.id.powerSettings) {
+                    section(R.string.display_section)
+                    row(R.string.brightness, if (mode.brightness == 0) label(R.string.follow_system)
+                        else activity.getString(R.string.percent, mode.brightness)) {
+                        slider(R.string.brightness, mode.brightness, null) { setBrightness(it); refresh() }
+                    }
+                    row(R.string.screen_awake, toggleLabel(mode.keepAwake)) {
+                        save(saved.copy(display = mode.copy(keepAwake = !mode.keepAwake)))
+                        refresh()
+                    }
                 }
-                row(R.string.screen_awake, toggleLabel(mode.keepAwake)) {
-                    save(saved.copy(display = mode.copy(keepAwake = !mode.keepAwake)))
-                    show()
+                category(R.string.screen_saver, R.string.saver_summary, R.drawable.ic_saver,
+                    R.id.saverSettings) { saverRows() }
+            }
+            category(R.string.device_controls, if (registered) R.string.device_location_summary else R.string.device_summary,
+                R.drawable.ic_settings, R.id.deviceControls) {
+                section(R.string.volume)
+                for (sound in listOf(Sound.MEDIA, Sound.ALARM)) {
+                    val percent = levels.read(sound)?.percent
+                    row(sound.label, percent?.let { activity.getString(R.string.percent, it) }
+                        ?: label(R.string.device_unavailable)) { soundItem(sound).second() }
                 }
-                row(R.string.screen_saver, timerLabel(), ::saver)
-                row(R.string.motion_wake, toggleLabel(screen.useMotion), ::chooseMotion)
-            }
-            if (saved.webhook != null && !saved.credential.isNullOrEmpty()) {
-                section(R.string.automations_section)
-                row(R.string.location_option, toggleLabel(saved.shareLocation && LocationSharing.permitted(activity))) {
-                    close()
-                    location()
+                row(R.string.other_channels) {
+                    activity.menu(R.string.other_channels, Sound.entries.filter { it != Sound.MEDIA && it != Sound.ALARM }
+                        .map(::soundItem))
+                }
+                if (registered) {
+                    section(R.string.automations_section)
+                    val state = when {
+                        !saved.shareLocation || !LocationSharing.permitted(activity) -> R.string.option_off
+                        !LocationSharing.enabled(saved) -> R.string.location_paused_label
+                        else -> R.string.option_on
+                    }
+                    row(R.string.location_option, label(state), R.id.locationSettings) {
+                        close()
+                        location()
+                    }
+                }
+                if (ManagedDevice(activity).isOwner()) {
+                    section(R.string.management)
+                    row(R.string.device_owner, label(R.string.owner_active)) {
+                        MaterialAlertDialogBuilder(activity).setTitle(R.string.owner_active)
+                            .setMessage(R.string.owner_detail).setPositiveButton(R.string.close, null)
+                            .show().inControls(activity)
+                    }
                 }
             }
-            section(R.string.messages_section)
-            row(R.string.notifications, toggleLabel(options.enabled(saved, "messages"))) { toggle(saved, "messages") }
-            row(R.string.find_phone, toggleLabel(options.enabled(saved, "find"))) { toggle(saved, "find") }
-            section(R.string.remote_section)
-            if (mode.kiosk) row(R.string.remote_display, toggleLabel(saved.remoteDisplay)) { remote(saved, false) }
-            row(R.string.remote_audio, toggleLabel(saved.remoteAudio)) { remote(saved, true) }
-            row(R.string.maintenance, toggleLabel(saved.commands), maintenance)
-            if (ManagedDevice(activity).isOwner()) {
-                section(R.string.management)
-                row(R.string.device_owner, label(R.string.owner_active)) {
-                    MaterialAlertDialogBuilder(activity).setTitle(R.string.owner_active)
-                        .setMessage(R.string.owner_detail).setPositiveButton(R.string.close, null)
-                        .show().inControls(activity)
+            category(R.string.kiosk_settings, if (kiosk) R.string.kiosk_settings_summary else R.string.kiosk_start_summary,
+                R.drawable.ic_kiosk, R.id.kioskMode) {
+                if (!kiosk) form(editor(true))
+                else {
+                    protection.settings(this)
+                    row(R.string.recovery, toggleLabel(protection.recovery)) { protection.chooseRecovery() }
+                    section(R.string.launcher_section)
+                    row(if (homeApp.isCurrent()) R.string.change_home else R.string.use_home, id = R.id.homeApp) {
+                        if (protection.locked) activity.note(R.string.stop_first)
+                        else { close(); homeApp.choose() }
+                    }
+                    row(R.string.exit_kiosk, id = R.id.exitKiosk) {
+                        if (protection.locked) activity.note(R.string.stop_first)
+                        else { close(); homeApp.requestExit() }
+                    }
                 }
             }
-            if (Updates.supported(activity, saved)) updateRows(activity, saved, ::eligible) {
-                save(it)
-                show()
+            category(R.string.messages_section, R.string.notifications_summary, R.drawable.ic_bell, R.id.messageSettings) {
+                row(R.string.notifications, toggleLabel(options.enabled(saved, "messages"))) { toggle(saved, "messages") }
+                row(R.string.find_phone, toggleLabel(options.enabled(saved, "find"))) { toggle(saved, "find") }
             }
-            if (mode.kiosk) {
-                section(R.string.protection_section)
-                row(R.string.safety, action = protect)
-                row(R.string.recovery, toggleLabel(prefs.getBoolean("recovery", false)), recovery)
+            category(R.string.remote_settings, R.string.remote_summary, R.drawable.ic_remote, R.id.remoteSettings) {
+                section(R.string.remote_section)
+                if (kiosk) row(R.string.remote_display, toggleLabel(saved.remoteDisplay)) { remote(saved, false) }
+                row(R.string.remote_audio, toggleLabel(saved.remoteAudio)) { remote(saved, true) }
+                row(R.string.maintenance, toggleLabel(saved.commands), R.id.maintenance, maintenance)
+            }
+            if (Updates.supported(activity, saved)) category(R.string.update_title, R.string.updates_summary,
+                R.drawable.ic_update, R.id.viewUpdates) {
+                updateRows(activity, saved, ::eligible) {
+                    save(it)
+                    refresh()
+                }
+            }
+            category(R.string.help_privacy, if (kiosk) R.string.help_summary else R.string.help_reset_summary,
+                R.drawable.ic_information, R.id.helpPrivacy) {
+                row(R.string.help, id = R.id.help) { activity.signInHelp(kiosk).inControls(activity) }
+                row(R.string.privacy_policy, id = R.id.privacyPolicy) { activity.showPrivacyPolicy() }
+                if (!kiosk) row(R.string.clear_data, id = R.id.clear) { form.confirmReset() }
+            }
+            if (kiosk) link(R.string.dashboard_home, R.string.return_summary, R.drawable.ic_dashboard, R.id.returnHome) {
+                close()
+                dashboard()
             }
         }.also { it.show() }
     }
@@ -188,7 +249,7 @@ internal class Controls(
         return text to {
             when {
                 sound == Sound.ACCESSIBILITY && !AssistiveVolume.active -> {
-                    if (locked()) activity.note(R.string.stop_first)
+                    if (protection.locked) activity.note(R.string.stop_first)
                     else activity.confirm(R.string.volume_access, R.string.access_prompt, R.string.access_open) {
                         runCatching { activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                             .onFailure { activity.note(R.string.not_supported) }
@@ -197,7 +258,7 @@ internal class Controls(
                 value == null -> activity.note(R.string.not_supported)
                 else -> slider(sound.label, value, R.string.volume_detail) { level ->
                     if (levels.apply(sound, level) != Outcome.APPLIED) activity.note(R.string.not_supported)
-                    show()
+                    page?.refresh()
                 }
             }
         }
@@ -242,9 +303,9 @@ internal class Controls(
 
     private fun remote(saved: Configuration, audio: Boolean) {
         val active = if (audio) saved.remoteAudio else saved.remoteDisplay
-        val change = {
+        val change: () -> Unit = {
             save(if (audio) saved.copy(remoteAudio = !active) else saved.copy(remoteDisplay = !active))
-            show()
+            page?.refresh()
         }
         if (active) change()
         else if (eligible(saved)) activity.confirm(
@@ -279,7 +340,7 @@ internal class Controls(
         if (active && !options.permitted()) { activity.note(R.string.notice_unavailable); return }
         options.set(saved, key, active)
         AlertService.sync(activity, saved)
-        if (!fromSetup) show()
+        if (!fromSetup) page?.refresh()
     }
 
     private fun motion(enabled: Boolean) {
@@ -288,7 +349,7 @@ internal class Controls(
             if (enabled && screen.delay == 0) putInt("minutes", 5)
         }
         screen.reset()
-        show()
+        page?.refresh()
     }
 
     private fun chooseMotion() {
@@ -301,41 +362,40 @@ internal class Controls(
     private fun timerLabel(minutes: Int = screen.delay) = if (minutes == 0) label(R.string.option_off)
         else activity.resources.getQuantityString(R.plurals.saver_delay, minutes, minutes)
 
-    private fun saver() {
-        val delay = timerLabel()
-        activity.menu(R.string.screen_saver, listOf(
-            activity.getString(R.string.option_setting, label(R.string.saver_timer), delay) to {
-                activity.menu(R.string.saver_timer, listOf(0, 1, 2, 5, 10, 15, 30, 60).map { value ->
-                    timerLabel(value) to {
-                        prefs.edit { putInt("minutes", value) }
-                        screen.reset()
-                        saver()
-                    }
-                })
-            },
-            state(R.string.motion_wake, screen.useMotion) to ::chooseMotion,
-            label(R.string.background_photo) to {
-                activity.menu(R.string.background_photo, listOf(
-                    label(R.string.choose_photo) to {
-                        if (locked()) activity.note(R.string.stop_first)
-                        else runCatching { picture.launch("image/*") }.onFailure { activity.note(R.string.not_supported) }
-                    },
-                    label(R.string.default_art) to { screen.picture(null) },
-                ))
-            },
-            label(R.string.wallpaper) to {
-                activity.menu(R.string.wallpaper, listOf(
-                    R.string.wallpaper_home to WallpaperManager.FLAG_SYSTEM,
-                    R.string.wallpaper_lock to WallpaperManager.FLAG_LOCK,
-                    R.string.wallpaper_both to (WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
-                ).map { (name, target) ->
-                    label(name) to { activity.confirm(name, R.string.wallpaper_prompt, R.string.apply_value) {
-                        screen.wallpaper(target)
-                    } }
-                })
-            },
-            label(R.string.saver_now) to { close(); screen.show(false) },
-            label(R.string.screen_black) to { close(); screen.show(true) },
-        ))
+    private fun DeviceSettings.saverRows() {
+        section(R.string.idle_section)
+        row(R.string.saver_timer, timerLabel()) {
+            activity.menu(R.string.saver_timer, listOf(0, 1, 2, 5, 10, 15, 30, 60).map { value ->
+                timerLabel(value) to {
+                    prefs.edit { putInt("minutes", value) }
+                    screen.reset()
+                    refresh()
+                }
+            })
+        }
+        row(R.string.motion_wake, toggleLabel(screen.useMotion)) { chooseMotion() }
+        row(R.string.background_photo) {
+            activity.menu(R.string.background_photo, listOf(
+                label(R.string.choose_photo) to {
+                    if (protection.locked) activity.note(R.string.stop_first)
+                    else runCatching { picture.launch("image/*") }.onFailure { activity.note(R.string.not_supported) }
+                },
+                label(R.string.default_art) to { screen.picture(null) },
+            ))
+        }
+        row(R.string.wallpaper) {
+            activity.menu(R.string.wallpaper, listOf(
+                R.string.wallpaper_home to WallpaperManager.FLAG_SYSTEM,
+                R.string.wallpaper_lock to WallpaperManager.FLAG_LOCK,
+                R.string.wallpaper_both to (WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
+            ).map { (name, target) ->
+                label(name) to { activity.confirm(name, R.string.wallpaper_prompt, R.string.apply_value) {
+                    screen.wallpaper(target)
+                } }
+            })
+        }
+        section(R.string.saver_preview)
+        row(R.string.saver_now) { close(); screen.show(false) }
+        row(R.string.screen_black) { close(); screen.show(true) }
     }
 }

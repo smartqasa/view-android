@@ -1,6 +1,7 @@
 package com.smartqasa.view
 
 import android.app.ActivityManager
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
@@ -22,28 +23,26 @@ fun AppCompatActivity.confirmKiosk(accept: () -> Unit) {
 class SetupForm(private val activity: AppCompatActivity) {
     fun show(
         saved: Configuration,
+        modeOnly: Boolean,
         changeServer: () -> Unit,
-        changeNetwork: () -> Unit,
-        manage: () -> Unit,
-        device: () -> Unit,
         onSave: (Configuration) -> Unit,
-    ) {
+    ): View {
         val ui = ActivitySettingsBinding.inflate(activity.layoutInflater)
-        activity.fitScreen(ui.root)
         val display = saved.display
         with(ui) {
             server.text = saved.dashboard.origin
             path.setText(saved.dashboard.path)
             path.doAfterTextChanged { pathLayout.error = null }
-            clear.isVisible = true
-            reports.isVisible = saved.webhook != null
+            server.isVisible = !modeOnly
+            ui.changeServer.isVisible = !modeOnly
+            pathLayout.isVisible = !modeOnly
+            modeLabel.isVisible = modeOnly
+            modes.isVisible = modeOnly
+            modeInfo.isVisible = modeOnly
+            reports.isVisible = !modeOnly && saved.webhook != null
             reportDetail.isVisible = reports.isVisible
             reports.isChecked = saved.reports
-            maintenance.setOnClickListener { manage() }
-            deviceControls.setOnClickListener { device() }
             ui.changeServer.setOnClickListener { changeServer.invoke() }
-            editNetwork.isVisible = saved.canEditConnection
-            editNetwork.setOnClickListener { changeNetwork() }
             var confirmed = display.kiosk
             fun updateMode(active: Boolean) {
                 displayOptions.isVisible = active
@@ -69,27 +68,30 @@ class SetupForm(private val activity: AppCompatActivity) {
             brightnessValue.text = brightnessLabel(brightness.value)
             brightness.setLabelFormatter(::brightnessLabel)
             brightness.addOnChangeListener { _, value, _ -> brightnessValue.text = brightnessLabel(value) }
-            help.setOnClickListener { activity.signInHelp(kiosk = false) }
-            privacyPolicy.setOnClickListener { activity.showPrivacyPolicy() }
             open.setOnClickListener {
-                val site = saved.dashboard.withPath(path.text.toString())
+                val latest = SettingsStore(activity).read() ?: return@setOnClickListener
+                if (latest.dashboard.origin != saved.dashboard.origin || latest.display.kiosk) return@setOnClickListener
+                if (modeOnly) {
+                    val mode = DisplayMode(confirmed && kiosk.isChecked, keepAwake.isChecked, brightness.value.toInt())
+                    onSave(latest.copy(display = mode))
+                    return@setOnClickListener
+                }
+                val site = latest.dashboard.withPath(path.text.toString())
                 if (site == null) {
                     pathLayout.error = activity.getString(R.string.path_invalid)
                     path.requestFocus()
                 } else {
-                    val mode = DisplayMode(confirmed && kiosk.isChecked, keepAwake.isChecked, brightness.value.toInt())
-                    val latest = SettingsStore(activity).read() ?: saved
-                    onSave(latest.copy(dashboard = site, display = mode, reports = reports.isChecked))
+                    onSave(latest.copy(dashboard = site, reports = reports.isChecked))
                 }
             }
-            clear.setOnClickListener { confirmReset() }
         }
+        return ui.root
     }
 
     private fun brightnessLabel(value: Float) = if (value == 0f) activity.getString(R.string.follow_system)
         else activity.getString(R.string.percent, value.toInt())
 
-    private fun confirmReset() {
+    fun confirmReset() {
         MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.clear_title)
             .setMessage(R.string.clear_message)

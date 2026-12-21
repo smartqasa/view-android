@@ -1,198 +1,126 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="20dp">
 
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <TextView
+        android:id="@+id/server"
+        style="@style/SupportingText" />
+    <Button
+        android:id="@id/changeServer"
+        style="@style/Widget.Material3.Button.OutlinedButton"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-
-        <LinearLayout
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="@string/change_server" />
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/pathLayout"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:hint="@string/dashboard_path"
+        app:errorTextColor="@color/error"
+        app:helperText="@string/path_hint">
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/path"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:importantForAutofill="no"
+            android:inputType="textUri|textNoSuggestions"
+            android:maxLength="2048"
+            android:singleLine="true" />
+    </com.google.android.material.textfield.TextInputLayout>
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/reports"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="@string/reports" />
+    <TextView
+        android:id="@+id/reportDetail"
+        style="@style/SupportingText"
+        android:layout_marginBottom="12dp"
+        android:text="@string/report_detail" />
+    <TextView
+        android:id="@+id/modeLabel"
+        style="@style/FieldTitle"
+        android:layout_marginTop="0dp"
+        android:text="@string/display_mode" />
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/modes"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/phone" android:saveEnabled="false"
+            style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="24dp"
-            app:layout_constraintWidth_max="560dp"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
+            android:layout_weight="1"
+            android:minHeight="56dp"
+            android:text="@string/phone" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/kiosk" android:saveEnabled="false"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="56dp"
+            android:text="@string/kiosk" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
 
-            <ImageView
-                android:layout_width="156dp"
-                android:layout_height="58dp"
-                android:layout_gravity="center_horizontal"
-                android:contentDescription="@string/brand"
-                android:src="@drawable/smartqasa" />
+    <TextView
+        android:id="@+id/modeInfo"
+        style="@style/SupportingText"
+        android:accessibilityLiveRegion="polite" />
 
+    <LinearLayout
+        android:id="@+id/displayOptions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/keepAwake"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="48dp"
+            android:text="@string/keep_awake" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
             <TextView
-                android:id="@+id/heading"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:text="@string/settings"
-                android:textAppearance="?attr/textAppearanceHeadlineSmall" />
-            <TextView
-                android:id="@+id/server"
-                style="@style/SupportingText" />
-            <Button
-                android:id="@id/changeServer"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/change_server" />
-            <Button
-                android:id="@id/editNetwork"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/connection_security" />
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/pathLayout"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:hint="@string/dashboard_path"
-                app:errorTextColor="@color/error"
-                app:helperText="@string/path_hint">
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/path"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:importantForAutofill="no"
-                    android:inputType="textUri|textNoSuggestions"
-                    android:maxLength="2048"
-                    android:singleLine="true" />
-            </com.google.android.material.textfield.TextInputLayout>
-            <TextView
-                style="@style/FieldTitle"
-                android:text="@string/display_mode" />
-
-            <com.google.android.material.button.MaterialButtonToggleGroup
-                android:id="@+id/modes"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                app:selectionRequired="true"
-                app:singleSelection="true">
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/phone" android:saveEnabled="false"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:minHeight="56dp"
-                    android:text="@string/phone" />
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/kiosk" android:saveEnabled="false"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:minHeight="56dp"
-                    android:text="@string/kiosk" />
-            </com.google.android.material.button.MaterialButtonToggleGroup>
-
-            <TextView
-                android:id="@+id/modeInfo"
                 style="@style/SupportingText"
-                android:accessibilityLiveRegion="polite" />
-
-            <LinearLayout
-                android:id="@+id/displayOptions"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/keepAwake"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:minHeight="48dp"
-                    android:text="@string/keep_awake" />
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-                    <TextView
-                        style="@style/SupportingText"
-                        android:layout_width="0dp"
-                        android:layout_weight="1"
-                        android:labelFor="@id/brightness"
-                        android:text="@string/brightness" />
-                    <TextView
-                        android:id="@+id/brightnessValue"
-                        style="@style/SupportingText"
-                        android:layout_width="wrap_content"
-                        android:textColor="@color/accent" />
-                </LinearLayout>
-                <com.google.android.material.slider.Slider
-                    android:id="@+id/brightness"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:stepSize="1"
-                    android:valueFrom="0"
-                    android:valueTo="100" />
-            </LinearLayout>
-
-            <com.google.android.material.checkbox.MaterialCheckBox
-                android:id="@+id/reports"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/reports" />
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:labelFor="@id/brightness"
+                android:text="@string/brightness" />
             <TextView
-                android:id="@+id/reportDetail"
+                android:id="@+id/brightnessValue"
                 style="@style/SupportingText"
-                android:layout_marginBottom="12dp"
-                android:text="@string/report_detail" />
-            <Button
-                android:id="@+id/deviceControls"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/device_controls" />
-            <Button
-                android:id="@+id/maintenance"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/maintenance" />
-            <Button
-                android:id="@+id/open"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:minHeight="60dp"
-                android:text="@string/save_changes" />
-
-            <Button
-                android:id="@+id/help"
-                style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:text="@string/help" />
-
-            <Button
-                android:id="@+id/privacyPolicy"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:text="@string/privacy_policy" />
-
-            <Button
-                android:id="@+id/clear"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:text="@string/clear_data"
-                android:visibility="gone" />
+                android:textColor="@color/accent" />
         </LinearLayout>
-    </androidx.constraintlayout.widget.ConstraintLayout>
-</ScrollView>
+        <com.google.android.material.slider.Slider
+            android:id="@+id/brightness"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:stepSize="1"
+            android:valueFrom="0"
+            android:valueTo="100" />
+    </LinearLayout>
+    <Button
+        android:id="@+id/open"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:minHeight="60dp"
+        android:text="@string/save_changes" />
+</LinearLayout>

@@ -3,7 +3,7 @@
     <string name="phone_summary">Browse your home with normal navigation and settings.</string>
     <string name="kiosk_summary">Keep a dashboard full screen on a dedicated display.</string>
     <string name="confirm_kiosk">Use Kiosk mode?</string>
-    <string name="confirm_detail">For a dedicated display, View hides the navigation bars and keeps the screen awake by default.\n\nSwipe in from the edge and use Android Back for controls or to exit. You can set a PIN later. Your Home app stays the same.</string>
+    <string name="confirm_detail">View hides the navigation bars and keeps the screen awake by default.\n\nSwipe left from the middle of the right edge or use Android Back to open settings. Under Kiosk mode, you can set a PIN or exit. Your Home app stays the same.</string>
     <string name="confirm_yes">Use Kiosk</string>
     <string name="go_back">Go back</string>
     <string name="welcome">SmartQasa View</string>

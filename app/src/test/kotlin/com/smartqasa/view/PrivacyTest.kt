@@ -68,7 +68,7 @@ class PrivacyTest {
         store.save(Configuration(home, DisplayMode()))
         val phone = launch()
         phone.tap(R.id.settings)
-        phone.tap(R.id.privacyPolicy)
+        chooseSetting(R.id.helpPrivacy, R.id.privacyPolicy)
         checkPolicy(phone)
         assertEquals(home.url, store.read()?.dashboard?.url)
     }
@@ -77,9 +77,7 @@ class PrivacyTest {
         store.save(Configuration(home, DisplayMode(kiosk = true)))
         val screen = launch()
         screen.onBackPressedDispatcher.onBackPressed()
-        val menu = dialog().listView
-        val row = (0 until menu.count).first { menu.getItemAtPosition(it) == screen.getString(R.string.privacy_policy) }
-        menu.performItemClick(null, row, row.toLong())
+        chooseSetting(R.id.helpPrivacy, R.id.privacyPolicy)
         checkPolicy(screen)
         assertTrue(checkNotNull(store.read()).display.kiosk)
     }
@@ -120,7 +118,7 @@ class PrivacyTest {
         store.save(Configuration(home, DisplayMode(), webhook = "existing", reports = false))
         val screen = launch()
         screen.tap(R.id.settings)
-        screen.tap(R.id.changeServer)
+        chooseSetting(R.id.dashboardSettings, R.id.changeServer)
         val draft = ViewModelProvider(screen)[SetupState::class.java]
         assertFalse(draft.reports)
         screen.tap(R.id.manual)

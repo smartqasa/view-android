@@ -12,7 +12,7 @@ New connections require successful Mobile App registration. If the integration i
 
 ## Diagnostic entities
 
-**Share device status with this home** is selected by default for a new home. Uncheck it while naming the device or turn it off and save in View settings. View keeps the existing choice for the same home. Existing entities keep their last value when updates stop.
+**Share device status with this home** is selected by default for a new home. Uncheck it while naming the device or turn it off and save under **View settings → Dashboard settings** on a phone. View keeps the existing choice for the same home. Existing entities keep their last value when updates stop.
 
 | Entity | Type | Value |
 | --- | --- | --- |

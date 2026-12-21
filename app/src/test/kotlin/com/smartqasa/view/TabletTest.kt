@@ -8,7 +8,6 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import org.robolectric.Shadows.shadowOf
 import android.content.pm.PackageManager
-import androidx.appcompat.app.AlertDialog
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.browser.RetryDelay
 import com.smartqasa.view.core.Dashboard
@@ -21,7 +20,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowDialog
 import kotlin.test.*
 
 @RunWith(RobolectricTestRunner::class)
@@ -250,20 +248,20 @@ class TabletTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val screen = controller.get()
         screen.onBackPressedDispatcher.onBackPressed()
-        val menu = (ShadowDialog.getLatestDialog() as AlertDialog).listView
-        val index = (0 until menu.count).first { menu.getItemAtPosition(it) == screen.getString(R.string.device_controls) }
-        menu.performItemClick(null, index, index.toLong())
-        val page = ShadowDialog.getLatestDialog()
+        val page = settingsPage()
+        chooseSetting(R.id.deviceControls)
         val root = checkNotNull(page.findViewById<android.view.ViewGroup>(R.id.device_settings_page))
         fun labels(view: android.view.View): List<String> = buildList {
             view.contentDescription?.let { add(it.toString()) }
             if (view is android.view.ViewGroup) for (i in 0 until view.childCount) addAll(labels(view.getChildAt(i)))
         }
         val rows = labels(root)
-        assertTrue(rows.first().startsWith("Media"))
-        assertTrue(rows[1].startsWith("Alarms"))
-        assertTrue(rows.any { it.startsWith("Brightness") })
-        assertTrue(rows.any { it.startsWith("Find my phone") })
+        assertTrue(rows.any { it.startsWith("Media") })
+        assertTrue(rows.any { it.startsWith("Alarms") })
+        chooseSetting(R.id.settings_back, R.id.powerSettings)
+        assertTrue(labels(root).any { it.startsWith("Brightness") })
+        chooseSetting(R.id.settings_back, R.id.messageSettings)
+        assertTrue(labels(root).any { it.startsWith("Find my phone") })
         assertEquals(PackageManager.PERMISSION_DENIED, screen.checkSelfPermission(Manifest.permission.CAMERA))
         assertEquals(ActivityManager.LOCK_TASK_MODE_NONE, screen.getSystemService(ActivityManager::class.java).lockTaskModeState)
         assertFalse(Protection(screen) {}.locked)
@@ -285,12 +283,16 @@ class TabletTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         val protection = Protection(activity) {}
-        protection.show()
-        val menu = (ShadowDialog.getLatestDialog() as AlertDialog).listView
-        val rows = (0 until menu.count).map { menu.getItemAtPosition(it).toString() }
-        assertTrue(rows.none { it.contains("Restart recovery") })
-        val lock = rows.indexOf(activity.getString(R.string.lock_task))
-        menu.performItemClick(null, lock, lock.toLong())
+        activity.onBackPressedDispatcher.onBackPressed()
+        chooseSetting(R.id.kioskMode)
+        val views = arrayListOf<android.view.View>()
+        val window = checkNotNull(settingsPage().window)
+        window.decorView.findViewsWithText(views, activity.getString(R.string.owner_recovery),
+            android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        assertTrue(views.isEmpty())
+        window.decorView.findViewsWithText(views, activity.getString(R.string.lock_task),
+            android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        views.single().performClick()
         assertFalse(protection.locked)
         assertFalse(protection.pin.verifier.enabled)
         assertFalse(ManagedDevice(activity).canReboot())

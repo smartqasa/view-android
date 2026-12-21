@@ -36,4 +36,28 @@
     <item type="id" name="changeServer" />
     <item type="id" name="editNetwork" />
     <item type="id" name="signInHelp" />
+    <item type="id" name="settings_back" />
+    <item type="id" name="settings_title" />
+    <item type="id" name="dashboardSettings" />
+    <item type="id" name="deviceControls" />
+    <item type="id" name="kioskMode" />
+    <item type="id" name="powerSettings" />
+    <item type="id" name="saverSettings" />
+    <item type="id" name="messageSettings" />
+    <item type="id" name="remoteSettings" />
+    <item type="id" name="viewUpdates" />
+    <item type="id" name="helpPrivacy" />
+    <item type="id" name="privacyPolicy" />
+    <item type="id" name="homeApp" />
+    <item type="id" name="exitKiosk" />
+    <item type="id" name="returnHome" />
+    <item type="id" name="pinSettings" />
+    <item type="id" name="checkUpdate" />
+    <item type="id" name="installUpdate" />
+    <item type="id" name="remoteUpdates" />
+    <item type="id" name="releaseChannel" />
+    <item type="id" name="locationSettings" />
+    <item type="id" name="clear" />
+    <item type="id" name="maintenance" />
+    <item type="id" name="updateStatus" />
 </resources>

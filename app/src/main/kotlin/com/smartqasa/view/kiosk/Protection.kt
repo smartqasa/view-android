@@ -24,39 +24,37 @@ internal class Protection(private val activity: AppCompatActivity, private val r
     private val owner get() = policy.isDeviceOwnerApp(packageName) && policy.isAdminActive(admin)
     private fun name(id: Int) = activity.getString(id)
 
-    fun show() {
+    fun settings(page: DeviceSettings) = with(page) {
         val secured = pin.verifier.enabled
-        activity.menu(R.string.safety, buildList {
-            if (!locked) {
-                add(name(if (secured) R.string.pin_replace else R.string.pin_new) to { pin.enroll() })
-                if (secured) add(name(R.string.pin_disable) to {
-                    pin.authorize {
-                        if (pin.verifier.clear()) prefs.edit { remove("managed") }
-                        else activity.note(R.string.not_supported)
-                    }
-                })
-            }
-            add(name(if (locked) R.string.lock_stop else R.string.lock_task) to {
-                if (locked) stop()
-                else if (!secured) activity.note(R.string.lock_required)
-                else if (!policy.isLockTaskPermitted(packageName) && !owner) activity.note(R.string.lock_denied)
-                else activity.confirm(R.string.lock_task, R.string.lock_confirm, R.string.lock_start) {
-                    pin.authorize { start() }
+        section(R.string.safety)
+        if (!locked) {
+            row(if (secured) R.string.pin_replace else R.string.pin_new, id = R.id.pinSettings) { pin.enroll() }
+            if (secured) row(R.string.pin_disable) {
+                pin.authorize {
+                    if (pin.verifier.clear()) prefs.edit { remove("managed") }
+                    else activity.note(R.string.not_supported)
                 }
-            })
-            add(name(R.string.manage_apps) to { allowlist() })
-            if (owner) {
-                val enabled = prefs.getBoolean("ownerRecovery", false)
-                val state = name(if (enabled) R.string.option_on else R.string.option_off)
-                add(activity.getString(R.string.option_setting, name(R.string.owner_recovery), state) to {
-                    activity.confirm(R.string.owner_recovery, R.string.owner_recovery_info,
-                        if (enabled) R.string.disable_option else R.string.enable_option) {
-                        prefs.edit { putBoolean("ownerRecovery", !enabled && owner) }
-                        refresh()
-                    }
-                })
             }
-        })
+        }
+        row(if (locked) R.string.lock_stop else R.string.lock_task) {
+            if (locked) stop()
+            else if (!secured) activity.note(R.string.lock_required)
+            else if (!policy.isLockTaskPermitted(packageName) && !owner) activity.note(R.string.lock_denied)
+            else activity.confirm(R.string.lock_task, R.string.lock_confirm, R.string.lock_start) {
+                pin.authorize { start() }
+            }
+        }
+        row(R.string.manage_apps) { allowlist() }
+        if (owner) {
+            val enabled = prefs.getBoolean("ownerRecovery", false)
+            row(R.string.owner_recovery, name(if (enabled) R.string.option_on else R.string.option_off)) {
+                activity.confirm(R.string.owner_recovery, R.string.owner_recovery_info,
+                    if (enabled) R.string.disable_option else R.string.enable_option) {
+                    prefs.edit { putBoolean("ownerRecovery", !enabled && owner) }
+                    this@Protection.refresh()
+                }
+            }
+        }
     }
 
     fun chooseRecovery() {

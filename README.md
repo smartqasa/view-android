@@ -15,7 +15,7 @@
 7. For HTTP, choose a [connection security level](#local-http). **Most secure** asks for your home network. Check or edit the suggested Wi-Fi name and tap **Next**. HTTPS skips these screens.
 8. When your dashboard opens, choose whether to allow home notifications. Android may ask for permission. Declining leaves the dashboard available. You can change this later in **Device settings**.
 
-The next launch opens the saved dashboard. Use **View settings → Dashboard path** to choose a different route. Use **Connect to another address** for a new server or a changed remote URL. View keeps one active home.
+The next launch opens the saved dashboard. Use **View settings → Dashboard settings → Dashboard path** to choose a different route. Use **Connect to another address** for a new server or a changed remote URL. View keeps one active home.
 
 ### Local HTTP
 
@@ -38,14 +38,14 @@ View uses this address on the chosen network and the original HTTPS address else
 
 ## Use View
 
-The [bundled privacy policy](app/src/main/res/raw/privacy_policy.html) describes this development build. Open it during setup, in **View settings** on a phone, or under **Back → Privacy policy** in Kiosk mode. The [public policy](https://www.smartqasa.com/view-privacy) needs review before distributing these changes. See the [permissions review](docs/play-permissions.md).
+The [bundled privacy policy](app/src/main/res/raw/privacy_policy.html) describes this development build. Open it during setup or under **View settings → Help and privacy → Privacy policy**. The [public policy](https://www.smartqasa.com/view-privacy) needs review before distributing these changes. See the [permissions review](docs/play-permissions.md).
 
 View follows your device’s light or dark setting and uses SmartQasa Dash’s default colors. Your Home Assistant dashboard keeps its own theme.
 
 | Mode | Controls |
 | --- | --- |
 | **Phone** | Tap the roof to open your saved dashboard. The toolbar also has sign-in help, reload and settings. Android Back follows page history and exits at the beginning. Tap an outside HTTPS link to confirm opening it in another app. |
-| **Kiosk** | Full screen with optional keep-awake and window brightness. Swipe from an edge to reveal system navigation if needed, then use **Back** for kiosk controls and **Exit to phone mode**. These controls work offline. |
+| **Kiosk** | Full screen with optional keep-awake and window brightness. Swipe left from the middle of the right edge or press Android **Back**, then open **Kiosk mode → Exit to phone mode**. These controls work offline. |
 
 **Kiosk starts with an open Back menu.** Set a local PIN to protect View controls. Restricting other apps requires Android managed lock task. Use a dedicated, non-admin Home Assistant account. Both modes share the same signed-in session. Switching modes leaves the account signed in. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
 
@@ -59,7 +59,9 @@ A registered device can report battery, charging, screen activity, display mode 
 
 ### Device settings
 
-Open **View settings → Device settings** in Phone or **Back → Device settings** in Kiosk. Adjust Media and Alarms directly or see **More channels**. Kiosk adds brightness, keep-awake, a clock screensaver with a local picture, wallpaper, optional front-camera motion wake, PIN protection and automatic recovery. See the [feature list and offline recovery steps](docs/tablets.md).
+Swipe left from the middle of the right edge of the dashboard to open full-screen **View settings**. You can also tap Settings on the Phone toolbar or use Android **Back** in Kiosk mode. A protected kiosk asks for its PIN or recovery code before displaying any categories. Back returns from a category to the list, then closes settings.
+
+Choose **Device settings** for volume and optional location sharing, **Notifications** for alerts and **Remote administration** for Home Assistant controls. On a wall tablet, **Display and power**, **Screensaver** and **Kiosk mode** cover brightness, the idle clock, motion wake, PIN and recovery. See the [full list and offline recovery steps](docs/tablets.md).
 
 **Remote controls, home notifications and Find my phone are off by default.** Choose them separately on the device. The [optional Home Assistant scripts and dashboard buttons](home-assistant/README.md) adjust sound and display settings, ring a phone, restart View, clear the web cache or request an authorized Android reboot. They use the existing Mobile App registration over HTTPS. No extra integration is required.
 
@@ -67,15 +69,15 @@ Settings commands require a connected dashboard in the foreground. With HTTPS, o
 
 ### Update managed tablets
 
-On an enrolled Android 12+ Kiosk, open **Back → Device settings → View updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
+On an enrolled Android 12+ Kiosk, open **View settings → View updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
 
 For secure commands with a local HTTP dashboard, start with HTTPS and [add an internal URL](#find-a-registered-homes-local-address), or approve the offered Home Assistant Link address during local setup. The local dashboard can keep working during an internet outage. Remote commands through Link and GitHub downloads need internet.
 
 ### Make View the Home app
 
-With **Kiosk** configured, use **Back → Use View as Home app** and confirm in Android. Installing View or choosing the kiosk display mode alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
+With **Kiosk** configured, use **View settings → Kiosk mode → Use View as Home app** and confirm in Android. Installing View or choosing the kiosk display mode alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
 
-To switch back, open **Back → Change Home app** and choose your usual launcher. **Exit to phone mode** also guides you through this if View is still Home. Cancel to keep your current selection. Device settings provide a separate route under **Apps → Default apps → Home app**. See [recovery and managed tablets](docs/tablets.md).
+To switch back, open **View settings → Kiosk mode → Change Home app** and choose your usual launcher. **Exit to phone mode** also guides you through this if View is still Home. Cancel to keep your current selection. Device settings provide a separate route under **Apps → Default apps → Home app**. See [recovery and managed tablets](docs/tablets.md).
 
 ### Enroll a dedicated device
 

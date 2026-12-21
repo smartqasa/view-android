@@ -54,9 +54,9 @@ class DeviceBehaviorTest {
         PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
     private fun dialog() = ShadowDialog.getLatestDialog() as AlertDialog
-    private fun MainActivity.control(index: Int) {
+    private fun MainActivity.control(id: Int) {
         onBackPressedDispatcher.onBackPressed()
-        dialog().listView.performItemClick(null, index, index.toLong())
+        chooseSetting(R.id.kioskMode, id)
     }
 
     private fun MainActivity.web() = findViewById<ViewGroup>(R.id.browser).getChildAt(0) as WebView
@@ -70,7 +70,7 @@ class DeviceBehaviorTest {
         assertFalse(enabled)
         val roles = screen.getSystemService(RoleManager::class.java)
         shadowOf(roles).addAvailableRole(RoleManager.ROLE_HOME)
-        screen.control(3)
+        screen.control(R.id.homeApp)
         assertTrue(enabled)
         val chooser = shadowOf(screen).nextStartedActivityForResult.intent
         assertEquals(roles.createRequestRoleIntent(RoleManager.ROLE_HOME).action, chooser.action)
@@ -84,7 +84,7 @@ class DeviceBehaviorTest {
         val screen = controller.get()
         val roles = shadowOf(screen.getSystemService(RoleManager::class.java))
         roles.addAvailableRole(RoleManager.ROLE_HOME)
-        screen.control(3)
+        screen.control(R.id.homeApp)
         val request = shadowOf(screen).nextStartedActivityForResult.intent
         roles.addHeldRole(RoleManager.ROLE_HOME)
         shadowOf(screen).receiveResult(request, Activity.RESULT_OK, Intent())
@@ -97,7 +97,7 @@ class DeviceBehaviorTest {
             assertEquals(home.url, shadowOf(screen.web()).lastLoadedUrl)
             assertNull(shadowOf(screen).nextStartedActivityForResult)
         }
-        screen.control(2)
+        screen.control(R.id.exitKiosk)
         dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         val settings = shadowOf(screen).nextStartedActivityForResult.intent
@@ -123,13 +123,13 @@ class DeviceBehaviorTest {
         }
         packages.addResolveInfoForIntent(action, launcher)
         val screen = kiosk().get()
-        screen.control(3)
+        screen.control(R.id.homeApp)
         val picker = shadowOf(screen).nextStartedActivityForResult.intent
         assertEquals(Settings.ACTION_HOME_SETTINGS, picker.action)
         assertEquals(systemHome, action.resolveActivity(app.packageManager))
         shadowOf(screen).receiveResult(picker, Activity.RESULT_CANCELED, Intent())
         shadowOf(Looper.getMainLooper()).idle()
-        screen.control(2)
+        screen.control(R.id.exitKiosk)
         assertFalse(enabled)
         assertEquals(View.VISIBLE, screen.findViewById<View>(R.id.toolbar).visibility)
     }

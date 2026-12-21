@@ -6,7 +6,9 @@ If View needs device-owner privileges for remote reboot or managed-device recove
 
 ## Device settings
 
-Swipe in from an edge to reveal navigation if needed. Use **Back → Device settings** in Kiosk or **View settings → Device settings** in Phone. The controls also work locally without a network. Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
+Swipe left from the middle of the right edge of the dashboard. On Android with gesture navigation, the rest of that edge remains available for Back. You can also tap the Phone toolbar settings icon or press Android **Back** in Kiosk mode. Enter the kiosk PIN if configured. Settings are available offline. Back takes you up one level. A kiosk settings page closes after one minute of inactivity.
+
+The full-screen list groups settings by task. Choose **Device settings** for sound, location and device ownership, **Display and power** for brightness and keep-awake, **Screensaver** for the idle timer, image and motion wake, and **Kiosk mode** for the PIN, managed lockdown and Home app. Choose **Remote administration** for Home Assistant controls or **View updates** for the [managed tablet updater](updates.md). Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
 
 | Feature | What it does | Limits and defaults |
 | --- | --- | --- |
@@ -35,14 +37,14 @@ Only **Accessibility speech** offers to open Android Accessibility settings. Ena
 
 ## Protect the controls
 
-1. Go to **Back → Kiosk protection → Set a PIN**. Choose 4–10 digits, confirm and privately save the 16-digit recovery code before activating it. Enter the code without spaces in the PIN prompt if needed. Changing the PIN replaces the code. Five failed attempts impose a 30-second pause, increasing to five minutes after ten. View stores local verifiers protected by Android Keystore.
-2. **Back → Use View as Home app** is optional. Confirm in Android. Repeated Home requests reopen the saved dashboard in the existing activity. Android normally starts the selected launcher after unlock. Keep the original launcher installed. Installing View, enabling Kiosk or setting a PIN leaves the launcher unchanged.
+1. Go to **View settings → Kiosk mode → Set a PIN**. Choose 4–10 digits, confirm and privately save the 16-digit recovery code before activating it. Enter the code without spaces in the PIN prompt if needed. Changing the PIN replaces the code. Five failed attempts impose a 30-second pause, increasing to five minutes after ten. View stores local verifiers protected by Android Keystore.
+2. **View settings → Kiosk mode → Use View as Home app** is optional. Confirm in Android. Repeated Home requests reopen the saved dashboard in the existing activity. Android normally starts the selected launcher after unlock. Keep the original launcher installed. Installing View, enabling Kiosk or setting a PIN leaves the launcher unchanged.
 3. **Managed lockdown** uses [Android lock task](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode) only after PIN setup, a local warning and PIN verification. An administrator must already have allowed View, or View must already be provisioned as the device owner and able to allow its package. View never enrolls itself. Only managed lock task restricts access to other apps. Test the administrator's independent rollback and the offline PIN recovery path first.
 4. **Manage allowed apps** requires View to be the device owner, an active PIN and lockdown stopped. Review launchable apps, then confirm by PIN. Changes affect lock-task policy. View retains its own package and entries outside the list. It never installs, hides or uninstalls applications.
 
 ## Return to the normal launcher offline
 
-- Use Android **Back**. During managed lockdown you can also tap the top-left corner five times. Enter your PIN or recovery code. Choose **Kiosk protection → Stop lockdown** before leaving a session that View started. If an administrator started the session, ask them to release it.
+- Swipe left from the middle of the right edge or use Android **Back**. During managed lockdown you can also tap the top-left corner five times. Enter your PIN or recovery code. Choose **Kiosk mode → Stop lockdown** before leaving a session that View started. If an administrator started the session, ask them to release it.
 - Choose **Change Home app** and pick the previous launcher. **Exit to phone mode** also guides you through this. Canceling while View remains Home keeps Kiosk active.
 - If the role dialog is unavailable, View tries Android Home or default-app settings. If neither can open, View offers to withdraw the Home entry. Verify another launcher is installed first. You can also use **Android Settings → Apps → Default apps → Home app**.
 - Keep access to the tablet's physical controls and a recovery method outside View. If both PIN and recovery code are lost, there is no remote PIN reset. Consult the administrator before clearing data or removing a launcher. Test offline access, power loss, expired sessions and broken updates on spare hardware before mounting a device.

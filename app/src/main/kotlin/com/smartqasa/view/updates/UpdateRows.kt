@@ -1,19 +1,14 @@
 package com.smartqasa.view.updates
 
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.R
 import com.smartqasa.view.kiosk.DeviceSettings
 import com.smartqasa.view.kiosk.confirm
-import com.smartqasa.view.kiosk.inControls
 import com.smartqasa.view.kiosk.menu
 import com.smartqasa.view.kiosk.note
 import com.smartqasa.view.mobile.Outcome
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configuration,
     eligible: (Configuration) -> Boolean, save: (Configuration) -> Unit) {
@@ -24,25 +19,28 @@ internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configur
     fun check(trigger: Trigger) {
         val result = Updates.request(host, config, trigger)
         if (result != Outcome.REQUESTED && result != Outcome.BUSY) return host.note(R.string.not_supported)
-        fun details() = log.report(config).let {
-            host.getString(R.string.update_info, BuildConfig.VERSION_NAME, it.channel, it.latest, it.status)
-        }
-        val dialog = MaterialAlertDialogBuilder(host).setTitle(R.string.update_title)
-            .setMessage(details()).setPositiveButton(R.string.close, null).show().inControls(host)
-        host.lifecycleScope.launch {
-            while (dialog.isShowing) {
-                delay(600)
-                if (dialog.isShowing) dialog.setMessage(details())
-            }
-        }
     }
 
-    section(R.string.update_title)
-    row(R.string.update_check, BuildConfig.VERSION_NAME) { check(Trigger.CHECK) }
-    row(R.string.update_install, state.latest) {
-        host.confirm(R.string.update_install, R.string.update_confirm, R.string.update_now) { check(Trigger.INSTALL) }
+    status {
+        val report = log.report(config)
+        val hint = when {
+            !config.beta && report.latest == "No release" -> R.string.update_no_stable
+            config.remoteUpdates -> R.string.update_ready
+            config.localMessagesOnly || config.webhook.isNullOrBlank() || config.credential.isNullOrBlank() ->
+                R.string.update_secure
+            else -> null
+        }
+        buildString {
+            append(host.getString(R.string.update_info, BuildConfig.VERSION_NAME))
+            if (log.checked(config.beta) > 0)
+                append("\n").append(host.getString(R.string.update_latest, report.channel, report.latest))
+            append("\n\n").append(if (report.status == "Not checked")
+                host.getString(R.string.update_unchecked, report.channel) else report.status)
+            if (hint != null) append("\n\n").append(label(hint))
+        }
     }
-    row(R.string.update_channel, state.channel) {
+    section(R.string.update_manual)
+    row(R.string.update_channel, state.channel, R.id.releaseChannel) {
         host.menu(R.string.update_channel, listOf(
             label(R.string.update_stable) to { save(config.copy(beta = false)) },
             label(R.string.update_beta) to {
@@ -52,13 +50,18 @@ internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configur
             }
         ))
     }
+    row(R.string.update_check, id = R.id.checkUpdate) { check(Trigger.CHECK) }
+    row(R.string.update_install, id = R.id.installUpdate) {
+        host.confirm(R.string.update_install, R.string.update_confirm, R.string.update_now) { check(Trigger.INSTALL) }
+    }
+    section(R.string.update_permissions)
     row(R.string.update_overnight, toggle(config.overnight)) {
         if (config.overnight) save(config.copy(overnight = false))
         else host.confirm(R.string.update_overnight, R.string.update_overnight_detail, R.string.enable_option) {
             save(config.copy(overnight = true))
         }
     }
-    row(R.string.update_remote, toggle(config.remoteUpdates)) {
+    row(R.string.update_remote, toggle(config.remoteUpdates), R.id.remoteUpdates) {
         if (config.remoteUpdates) save(config.copy(remoteUpdates = false))
         else if (eligible(config)) {
             host.confirm(R.string.update_remote, R.string.update_remote_detail, R.string.remote_enable) {

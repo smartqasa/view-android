@@ -7,7 +7,6 @@
     <string name="messages_section">Notifications</string>
     <string name="remote_section">Home Assistant controls</string>
     <string name="device_unavailable">Unavailable</string>
-    <string name="protection_section">Security and recovery</string>
     <string name="other_channels">More channels</string>
     <string name="device_controls">Device settings</string>
     <string name="notifications">Home notifications</string>
@@ -49,7 +48,6 @@
     </plurals>
     <string name="option_off">Off</string>
     <string name="option_on">On</string>
-    <string name="option_setting">%1$s · %2$s</string>
     <string name="motion_wake">Wake on motion</string>
     <string name="motion_detail">During the screensaver only, View checks for movement with the front camera. Images stay in memory on this tablet and are discarded. No audio is recorded. Set an idle timer and keep the display awake to wake on motion. This cannot unlock Android.</string>
     <string name="allow_motion">Use front camera</string>
@@ -95,7 +93,7 @@
     <string name="lock_task">Managed lockdown</string>
     <string name="lock_start">Start lockdown</string>
     <string name="lock_stop">Stop lockdown</string>
-    <string name="lock_confirm">This restricts access to other apps. Before continuing, verify your recovery code and your administrator’s recovery method. Use Android Back or tap the top left corner five times, then enter the PIN to stop lockdown. Android controls which system features remain available.</string>
+    <string name="lock_confirm">This restricts access to other apps. Before continuing, verify your recovery code and your administrator’s recovery method. Swipe left from the right edge, use Android Back or tap the top left corner five times. Enter the PIN and open Kiosk mode to stop lockdown. Android controls which system features remain available.</string>
     <string name="lock_required">Set a kiosk PIN first. An administrator must allow View in managed lock task mode. No device enrollment occurs here.</string>
     <string name="lock_denied">Lockdown is unavailable. Ask the tablet administrator to allow View in lock task mode. Regular Kiosk is still available.</string>
     <string name="lock_external">Your administrator controls lockdown. Ask them to release the tablet before changing launchers or leaving Kiosk.</string>
