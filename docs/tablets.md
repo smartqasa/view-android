@@ -4,6 +4,22 @@ Install **View Kiosk** from Google Play, or enroll a tablet with **[View Managed
 
 If View needs device-owner privileges for remote reboot or managed-device recovery, read the [QR enrollment guide](provisioning.md) before initial Android setup. Existing tablets may already have an owner.
 
+## Managed tablet permissions
+
+On a newly provisioned **View Managed** tablet, review the five choices for the first registered home. Clear individual choices or decline all before saving. Registration alone never takes a picture, rings or restarts a device. To change access later, open **View settings** and enter the kiosk PIN.
+
+| Where to look | What this home can do |
+| --- | --- |
+| Software updates → Remote updates | Check and install signed releases, select a channel and change the overnight schedule on a supported Android 12+ Device Owner. Automatic installs start off. |
+| Remote administration → Remote maintenance | Restart View or clear its browser cache. |
+| Remote administration → Reboot Android | Restart the whole tablet, even with maintenance and updates off. A local unlock may be necessary afterward. |
+| Remote administration → Dashboard capture | An administrator can request the visible dashboard, including private details and camera views. Requires status sharing. Settings, PIN entry and the background are excluded. |
+| Notifications → Find my phone | Ring at maximum alarm volume or stop ringing. Requires Android notifications and an audible alarm channel. Home notifications and location sharing can stay off. |
+
+The options start selected only where supported. Review the named home carefully. On an HTTP-only home the selections wait for separate **Local HTTP access** approval on the selected network. You can cancel individual selections while waiting. A network change invalidates that approval. With SmartQasa View 0.3.2, device administration needs fresh status while View is active. Finder works independently. [See compatibility and delivery details](mobile-app.md#alerts).
+
+Updating a configured tablet, reconnecting, switching homes or registering again does not apply the initial defaults. Beta.9 and beta.10 saved untouched and deliberately disabled switches identically, so Off stays off. Their existing maintenance permission included reboot on managed devices. The first upgrade preserves that choice, then the switches work independently. To add a feature, enable it on the tablet. View and View Kiosk from Google Play retain their existing defaults.
+
 ## Device settings
 
 Choose **View settings** on the Home Assistant sidebar. An administrator can also use **Settings → Companion app**. If the site hides the sidebar, check **More → View settings** in Dash or press Android **Back** on the tablet. Use the native settings button while offline. Wake a sleeping display first.
@@ -22,8 +38,8 @@ Choose **Device settings** for volume, brightness, keep-awake, location and devi
 | Wake on motion | Offered by default when entering Kiosk. Only a visible screensaver can use the front camera. | Requires your consent and Android camera permission. Choose **Tap only** to decline. To enable later, use **Screensaver**. |
 | Blank display | Covers View with black at 1% requested brightness. Tap or request **Show dashboard** to return. | Keeps Android awake. It cannot power down hardware, unlock Android or wake a sleeping device. Motion runs only on the clock screensaver. |
 | Sound | Adjust Android output levels in Phone or Kiosk. | Manual changes affect all apps using the same output. Android can link, round, limit or deny levels. |
-| Home notifications and Find my phone | Receive text alerts or a short alarm on a connected device. | Separate opt-ins and Android notification permission. For background delivery, use HTTPS or [approve local HTTP](../home-assistant/README.md#text-notifications-and-find-my-phone) on a trusted network. |
-| [Software updates](updates.md) | Install signed Stable or Beta releases locally, overnight or from Home Assistant. | Android 12+ Device Owner kiosk. Overnight and remote installs each require separate consent. |
+| Home notifications and Find my phone | Receive text alerts or a short alarm on a connected device. | Separate choices with Android notification permission. See [Managed defaults](#managed-tablet-permissions). For background delivery, use HTTPS or [approve local HTTP](../home-assistant/README.md#text-notifications-and-find-my-phone) on a trusted network. |
+| [Software updates](updates.md) | Install signed Stable or Beta releases locally, overnight or from Home Assistant. | Android 12+ Device Owner kiosk. The overnight schedule stays off until enabled separately. |
 | Browser recovery | Replaces a crashed or unresponsive Kiosk browser. Connection retries work independently of this setting. | Off by default. A stalled probe times out after 60 seconds. On API 29+ View can request renderer termination. |
 | Restart recovery | Allows View to reopen after a restart, package update or foreground crash. | Separate local opt-in under Kiosk protection, available only if View is the device owner. Crash attempts use an inexact alarm and a ten-minute cooldown. Android may delay or prevent relaunch. |
 

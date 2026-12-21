@@ -49,6 +49,10 @@ class ProductTest {
         val setup = SetupState().apply { start(null, kiosk = store.profile()) }
         assertEquals(Step.WELCOME, setup.step)
         assertEquals(Product.kiosk, setup.mode?.kiosk)
+        val registered = Configuration(home, DisplayMode(kiosk = Product.kiosk), "session", installId = "id")
+        assertFalse(store.firstManagedSetup(registered))
+        assertFalse(registered.controlsEnabled || registered.remoteReboot || registered.remoteUpdates)
+        assertTrue(registered.pending.isEmpty())
         store.save(Configuration(home, DisplayMode(kiosk = Product.kiosk)))
         store.save(Configuration(next, DisplayMode(kiosk = !Product.kiosk)))
         assertEquals(Product.kiosk, SettingsStore(app).read()?.display?.kiosk)
@@ -63,6 +67,7 @@ class ProductTest {
             val old = checkNotNull(SettingsStore(app).read())
             assertEquals(previous, old.display.kiosk)
             assertTrue(old.registered)
+            assertFalse(SettingsStore(app).firstManagedSetup(old))
             assertEquals(previous && Product.kiosk, old.remoteAudio)
             assertEquals(previous && Product.managed, old.remoteUpdates)
             prefs("view").edit().clear().commit()

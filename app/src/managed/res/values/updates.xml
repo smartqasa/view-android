@@ -1,9 +1,20 @@
 <resources>
+    <string name="review_access">Access from this home</string>
+    <string name="review_home">%1$s\n\nChoose what this home can do without asking again. Clear any option to decline. You can change these choices in View settings with your PIN.</string>
+    <string name="review_http">These choices stay inactive until you separately allow Local HTTP access on a trusted network. HTTP traffic, including images, is unencrypted.</string>
+    <string name="review_updates">Administrators can check and install signed updates, change channels and schedule overnight installs. View checks GitHub periodically. Overnight installs stay off until enabled separately.</string>
+    <string name="review_maintenance">Restart View and clear its web cache. This can interrupt the dashboard.</string>
+    <string name="review_reboot">Restart the whole tablet, interrupting all apps. A local unlock may be needed.</string>
+    <string name="review_finder">Ring or stop this tablet, even in the background. Alarm volume can rise to maximum and stay there. Requires Android notification permission and a connection notification.</string>
+    <string name="review_capture">An administrator can request a picture of the visible dashboard, including private details and camera views. View sends it directly to this home. People with image access can see it.</string>
+    <string name="review_status_off">Unavailable while device status sharing is off. You can enable capture separately later.</string>
+    <string name="review_save">Save and open dashboard</string>
+    <string name="review_skip">Continue without remote access</string>
     <string name="updates_summary">Check, install or allow remote updates</string>
     <string name="local_risk">%1$s\n%2$s\n\nOn this network, View Managed will use unencrypted HTTP for enabled controls, dashboard captures, update requests, phone finder and background alerts. Someone on the network could read credentials or images and change commands or messages.\n\nOnly continue on a network you trust. Each feature has its own switch. APK downloads still use HTTPS.</string>
     <string name="local_stop">Turn off local controls, remote updates, Find my phone and background alerts? Home messages can still appear while View Managed is open. Your dashboard and overnight update choice stay the same.</string>
     <string name="overnight_summary">Install updates between 2 and 5 AM.</string>
-    <string name="remote_updates_summary">Let Home Assistant install signed View Managed updates.</string>
+    <string name="remote_updates_summary">Let this home install signed updates, change the channel and schedule automatic updates.</string>
     <string name="update_title">Software updates</string>
     <string name="update_check">Check for updates</string>
     <string name="update_install">Update software</string>

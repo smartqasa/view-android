@@ -84,4 +84,8 @@
     <item type="id" name="reload" />
     <item type="id" name="legacyProfile" />
     <item type="id" name="remoteProtection" />
+    <item type="id" name="findPhone" />
+    <item type="id" name="remoteReboot" />
+    <item type="id" name="skipManaged" />
+    <item type="id" name="finderPermission" />
 </resources>

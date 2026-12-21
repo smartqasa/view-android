@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.ManagedGrant
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
@@ -60,6 +61,7 @@ internal class SetupState : ViewModel() {
     var security: HttpSecurity? = null
     var failure = Problem.SERVER
     var retry = Step.LOGIN
+    var managedChoices: Set<ManagedGrant>? = null
     var result: Configuration? = null
     private var job: Job? = null
 
@@ -104,6 +106,7 @@ internal class SetupState : ViewModel() {
         step = null
         saved = null
         result = null
+        managedChoices = null
         localCandidate = null
         homeRule = null
         internalText = ""

@@ -83,8 +83,30 @@ internal class AlertOptions(private val context: Context) {
             putString("registration", config.installId)
             putBoolean(key, active)
         }
+        if (reset || key == "find" && !active) AlertService.stopRing(context)
     }
-    fun clear() = prefs.edit { clear() }
+    /** A later return to an old server must not restore a previous Finder grant. */
+    fun retainFor(home: Configuration) {
+        if (!prefs.contains("registration")) return
+        if (home.registered && home.installId == prefs.getString("registration", null) &&
+            home.dashboard.origin == prefs.getString("origin", null)) return
+        val offer = home.registered && home.installId == prefs.getString("offer", null)
+        prefs.edit {
+            clear()
+            if (offer) putString("offer", home.installId)
+        }
+        AlertService.stopRing(context)
+    }
+
+    fun clear() {
+        prefs.edit { clear() }
+        AlertService.stopRing(context)
+    }
+
+    fun audible() = context.getSystemService(NotificationManager::class.java)
+        .getNotificationChannel("alarm_stream")?.let {
+            it.importance >= NotificationManager.IMPORTANCE_DEFAULT && it.sound != null
+        } == true
     fun permitted() = (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context,
         Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
         context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
@@ -165,7 +187,7 @@ class AlertService : Service() {
         when (type) {
             Notice.STOP -> manager.cancel(RING)
             Notice.RING -> {
-                if (now - lastRing < 35_000 || !audibleChannel()) return
+                if (now - lastRing < 35_000 || !options.audible()) return
                 lastRing = now
                 Levels(this).apply(Sound.ALARM, 100)
                 val signal = base("alarm_stream").setContentTitle(getString(R.string.find_phone))
@@ -185,10 +207,6 @@ class AlertService : Service() {
         }
     }
 
-    private fun audibleChannel() = manager.getNotificationChannel("alarm_stream")?.let {
-        it.importance >= NotificationManager.IMPORTANCE_DEFAULT && it.sound != null
-    } == true
-
     override fun onDestroy() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         Delivery.service(null)
@@ -199,8 +217,13 @@ class AlertService : Service() {
     companion object {
         private const val STATUS = 11
         private const val RING = 12
+        internal fun stopRing(context: Context) {
+            context.getSystemService(NotificationManager::class.java).cancel(RING)
+        }
+
         internal fun sync(context: Context, saved: Configuration) {
             val options = AlertOptions(context)
+            if (!options.enabled(saved, "find") || !options.permitted()) stopRing(context)
             val start = Intent(context, AlertService::class.java)
             if (!saved.deliveryEnabled) {
                 context.stopService(start)

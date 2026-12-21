@@ -18,7 +18,7 @@ To disconnect a device, remove its entry in the SmartQasa View integration. It w
 
 Device status is optional. Review **Share device status with this home** at setup or change the sharing switch in View settings. While the dashboard is active, the app reports changes and refreshes status about every four minutes. This includes app version, battery and charging state where available, screen activity, display mode and last check-in. Enabled Kiosk features can add display and audio values, administration permissions and managed update progress. The server can retain unavailable entities so automations keep their IDs.
 
-Enable only the controls you need on the device. In Home Assistant, use the configuration gear on the matching View device to enable its supported controls. Administration needs a fresh status report from an opted-in Kiosk and a visible, active app. Changing registrations clears local administration grants. Turning off status sharing withdraws current status and prevents new administration requests. Historical data follows the home's retention settings. Home notifications, Find my phone and location are independent choices.
+Enable only the controls you need on the device. On SmartQasa View 0.3.2 the device page offers allowed actions automatically and respects Home Assistant entity settings. Use the configuration gear for controls on 0.3.1. Administration needs a fresh status report from an opted-in Kiosk and a visible, active app. Changing registrations clears local administration grants. Turning off status sharing withdraws current status and prevents new administration requests. Historical data follows the home's retention settings. Home notifications, Find my phone and location are independent choices.
 
 ## Location for automations
 
@@ -44,9 +44,9 @@ View sends typed questions over the authenticated [Assist WebSocket pipeline](ht
 
 ### Optional Kiosk dashboard capture
 
-This feature is available only in View Kiosk and View Managed. It starts off. Revoking capture cancels pending requests. On Phone, View reports capture as off and omits the switch. Use SmartQasa View integration 0.3.0 or later.
+This feature is available only in View Kiosk and View Managed. Capture starts off except in the [new Managed setup review](tablets.md#managed-tablet-permissions). Revoking capture cancels pending requests. On Phone, View reports capture as off and omits the switch. Use SmartQasa View integration 0.3.0 or later.
 
-In **Remote administration**, enable **Dashboard capture** on this device. This requires device status reporting, which includes an on/off diagnostic named `dashboard_capture`. In a compatible SmartQasa View integration, configure this device to expose the capture button and last image. An administrator can press **Capture dashboard** while the authenticated dashboard is visible. View displays a notice when sending the picture. No additional Android permission is needed.
+In **Remote administration**, enable **Dashboard capture** on this device. This requires device status reporting, which includes an on/off diagnostic named `dashboard_capture`. On 0.3.2 the device page shows the available capture action and image. In earlier integrations also enable them in the device configuration. An administrator can press **Capture dashboard** while the authenticated dashboard is visible. View displays a notice when sending the picture. No additional Android permission is needed.
 
 The dashboard may show personal details and camera feeds. Prefer HTTPS. If you enable **Local HTTP access**, people on the trusted network could read or alter images or commands. The server keeps the last image in memory and people with access can save copies. Disable the feature on the device to stop new captures.
 
@@ -54,7 +54,11 @@ View accepts only a fresh confirmed SmartQasa View request with a successful sin
 
 ### Alerts
 
-Remote controls, notifications and Find my phone use the same registered device. Each has a separate local opt-in. The only incoming path is a confirmed event on the authenticated Home Assistant WebSocket for this registration. No notification payload is evaluated as code. No background status tracking, public listener, vendor relay or cloud push token is added.
+On 0.3.2, the signed subscription sends exactly two permission flags (`finder` and `reboot`) in `permissions` at open when the challenge advertises `device_permissions`. The same connection reports both flags on change and about every four minutes. The server expires them after seven minutes. This works with optional diagnostics and location turned off. The background service withdraws status and always sends reboot as false. Finder requires Android notification permission, an active service and a working alarm channel. Turning it off also stops an active ring.
+
+Administration requires fresh Kiosk status. `view_remote_maintenance` allows restart and cache clearing. Reboot has a separate local switch and requires Device Owner capability (the presence of `view_remote_updates` in status even when false, on Android 12+). Older servers receive no new fields. Their interface may still offer Finder when disabled or group reboot with maintenance. View checks each permission before acting. Upgrade the integration for independent reboot without maintenance.
+
+Remote controls, notifications and Find my phone use the same registered device. Each has a separate local setting. The only incoming path is a confirmed event on the authenticated Home Assistant WebSocket for this registration. No notification payload is evaluated as code. No background status tracking, public listener, vendor relay or cloud push token is added.
 
 After the dashboard first loads, the notification sheet can enable ordinary messages. With only HTTP they stay in the foreground until you approve **Local HTTP access** for the selected network. This additional grant lets View use the same registered WebSocket for the features you enable, even without internet. It also covers existing feature choices for that home. HTTP exposes credentials and message contents to interception or alteration. Use **Notifications** for background access. Paired homes use HTTPS by default and away from the chosen network.
 

@@ -32,9 +32,9 @@ Open the matching **View-Enrollment-…html** in `provisioning/build/qr/` and pr
 
 1. At the initial Android welcome screen, [tap the same spot six times](https://developers.google.com/android/management/provision-device#qr_code_method). Scan the verified card. Connect to Wi-Fi when prompted.
 2. Check the management disclosures and app identity. Continue only if View is the expected administrator for this dedicated device. Android downloads, checks and installs View. Follow the setup prompts. Stop if you see a different app, checksum error or unexpected reset request.
-3. Open **View Managed** and connect to Home Assistant normally. Assign a recognizable device name.
+3. Open **View Managed** and connect to Home Assistant normally. Assign a recognizable device name. Review [the five selected permissions](tablets.md#managed-tablet-permissions) for this home and clear any you do not want.
 4. Use **Back → Device settings**. Under **Device management**, verify **Device owner** reads **View Managed**. The row appears only when Android reports both active administration and device ownership. A missing row means View Managed cannot issue owner-only commands.
-5. If needed, separately allow **Remote maintenance** and use the [Home Assistant maintenance script](../home-assistant/README.md#add-the-three-maintenance-controls). Reboot needs a secure command connection and an authorized owner. A successful request alone does not prove a completed boot. Configure [managed updates](updates.md) independently.
+5. Check **Remote administration** for separate **Remote maintenance** and **Reboot Android** permissions. Reboot requires an active Device Owner and an approved connection. Verify the tablet actually restarted after a request. Check [managed updates](updates.md) separately.
 6. Test [offline recovery](tablets.md#return-to-the-normal-launcher-offline) before enabling Kiosk protection. Choose Home and restart recovery separately if desired. View's callbacks never switch launchers, lock down the tablet, grant sensor access or enable remote commands.
 
 ## What Android verifies

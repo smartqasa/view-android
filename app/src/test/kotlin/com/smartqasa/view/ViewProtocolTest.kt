@@ -119,6 +119,42 @@ class ViewProtocolTest {
         }
     }
 
+    @Test fun permissionsAreNegotiatedOnlyForSupportedDeliverySubscriptions() = runBlocking {
+        val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair())
+        for (supported in listOf(false, true)) for (subscribe in listOf(false, true)) {
+            val sent = mutableListOf<JSONObject>()
+            val features = JSONArray().put("kiosk_protection")
+            if (supported) features.put("device_permissions")
+            val protocol = ViewProtocol(object : ChannelIO {
+                override fun close() = Unit
+                override fun binary(data: ByteArray) = error("Unexpected binary")
+                override fun send(message: JSONObject) { sent.add(message) }
+                override suspend fun read() = JSONObject().put("type", "result").put("success", true)
+                    .put("id", sent.size).put("result", JSONObject().put("features", features).apply {
+                        if (sent.size == 1) put("nonce", "ab".repeat(32)) else put("install_id", key.id)
+                    })
+            })
+            protocol.open(key, subscribe) {
+                assertTrue(supported && subscribe)
+                com.smartqasa.view.mobile.DevicePermissions(finder = true)
+            }
+            assertEquals(supported && subscribe, protocol.supportsPermissions)
+            assertEquals(subscribe, protocol.supportsProtection)
+            assertFalse(sent.first().has("permissions"))
+            val open = sent.last()
+            assertFalse(open.has("device_permissions"))
+            assertEquals(supported && subscribe, open.has("permissions"))
+            if (supported && subscribe) {
+                val grants = open.getJSONObject("permissions")
+                assertEquals(2, grants.length())
+                assertEquals(true, grants.get("finder"))
+                assertEquals(false, grants.get("reboot"))
+            }
+        }
+    }
+
     @Test fun errorRepliesCannotBecomeRegistrations() {
         for ((code, reason) in mapOf("unknown_command" to ViewError.MISSING, "not_authorized" to ViewError.AUTHORIZATION,
             "revoked" to ViewError.REVOKED, "not_registered" to ViewError.REVOKED, "unavailable" to ViewError.UNAVAILABLE)) {

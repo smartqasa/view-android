@@ -3,6 +3,7 @@ package com.smartqasa.view.updates
 import androidx.appcompat.app.AppCompatActivity
 import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.ManagedGrant
 import com.smartqasa.view.R
 import com.smartqasa.view.kiosk.DeviceSettings
 import com.smartqasa.view.kiosk.confirm
@@ -24,6 +25,7 @@ internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configur
         val report = log.report(config)
         val hint = when {
             !config.beta && report.latest == "No release" -> R.string.update_no_stable
+            config.remoteUpdates && !config.reports -> R.string.admin_wait_status
             config.remoteUpdates -> R.string.update_ready
             !config.registered -> R.string.maintenance_register
             !config.deliveryEnabled -> R.string.update_local
@@ -60,8 +62,15 @@ internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configur
             save(config.copy(overnight = true))
         }
     }
-    toggleRow(R.string.update_remote, config.remoteUpdates, R.id.remoteUpdates, R.string.remote_updates_summary) {
-        if (config.remoteUpdates) save(config.copy(remoteUpdates = false))
+    val waiting = ManagedGrant.UPDATES in config.pending
+    toggleRow(R.string.update_remote, config.remoteUpdates || waiting, R.id.remoteUpdates,
+        when {
+            waiting -> R.string.awaiting_local
+            config.remoteUpdates && !config.reports -> R.string.admin_wait_status
+            else -> R.string.remote_updates_summary
+        }) {
+        if (config.remoteUpdates || waiting)
+            save(config.copy(remoteUpdates = false, pending = config.pending - ManagedGrant.UPDATES))
         else withAccess { home ->
             host.confirm(R.string.update_remote, R.string.update_remote_detail, R.string.remote_enable) {
                 save(home.copy(remoteUpdates = true))

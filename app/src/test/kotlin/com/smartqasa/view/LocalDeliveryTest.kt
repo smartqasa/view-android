@@ -91,8 +91,9 @@ class LocalDeliveryTest {
         for ((config, command) in listOf(approved.copy(commands = true) to Command.CLEAR_CACHE,
             approved.copy(remoteDisplay = true) to Command.BRIGHTNESS,
             approved.copy(remoteAudio = true) to Command.VOLUME,
-            approved.copy(remoteUpdates = true) to Command.UPDATE_VIEW)) {
-            if (!Product.kiosk || !Product.managed && command == Command.UPDATE_VIEW) {
+            approved.copy(remoteUpdates = true) to Command.UPDATE_VIEW,
+            approved.copy(remoteReboot = true) to Command.REBOOT)) {
+            if (!Product.kiosk || !Product.managed && command in setOf(Command.UPDATE_VIEW, Command.REBOOT)) {
                 assertFalse(Request(command, "test").allowed(config))
                 continue
             }
@@ -120,13 +121,13 @@ class LocalDeliveryTest {
     @Test fun phoneRejectsOldAndPendingAdminGrantsAndKeepsPersonalAlertsAndFinder() {
         val store = SettingsStore(app)
         val saved = approved.copy(reports = true, shareLocation = true, commands = true, remoteAudio = true,
-            remoteDisplay = true, remoteUpdates = true, capture = true)
+            remoteDisplay = true, remoteUpdates = true, remoteReboot = true, capture = true)
         store.save(saved)
         val prefs = app.getSharedPreferences("view", 0)
         prefs.edit().putBoolean("kiosk", false).apply() // stale grants from a previous client
         val phone = checkNotNull(store.read())
         assertFalse(phone.controlsEnabled || phone.commands || phone.remoteDisplay || phone.remoteAudio ||
-            phone.remoteUpdates || phone.capture || saved.sameDelivery(phone))
+            phone.remoteUpdates || phone.remoteReboot || phone.capture || saved.sameDelivery(phone))
         assertTrue(phone.localAccess && phone.reports && phone.shareLocation)
         val report = Status.read(app, phone, "Dashboard")
         assertTrue(report.levels.isEmpty() && report.display == null && !report.capture)
@@ -146,7 +147,7 @@ class LocalDeliveryTest {
         val again = phone.copy(display = saved.display)
         assertFalse(again.controlsEnabled)
         store.save(again)
-        for (key in listOf("dashboardCapture", "remoteDisplay", "remoteAudio", "commands", "remoteUpdates"))
+        for (key in listOf("dashboardCapture", "remoteDisplay", "remoteAudio", "commands", "remoteUpdates", "remoteReboot"))
             assertFalse(prefs.getBoolean(key, true))
         assertEquals(Product.kiosk, again.copy(remoteAudio = true).controlsEnabled)
     }

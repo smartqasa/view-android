@@ -36,7 +36,6 @@ internal class ViewClient(
     private val protection: () -> KioskLock,
     private val displayState: () -> String,
 ) {
-    private val device = ManagedDevice(activity)
     private val prefs = activity.getSharedPreferences("maintenance", Context.MODE_PRIVATE)
     private val gate = Gate(prefs)
     private var location: Job? = null
@@ -75,8 +74,10 @@ internal class ViewClient(
     }
 
     /** Only this foreground subscription writes status. Location uses its own partial report. */
-    suspend fun report(session: Session, push: PushChannel, current: () -> Configuration) {
+    suspend fun report(session: Session, push: PushChannel, current: () -> Configuration,
+        permissions: () -> DevicePermissions) {
         var previous: Status? = null
+        var lastGrants: DevicePermissions? = null
         var next = 0L
         refresh.tryReceive()
         while (currentCoroutineContext().isActive) {
@@ -89,19 +90,22 @@ internal class ViewClient(
             val live = current()
             if (!home.sameDelivery(live) || home.reports != live.reports || home.commands != live.commands ||
                 home.remoteAudio != live.remoteAudio || home.remoteDisplay != live.remoteDisplay ||
-                home.remoteUpdates != live.remoteUpdates || home.shareLocation != live.shareLocation) continue
+                home.remoteReboot != live.remoteReboot || home.remoteUpdates != live.remoteUpdates || home.shareLocation != live.shareLocation) continue
             if (sample != null && push.supportsProtection && home.display.kiosk && protection().owned)
                 sample = sample.copy(protection = protection().active, remoteProtection = eligible(live))
+            val grants = if (push.supportsPermissions) permissions() else null
             val now = android.os.SystemClock.elapsedRealtime()
             // HA treats the first complete status after confirmation as the result. Never
             // send an unrelated sample while that command is being confirmed or applied.
-            if (!push.changing && (sample != previous || now >= next)) {
+            if (!push.changing && (sample != previous || lastGrants != grants || now >= next)) {
                 val fields = JSONObject().put("status", sample?.fields() ?: JSONObject.NULL)
                 if (!live.shareLocation || !LocationSharing.permitted(activity))
                     fields.put("location", JSONObject.NULL)
+                if (grants != null) fields.put("permissions", grants.fields())
                 push.report(fields)
                 previous = sample
-                next = if (sample == null) Long.MAX_VALUE else now + 240_000
+                lastGrants = grants
+                next = if (sample == null && grants == null) Long.MAX_VALUE else now + PERMISSION_INTERVAL
             }
             val wait = if (home.remoteUpdates || home.overnight) 3_000L else 15_000L
             if (withTimeoutOrNull(wait) { refresh.receive() } != null) next = 0L
@@ -133,11 +137,15 @@ internal class ViewClient(
         if (pixels != null) dashboard.sent()
     }
 
-    suspend fun handle(event: JSONObject, saved: Configuration, session: Session) {
+    suspend fun handle(event: JSONObject, saved: Configuration, session: Session, negotiated: Boolean) {
         val request = withContext(Dispatchers.IO) { gate.accept(event, Instant.now().epochSecond, saved) } ?: return
         session.checkRoute()
         val source = session.site
         val latest = SettingsStore(activity).read() ?: return
+        // The gate wrote a replay receipt off the main thread. Recheck the effective
+        // permission after that suspension and before acting on this subscription.
+        if (negotiated && (!latest.reports || request.command == Command.REBOOT &&
+                !DevicePermissions.canReboot(activity, latest))) return
         if (!saved.sameDelivery(latest) || !request.allowed(latest) || !latest.controlsEnabled ||
             routes.resolve(latest, push = true)?.origin != source.origin) return
         if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
@@ -164,7 +172,6 @@ internal class ViewClient(
                 connected -> R.string.maintenance_ready
                 else -> R.string.maintenance_wait
             }))
-            if (!device.canReboot()) add(activity.getString(R.string.reboot_no))
             prefs.getString("outcome", null)?.let { add(activity.getString(R.string.last_command, it)) }
         }.joinToString("\n\n")
         val dialog = MaterialAlertDialogBuilder(activity).setTitle(R.string.maintenance)

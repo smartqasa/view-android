@@ -2,7 +2,7 @@
     <string name="management">Device management</string>
     <string name="device_owner">Device owner</string>
     <string name="owner_active">@string/app_name</string>
-    <string name="owner_detail">Android has confirmed View Managed as the device owner. You can allow remote maintenance to receive reboot requests. Turn on Kiosk protection to restrict Android controls and other apps. Contact your administrator before removing View Managed or resetting this device.</string>
+    <string name="owner_detail">Android has confirmed View Managed as the device owner. Use Remote administration → Reboot Android to allow or block requests to restart this tablet. Turn on Kiosk protection to restrict Android controls and other apps. Contact your administrator before removing View Managed or resetting this device.</string>
     <string name="display_section">Display</string>
     <string name="messages_section">Notifications</string>
     <string name="remote_section">Home Assistant controls</string>

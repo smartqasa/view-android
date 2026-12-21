@@ -22,6 +22,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.smartqasa.view.databinding.NotificationOfferBinding
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.ManagedGrant
 import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.discovery.canReachLocalHomes
@@ -267,9 +268,28 @@ internal class Controls(
                 toggleRow(R.string.notifications, options.enabled(saved, "messages"), detail = R.string.notice_summary) {
                     toggle(saved, "messages")
                 }
-                toggleRow(R.string.find_phone, options.enabled(saved, "find"), detail = R.string.find_summary) {
-                    toggle(saved, "find")
+                val finder = options.enabled(saved, "find")
+                val detail = when {
+                    ManagedGrant.FINDER in saved.pending -> R.string.awaiting_local
+                    finder && !options.permitted() -> R.string.finder_inactive
+                    finder && !options.audible() -> R.string.finder_channel
+                    else -> R.string.find_summary
                 }
+                toggleRow(R.string.find_phone, finder || ManagedGrant.FINDER in saved.pending, R.id.findPhone, detail) {
+                    if (ManagedGrant.FINDER in saved.pending) {
+                        save(saved.copy(pending = saved.pending - ManagedGrant.FINDER))
+                        refresh()
+                    } else toggle(saved, "find")
+                }
+                if (finder && !options.permitted()) {
+                    row(R.string.finder_permission, id = R.id.finderPermission) {
+                        if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(
+                                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                            requestNotifications(saved, "find", fromSetup = false)
+                        else permissions()
+                    }
+                }
+                if (finder && (!options.audible() || !options.permitted())) row(R.string.finder_settings) { permissions() }
             }
             if (kiosk && Product.kiosk) category(R.string.remote_settings, R.string.remote_summary, R.drawable.ic_remote, R.id.remoteSettings) {
                 localRows(saved, R.id.remoteSettings)
@@ -301,9 +321,11 @@ internal class Controls(
                         }
                     }
                 }
-                toggleRow(R.string.dashboard_capture, saved.capture, R.id.dashboardCapture, R.string.capture_summary) {
-                    if (saved.capture) {
-                        save(saved.copy(capture = false))
+                val pendingCapture = ManagedGrant.CAPTURE in saved.pending
+                toggleRow(R.string.dashboard_capture, saved.capture || pendingCapture, R.id.dashboardCapture,
+                    if (pendingCapture) R.string.awaiting_local else R.string.capture_summary) {
+                    if (saved.capture || pendingCapture) {
+                        save(saved.copy(capture = false, pending = saved.pending - ManagedGrant.CAPTURE))
                         refresh()
                     } else withAccess(saved, R.id.remoteSettings) { current ->
                         fun authorize(home: Configuration) {
@@ -324,9 +346,36 @@ internal class Controls(
                         }
                     }
                 }
-                row(R.string.maintenance, label(if (saved.commands) R.string.option_on else R.string.option_off),
-                    R.id.maintenance, R.string.maintenance_summary) {
+                if (ManagedGrant.MAINTENANCE in saved.pending) {
+                    toggleRow(R.string.maintenance, true, R.id.maintenance, R.string.awaiting_local) {
+                        save(saved.copy(pending = saved.pending - ManagedGrant.MAINTENANCE))
+                        refresh()
+                    }
+                } else row(R.string.maintenance, label(if (saved.commands) R.string.option_on else R.string.option_off),
+                    R.id.maintenance, if (saved.commands && !saved.reports) R.string.admin_wait_status
+                    else R.string.maintenance_summary) {
                     if (saved.commands) maintenance() else withAccess(saved, R.id.remoteSettings) { maintenance() }
+                }
+                if (Product.managed && ManagedDevice(activity).canReboot()) {
+                    val pendingReboot = ManagedGrant.REBOOT in saved.pending
+                    toggleRow(R.string.remote_reboot, saved.remoteReboot || pendingReboot, R.id.remoteReboot,
+                        when {
+                            pendingReboot -> R.string.awaiting_local
+                            saved.remoteReboot && !saved.reports -> R.string.admin_wait_status
+                            else -> R.string.reboot_summary
+                        }) {
+                        if (saved.remoteReboot || pendingReboot) {
+                            save(saved.copy(remoteReboot = false, pending = saved.pending - ManagedGrant.REBOOT))
+                            refresh()
+                        } else withAccess(saved, R.id.remoteSettings) { home ->
+                            activity.confirm(R.string.remote_reboot, R.string.reboot_allow, R.string.enable_option) {
+                                val live = read() ?: return@confirm
+                                if (page?.isShowing == true && home.sameDelivery(live) && live.deliveryEnabled &&
+                                    ManagedDevice(activity).canReboot()) save(live.copy(remoteReboot = true))
+                                page?.refresh()
+                            }
+                        }
+                    }
                 }
             }
             Distribution.settings(this, activity, saved, { localRows(saved, R.id.viewUpdates) },
@@ -489,7 +538,7 @@ internal class Controls(
                 else activity.confirm(R.string.local_access, R.string.local_stop, R.string.local_disable) {
                     options.set(saved, "find", false)
                     save(saved.copy(localAccess = false, commands = false, remoteAudio = false,
-                        remoteDisplay = false, remoteUpdates = false))
+                        remoteDisplay = false, remoteUpdates = false, remoteReboot = false))
                     page?.refresh()
                 }
                 page?.refresh()
@@ -527,7 +576,21 @@ internal class Controls(
                 else saved.network.orEmpty().removePrefix(HomeNetwork.WIFI)
         }
         MaterialAlertDialogBuilder(activity).setTitle(R.string.local_ask)
-            .setMessage(activity.getString(R.string.local_risk, endpoint.origin, network))
+            .setMessage(buildString {
+                append(activity.getString(R.string.local_risk, endpoint.origin, network))
+                if (saved.pending.isNotEmpty()) {
+                    append("\n\n").append(label(R.string.pending_local_info))
+                    saved.pending.forEach { grant ->
+                        append("\n• ").append(label(when (grant) {
+                            ManagedGrant.UPDATES -> R.string.software_updates_label
+                            ManagedGrant.MAINTENANCE -> R.string.maintenance
+                            ManagedGrant.REBOOT -> R.string.remote_reboot
+                            ManagedGrant.CAPTURE -> R.string.dashboard_capture
+                            ManagedGrant.FINDER -> R.string.find_phone
+                        }))
+                    }
+                }
+            })
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.local_allow) { _, _ ->
                 val current = read() ?: return@setPositiveButton
@@ -535,7 +598,13 @@ internal class Controls(
                     activity.note(R.string.local_away)
                     return@setPositiveButton
                 }
-                val approved = current.copy(localAccess = true)
+                val local = current.copy(localAccess = true)
+                if (!local.localAccess || current.pending != saved.pending) return@setPositiveButton
+                val approved = if (current.pending.isEmpty()) local else {
+                    if (!ManagedDevice(activity).isOwner()) return@setPositiveButton
+                    if (ManagedGrant.FINDER in current.pending) options.set(local, "find", true)
+                    local.withManagedChoices(current.pending)
+                }
                 save(approved)
                 page?.refresh()
                 action(approved)

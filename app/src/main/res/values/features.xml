@@ -15,7 +15,7 @@
     <string name="assist_says">Assist · %1$s</string>
     <string name="reconnect">To use this feature, connect again through View settings. Your current home is still saved.</string>
     <string name="reports">Share device status with this home</string>
-    <string name="report_detail">Optional. While the dashboard is active, View sends battery level, charging, screen activity, display mode, check-in time and whether remote maintenance and dashboard capture are enabled. Remote volume or display adds those settings if enabled. Reports contain no images. Turning reports off also disables capture and keeps the device registered.</string>
+    <string name="report_detail">Optional. While the dashboard is active, View sends battery level, charging, screen activity, display mode, check-in time and whether remote maintenance and dashboard capture are enabled. Remote volume or display adds those settings if enabled. Reports contain no images. Turning them off disables capture and pauses remote administration. Finder can still work.</string>
     <string name="register_device">Register device</string>
     <string name="register_with_status">Register and share status</string>
     <string name="no_view">SmartQasa View integration needed</string>
@@ -25,7 +25,18 @@
     <string name="device_name_error">Enter a name with 1 to 80 characters.</string>
     <string name="maintenance">Remote maintenance</string>
     <string name="maintenance_title">Allow remote maintenance?</string>
-    <string name="maintenance_consent">While View is open, anyone who can send notifications to this device in Home Assistant could restart View or clear its web cache. On managed devices they could also request a reboot. Only enable this for a home you trust.</string>
+    <string name="maintenance_consent">Allow this home to restart View or clear its browser cache while View is open. Clearing the cache may reload your dashboard. Rebooting Android has a separate setting on managed tablets.</string>
+    <string name="remote_reboot">Reboot Android</string>
+    <string name="admin_wait_status">To use remote administration, turn on Share with this home in Device settings.</string>
+    <string name="reboot_summary">Let this home restart the entire tablet.</string>
+    <string name="reboot_allow">Allow an administrator of this home to reboot Android while View is open? This interrupts all apps on the tablet and may require a local unlock after restart.</string>
+    <string name="awaiting_local">Selected at setup. Inactive until you allow Local HTTP access. Turn off to cancel.</string>
+    <string name="software_updates_label">Remote updates</string>
+    <string name="pending_local_info">Allowing access will activate the following choices from setup on this network. You can turn each off in View settings before continuing.</string>
+    <string name="finder_inactive">Selected, but Android notifications are off. Allow notifications below to receive ring and stop requests.</string>
+    <string name="finder_permission">Allow Android notifications</string>
+    <string name="finder_channel">Android has silenced the alarm channel. Review notification settings to allow ringing.</string>
+    <string name="finder_settings">Review Android notification settings</string>
     <string name="maintenance_register">Sign in and register this device with Home Assistant first.</string>
     <string name="delivery_section">Connection</string>
     <string name="local_access">Local HTTP access</string>
@@ -48,7 +59,6 @@
     <string name="maintenance_off">Remote maintenance is off</string>
     <string name="maintenance_wait">Waiting for a connection to your home</string>
     <string name="maintenance_ready">Connected to Home Assistant</string>
-    <string name="reboot_no">Reboot is unavailable on this device. It requires managed device owner access.</string>
     <string name="last_command">Last request · %1$s</string>
     <string name="dashboard_capture">Dashboard capture</string>
     <string name="capture_summary">Let a home administrator request a picture of the open dashboard.</string>

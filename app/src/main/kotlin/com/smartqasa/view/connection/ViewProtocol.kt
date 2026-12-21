@@ -8,6 +8,7 @@ import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.AlertService
+import com.smartqasa.view.mobile.DevicePermissions
 import com.smartqasa.view.mobile.LocationSharing
 import com.smartqasa.view.core.linkOrigin
 import java.security.KeyPair
@@ -88,6 +89,8 @@ internal class DeviceIdentity(private val pair: KeyPair) {
 /** One authenticated socket, one device, one sequence. Only setup supplies enrollment metadata. */
 internal class ViewProtocol(val wire: ChannelIO) {
     private var sequence = 0
+    var supportsPermissions = false
+        private set
     var supportsProtection = false
         private set
     var subscription = 0
@@ -104,11 +107,20 @@ internal class ViewProtocol(val wire: ChannelIO) {
         return withTimeoutOrNull(12_000) { wire.read().viewResult(id) } ?: throw ViewFailure(ViewError.UNAVAILABLE)
     }
 
-    suspend fun open(identity: DeviceIdentity, subscribe: Boolean, name: String? = null) {
+    private fun JSONObject.advertises(feature: String): Boolean {
+        val list = optJSONArray("features") ?: return false
+        return (0 until list.length()).any { list.opt(it) == feature }
+    }
+
+    suspend fun open(identity: DeviceIdentity, subscribe: Boolean, name: String? = null,
+        permissions: (() -> DevicePermissions)? = null) {
         check(sequence == 0)
-        val nonce = request("challenge").opt("nonce") as? String ?: throw ViewFailure(ViewError.INVALID)
+        val challenge = request("challenge")
+        val nonce = challenge.opt("nonce") as? String ?: throw ViewFailure(ViewError.INVALID)
         val fields = withContext(Dispatchers.IO) { identity.proof(nonce, name != null) }
             .put("subscribe", subscribe)
+        val negotiate = subscribe && challenge.advertises("device_permissions")
+        if (negotiate) fields.put("permissions", (permissions?.invoke() ?: DevicePermissions()).fields())
         if (name != null) {
             require(name.isNotBlank() && name.length <= 80)
             fun String?.deviceField() = this?.trim()?.take(80).orEmpty().ifBlank { "Unknown" }
@@ -121,9 +133,9 @@ internal class ViewProtocol(val wire: ChannelIO) {
         if (result.opt("install_id") != identity.id) throw ViewFailure(ViewError.AUTHORIZATION)
         if (subscribe) {
             subscription = sequence
-            result.optJSONArray("features")?.let { features ->
-                supportsProtection = (0 until features.length()).any { features.opt(it) == "kiosk_protection" }
-            }
+            supportsProtection = result.advertises("kiosk_protection")
+            supportsPermissions = negotiate && result.advertises("device_permissions")
+            if (negotiate && !supportsPermissions) throw ViewFailure(ViewError.INVALID)
         }
     }
 
@@ -160,7 +172,8 @@ internal suspend fun Session.enroll(context: Context, origin: String, name: Stri
 }
 
 internal suspend fun <T> Session.withDevice(
-    context: Context, subscribe: Boolean = false, action: suspend (ViewProtocol) -> T,
+    context: Context, subscribe: Boolean = false, permissions: (() -> DevicePermissions)? = null,
+    action: suspend (ViewProtocol) -> T,
 ): T {
     val store = SettingsStore(context)
     val id = config.installId ?: throw ViewFailure(ViewError.REVOKED)
@@ -169,7 +182,7 @@ internal suspend fun <T> Session.withDevice(
         val key = withContext(Dispatchers.IO) { DeviceIdentity.load(context, config.dashboard.origin, id) }
         return connected { wire ->
             val protocol = ViewProtocol(wire)
-            protocol.open(key, subscribe)
+            protocol.open(key, subscribe, permissions = permissions)
             store.issue(id, null)
             action(protocol)
         }

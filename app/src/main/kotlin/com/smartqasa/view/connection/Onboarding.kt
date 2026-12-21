@@ -130,8 +130,13 @@ internal class Onboarding(
             Step.NETWORK -> network()
             Step.DONE -> {
                 val result = checkNotNull(draft.result)
-                draft.clear()
-                complete(result)
+                fun finishSetup(home: Configuration) {
+                    draft.clear()
+                    complete(home)
+                }
+                if (draft.saved == null && store.firstManagedSetup(result)) {
+                    reviewManagedAccess(activity, draft, result, ::finishSetup)
+                } else finishSetup(result)
             }
             null -> Unit
         }
@@ -417,7 +422,7 @@ internal class Onboarding(
                 else if (saved == null) draft.registered(result, ::finish)
                 else {
                     val updated = saved.copy(installId = result.installId, reports = draft.reports,
-                        commands = false, remoteDisplay = false, remoteAudio = false, remoteUpdates = false,
+                        commands = false, remoteDisplay = false, remoteAudio = false, remoteUpdates = false, remoteReboot = false,
                         capture = false, localAccess = false, shareLocation = false)
                     AlertOptions(routes.app).offerAfterLoad(updated)
                     draft.result = updated
@@ -712,7 +717,8 @@ internal class Onboarding(
             else Configuration(home, mode, credential, policy, remote, id,
                 reports, edit && saved?.commands == true,
                 edit && saved?.remoteDisplay == true, edit && saved?.remoteAudio == true,
-                edit && saved?.remoteUpdates == true, saved?.beta == true, saved?.overnight == true, internal, shareLocation)
+                edit && saved?.remoteUpdates == true, saved?.beta == true, saved?.overnight == true, internal, shareLocation,
+                remoteReboot = edit && saved?.remoteReboot == true)
         }) {
             if (newConnection && it.registered) AlertOptions(routes.app).offerAfterLoad(it)
             draft.result = it

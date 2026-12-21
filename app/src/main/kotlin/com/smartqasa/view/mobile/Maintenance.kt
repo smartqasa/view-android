@@ -37,7 +37,8 @@ internal enum class Outcome { REQUESTED, CLEARED, APPLIED, UNSUPPORTED, DENIED, 
 internal data class Request(val command: Command, val id: String, val value: Int? = null,
     val channel: Sound? = null) {
     fun allowed(config: Configuration) = config.display.kiosk && when (command) {
-        Command.RESTART, Command.CLEAR_CACHE, Command.REBOOT -> config.commands
+        Command.RESTART, Command.CLEAR_CACHE -> config.commands
+        Command.REBOOT -> config.remoteReboot
         Command.CHECK_UPDATE, Command.UPDATE_VIEW, Command.CHANNEL_STABLE, Command.CHANNEL_BETA,
         Command.OVERNIGHT_ON, Command.OVERNIGHT_OFF -> config.remoteUpdates
         Command.VOLUME -> config.remoteAudio

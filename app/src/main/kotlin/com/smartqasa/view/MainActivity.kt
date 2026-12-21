@@ -268,8 +268,10 @@ class MainActivity : AppCompatActivity() {
         returnAfterNetwork = false
         returnToSettings = null
         val enteringKiosk = saved.display.kiosk && !inKiosk
-        if (saved.foregroundTextOnly && config?.localAccess == true && config?.installId == saved.installId) {
-            AlertOptions(this).set(saved, "find", false)
+        AlertOptions(this).apply {
+            retainFor(saved)
+            if (saved.foregroundTextOnly && config?.localAccess == true && config?.installId == saved.installId)
+                set(saved, "find", false)
         }
         store.save(saved)
         open(store.read() ?: saved)
@@ -424,7 +426,7 @@ class MainActivity : AppCompatActivity() {
             previous.capture != updated.capture || previous.remoteProtection != updated.remoteProtection ||
             previous.reports != updated.reports || previous.remoteAudio != updated.remoteAudio ||
             previous.remoteDisplay != updated.remoteDisplay ||
-            previous.remoteUpdates != updated.remoteUpdates) {
+            previous.remoteUpdates != updated.remoteUpdates || previous.remoteReboot != updated.remoteReboot) {
             if (web != null) startClient() else AlertService.sync(this, updated)
         }
     }

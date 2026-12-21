@@ -54,6 +54,7 @@ internal object Distribution : UpdatePolicy {
     override fun command(context: Context, home: Configuration, command: Command,
         save: (Configuration) -> Unit): Outcome {
         if (!Updates.supported(context, home)) return Outcome.UNSUPPORTED
+        if (!home.remoteUpdates || !home.deliveryEnabled) return Outcome.DENIED
         when (command) {
             Command.CHECK_UPDATE, Command.UPDATE_VIEW -> return Updates.request(context, home,
                 if (command == Command.CHECK_UPDATE) Trigger.CHECK else Trigger.INSTALL, remote = true)

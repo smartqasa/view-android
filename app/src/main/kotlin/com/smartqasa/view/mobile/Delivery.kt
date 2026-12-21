@@ -108,9 +108,10 @@ internal object Delivery {
                         live.foregroundTextOnly && live.reportRoute(routes.currentFor(live.network))?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
                     return live
                 }
+                fun permissions() = DevicePermissions.read(routes.app, current(), client != null, service != null)
                 val session = Session.forDelivery(routes, saved, site) { current() }
                 try {
-                    session.withDevice(routes.app, subscribe = true) { protocol ->
+                    session.withDevice(routes.app, subscribe = true, permissions = ::permissions) { protocol ->
                         val push = PushChannel(protocol, eligible = {
                             session.checkRoute()
                             client?.eligible(current()) == true
@@ -120,7 +121,10 @@ internal object Delivery {
                         connected = saved.deliveryEnabled
                         if (connected) service?.state(true)
                         coroutineScope {
-                            val reports = client?.let { launch { it.report(session, push, ::current) } }
+                            val reports = launch {
+                                if (client != null) client.report(session, push, ::current, ::permissions)
+                                else if (push.supportsPermissions) push.backgroundPermissions(::permissions)
+                            }
                             // Also close an idle subscription if Android stops exposing the SSID.
                             val watch = launch {
                                 while (isActive) {
@@ -148,13 +152,14 @@ internal object Delivery {
                                         notify && options.enabled(live, "find"))) {
                                         Destination.TEXT -> options.localMessage(live, event)
                                         Destination.ALERT -> service?.receive(live, event)
-                                        Destination.CONTROL -> client?.handle(event, live, session)
+                                        Destination.CONTROL -> if (!push.supportsPermissions || live.reports)
+                                            client?.handle(event, live, session, push.supportsPermissions)
                                         Destination.CAPTURE -> client?.capture(event, live, session, push)
                                         null -> Unit
                                     }
                                 }
                             } finally {
-                                reports?.cancel()
+                                reports.cancel()
                                 watch.cancel()
                             }
                         }

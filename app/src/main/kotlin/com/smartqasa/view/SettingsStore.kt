@@ -8,6 +8,10 @@ import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.core.linkOrigin
 import com.smartqasa.view.connection.ViewError
+import com.smartqasa.view.mobile.ManagedDevice
+
+/** Only the initial Managed review may queue choices awaiting separate local HTTP approval. */
+enum class ManagedGrant { UPDATES, MAINTENANCE, FINDER, CAPTURE, REBOOT }
 
 class Configuration(
     val dashboard: Dashboard,
@@ -28,6 +32,8 @@ class Configuration(
     localAccess: Boolean = false,
     capture: Boolean = false,
     remoteProtection: Boolean = false,
+    remoteReboot: Boolean = false,
+    pending: Set<ManagedGrant> = emptySet(),
 ) {
     fun copy(
         dashboard: Dashboard = this.dashboard,
@@ -47,17 +53,24 @@ class Configuration(
         localAccess: Boolean = this.localAccess,
         capture: Boolean = this.capture,
         remoteProtection: Boolean = this.remoteProtection,
-    ) = Configuration(dashboard, display, credential, network, remote, installId, reports,
-        this.display.kiosk && commands, this.display.kiosk && remoteDisplay,
-        this.display.kiosk && remoteAudio, this.display.kiosk && remoteUpdates,
-        beta, display.kiosk && overnight, internalOrigin, shareLocation,
-        localAccess && network == this.network && dashboard.origin == this.dashboard.origin &&
-            internalOrigin == this.internalOrigin && installId == this.installId && credential == this.credential,
-        capture && this.display.kiosk && display.kiosk && network == this.network && dashboard.url == this.dashboard.url &&
-            internalOrigin == this.internalOrigin && installId == this.installId && credential == this.credential,
-        remoteProtection && this.display.kiosk && network == this.network && dashboard.origin == this.dashboard.origin &&
-            internalOrigin == this.internalOrigin && installId == this.installId && credential == this.credential &&
-            this.localAccess == localAccess)
+        remoteReboot: Boolean = this.remoteReboot,
+        pending: Set<ManagedGrant> = this.pending,
+    ): Configuration {
+        val sameRegistration = this.display.kiosk && display.kiosk && installId == this.installId &&
+            dashboard.origin == this.dashboard.origin
+        val sameRoute = sameRegistration && credential == this.credential && network == this.network &&
+            internalOrigin == this.internalOrigin
+        return Configuration(dashboard, display, credential, network, remote, installId, reports,
+            sameRegistration && commands, this.display.kiosk && remoteDisplay,
+            this.display.kiosk && remoteAudio, sameRegistration && remoteUpdates,
+            beta, display.kiosk && overnight, internalOrigin, shareLocation,
+            localAccess && network == this.network && dashboard.origin == this.dashboard.origin &&
+                internalOrigin == this.internalOrigin && installId == this.installId && credential == this.credential,
+            capture && sameRoute && dashboard.url == this.dashboard.url,
+            remoteProtection && sameRoute && this.localAccess == localAccess,
+            remoteReboot && sameRegistration,
+            if (sameRoute && dashboard.url == this.dashboard.url) pending else emptySet())
+    }
 
     val needsSecurityChoice get() = dashboard.usesHttp && !HomeNetwork.hasSecurityChoice(network) && linkOrigin(remote) == null
 
@@ -79,12 +92,23 @@ class Configuration(
     val remoteDisplay = remoteDisplay && administrative
     val remoteAudio = remoteAudio && administrative
     val remoteUpdates = Product.managed && remoteUpdates && administrative
+    val remoteReboot = Product.managed && remoteReboot && administrative && deliveryEnabled
+    val pending = if (Product.managed && display.kiosk && foregroundTextOnly)
+        pending.filterTo(mutableSetOf()) { it != ManagedGrant.CAPTURE || reports } else emptySet()
     val beta = Product.managed && beta
     val overnight = Product.managed && display.kiosk && overnight
     val capture = capture && administrative && reports && deliveryEnabled
     val remoteProtection = Product.managed && remoteProtection && administrative && reports && deliveryEnabled
     val controlsEnabled get() = display.kiosk && deliveryEnabled &&
-        (commands || remoteAudio || capture || remoteDisplay || remoteUpdates || remoteProtection)
+        (commands || remoteAudio || capture || remoteDisplay || remoteUpdates || remoteReboot || remoteProtection)
+
+    internal fun withManagedChoices(choices: Set<ManagedGrant>): Configuration {
+        check(Product.managed && display.kiosk && registered)
+        if (foregroundTextOnly) return copy(pending = choices)
+        return copy(commands = ManagedGrant.MAINTENANCE in choices, remoteUpdates = ManagedGrant.UPDATES in choices,
+            remoteReboot = ManagedGrant.REBOOT in choices, capture = ManagedGrant.CAPTURE in choices,
+            pending = emptySet())
+    }
 
     fun sameDelivery(other: Configuration) = dashboard.origin == other.dashboard.origin &&
         display.kiosk == other.display.kiosk && capture == other.capture && remoteProtection == other.remoteProtection &&
@@ -119,10 +143,17 @@ class Configuration(
 
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("view", Context.MODE_PRIVATE)
+    private val app = context.applicationContext
 
     // This file survives HA logout, removal and new-home setup. Neither backup nor a
     // server response can create a new product. Only an existing installation can differ.
     private val installation = context.getSharedPreferences("installation", Context.MODE_PRIVATE)
+    // Every old home saved booleans even for untouched switches. No legacy false
+    // can safely be distinguished from an opt-out. Never infer consent on read.
+    internal fun firstManagedSetup(home: Configuration) = Product.managed && home.display.kiosk &&
+        home.registered && !prefs.contains("address") && !installation.getBoolean("configured", false) &&
+        !revoked(checkNotNull(home.installId)) && ManagedDevice(app).isOwner()
+
     internal fun profile(): Boolean {
         if (!installation.contains("kiosk")) {
             val inherited = if (prefs.contains("address")) prefs.getBoolean("kiosk", false) else Product.kiosk
@@ -133,21 +164,31 @@ class SettingsStore(context: Context) {
 
     fun read(): Configuration? {
         val home = Dashboard.forSetup(prefs.getString("address", null) ?: return null) ?: return null
+        if (!installation.contains("configured")) installation.edit { putBoolean("configured", true) }
         val brightness = prefs.getInt("brightness", 0).takeIf { it in 0..100 } ?: 0
         val id = prefs.getString("installId", null)?.takeUnless(::revoked)
+        val commands = id != null && prefs.getBoolean("commands", false)
+        // Through beta.10, allowing maintenance also allowed reboot on owner tablets.
+        val reboot = id != null && Product.managed && when {
+            prefs.contains("remoteReboot") -> prefs.getBoolean("remoteReboot", false)
+            else -> commands && ManagedDevice(app).canReboot()
+        }
+        val waiting = prefs.getStringSet("pendingManaged", null)
         return Configuration(home, DisplayMode(
             kiosk = profile(),
             keepAwake = prefs.getBoolean("awake", true),
             brightness = brightness,
         ), prefs.getString("credential", null), prefs.getString("network", null),
             linkOrigin(prefs.getString("remote", null)), id,
-            prefs.getBoolean("reports", false), id != null && prefs.getBoolean("commands", false),
+            prefs.getBoolean("reports", false), commands,
             id != null && prefs.getBoolean("remoteDisplay", false), id != null && prefs.getBoolean("remoteAudio", false),
             id != null && prefs.getBoolean("remoteUpdates", false), prefs.getBoolean("beta", false),
             prefs.getBoolean("overnight", false), internalUrl(prefs.getString("internalOrigin", null))?.origin,
             id != null && prefs.getBoolean("shareLocation", false), id != null && prefs.getBoolean("localAccess", false),
             id != null && prefs.getBoolean("dashboardCapture", false),
-            id != null && prefs.getBoolean("remoteProtection", false))
+            id != null && prefs.getBoolean("remoteProtection", false), reboot,
+            if (waiting == null || id == null) emptySet()
+            else ManagedGrant.entries.filterTo(mutableSetOf()) { it.name in waiting })
     }
 
     internal fun revoked(id: String) = prefs.getBoolean("removed:$id", false)
@@ -168,27 +209,33 @@ class SettingsStore(context: Context) {
     internal fun stopObserving(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) =
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
 
-    fun save(config: Configuration) = prefs.edit {
-        putString("address", config.dashboard.url)
-        putString("internalOrigin", config.internalOrigin)
-        putBoolean("shareLocation", config.shareLocation)
-        putBoolean("localAccess", config.localAccess)
-        putBoolean("dashboardCapture", config.capture)
-        putBoolean("remoteProtection", config.remoteProtection)
-        putBoolean("kiosk", installation.getBoolean("kiosk", config.display.kiosk))
-        putBoolean("awake", config.display.keepAwake)
-        putInt("brightness", config.display.brightness)
-        putString("credential", config.credential)
-        putString("network", config.network)
-        putString("remote", config.remote)
-        remove("webhook")
-        putString("installId", config.installId?.takeUnless(::revoked))
-        putBoolean("reports", config.reports)
-        putBoolean("commands", config.commands)
-        putBoolean("remoteDisplay", config.remoteDisplay)
-        putBoolean("remoteAudio", config.remoteAudio)
-        putBoolean("remoteUpdates", config.display.kiosk && config.remoteUpdates)
-        putBoolean("beta", config.beta)
-        putBoolean("overnight", config.display.kiosk && config.overnight)
+    fun save(config: Configuration) {
+        if (!installation.contains("configured")) installation.edit(commit = true) { putBoolean("configured", true) }
+        prefs.edit {
+            putString("address", config.dashboard.url)
+            putString("internalOrigin", config.internalOrigin)
+            putBoolean("shareLocation", config.shareLocation)
+            putBoolean("localAccess", config.localAccess)
+            putBoolean("dashboardCapture", config.capture)
+            putBoolean("remoteProtection", config.remoteProtection)
+            putBoolean("kiosk", installation.getBoolean("kiosk", config.display.kiosk))
+            putBoolean("awake", config.display.keepAwake)
+            putInt("brightness", config.display.brightness)
+            putString("credential", config.credential)
+            putString("network", config.network)
+            putString("remote", config.remote)
+            remove("webhook")
+            putString("installId", config.installId?.takeUnless(::revoked))
+            putBoolean("reports", config.reports)
+            putBoolean("commands", config.commands)
+            putBoolean("remoteDisplay", config.remoteDisplay)
+            putBoolean("remoteAudio", config.remoteAudio)
+            putBoolean("remoteUpdates", config.display.kiosk && config.remoteUpdates)
+            putBoolean("remoteReboot", config.remoteReboot)
+            if (config.pending.isEmpty()) remove("pendingManaged")
+            else putStringSet("pendingManaged", config.pending.mapTo(mutableSetOf()) { it.name })
+            putBoolean("beta", config.beta)
+            putBoolean("overnight", config.display.kiosk && config.overnight)
+        }
     }
 }
