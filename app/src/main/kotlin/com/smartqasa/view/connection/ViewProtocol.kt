@@ -96,6 +96,9 @@ internal class ViewProtocol(val wire: ChannelIO) {
     private var canWithdrawOnLocation = false
     var supportsProtection = false
         private set
+    private var negotiated: Set<String> = emptySet()
+    fun offered(feature: String) = supportsPermissions && subscription > 0 && feature in negotiated
+
     var subscription = 0
         private set
 
@@ -142,6 +145,9 @@ internal class ViewProtocol(val wire: ChannelIO) {
             (supportsBatteryRetention || challenge.advertises("device_permissions"))
         if (subscribe) {
             subscription = sequence
+            challenge.optJSONArray("features")?.let { array ->
+                negotiated = (0 until minOf(array.length(), 64)).mapNotNull { array.opt(it) as? String }.toSet()
+            }
             supportsProtection = result.advertises("kiosk_protection")
             supportsPermissions = negotiate && result.advertises("device_permissions")
             if (negotiate && !supportsPermissions) throw ViewFailure(ViewError.INVALID)

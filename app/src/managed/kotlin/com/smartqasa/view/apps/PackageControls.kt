@@ -54,6 +54,17 @@ internal class PackageControls(
             status { host.getString(R.string.apk_requirements) }
             return@with
         }
+        toggleRow(R.string.apk_remote, home.manageApps, R.id.remoteApps,
+            when {
+                !home.registered -> R.string.apk_remote_missing
+                !home.secureHome -> R.string.apk_secure_needed
+                else -> R.string.apk_remote_summary
+            }, enabled = home.secureHome) {
+            if (eligible(home) && active() === page && home.secureHome) {
+                save(home.copy(manageApps = !home.manageApps))
+                refresh()
+            }
+        }
         row(R.string.apk_link, id = R.id.webApk) { enter(page, home) }
         row(R.string.apk_file, id = R.id.localApk, detail = if (protection.locked) R.string.apk_file_locked else 0) {
             if (eligible(home) && !protection.locked) {

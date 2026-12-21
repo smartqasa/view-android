@@ -142,6 +142,23 @@ class ViewProtocolTest {
         }
     }
 
+    @Test fun apkProtocolNeedsSignedCurrentSubscriptionAndPermissionNegotiation() = runBlocking {
+        val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair())
+        for (sub in listOf(false, true)) for (grant in listOf(false, true)) {
+            val features = JSONArray().put("managed_apks")
+            if (grant) features.put("device_permissions")
+            val wire = OpenWire(key.id, features)
+            val protocol = ViewProtocol(wire)
+            assertFalse(protocol.offered("managed_apks"))
+            protocol.open(key, subscribe = sub)
+            assertEquals(sub && grant, protocol.offered("managed_apks"))
+            assertFalse(protocol.offered("managed_app_removal"))
+            assertFalse(wire.sent.any { it.has("apps") || it.has("url") })
+        }
+    }
+
     @Test fun onlyNegotiatedBackgroundHandoffMayRetainTheLastBatteryWhileSharing() = runBlocking {
         val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
             initialize(ECGenParameterSpec("secp256r1"))

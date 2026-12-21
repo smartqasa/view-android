@@ -29,7 +29,8 @@ internal class Session private constructor(val config: Configuration, val site: 
         fun forDelivery(routes: HomeRoutes, config: Configuration, site: Dashboard, guard: () -> Unit) =
             Session(config, site) {
                 guard()
-                routes.check(config, site, push = !config.foregroundTextOnly)
+                if (config.manageApps && !site.usesHttp) routes.checkSecureControl(config, site)
+                else routes.check(config, site, push = !config.foregroundTextOnly)
             }
 
         /** Lookup stays on the original signed-in HTTPS server even when replacing an internal URL. */

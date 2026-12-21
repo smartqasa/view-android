@@ -161,7 +161,9 @@ class MainActivity : AppCompatActivity() {
             power.refresh()
         }, dashEngaged = { surface?.engaged == true })
         protection = Protection(this, revokeRemote = {
-            config?.takeIf { it.remoteProtection }?.let { updateControls(it.copy(remoteProtection = false)) }
+            config?.takeIf { it.remoteProtection || it.manageApps }?.let {
+                updateControls(it.copy(remoteProtection = false, manageApps = false))
+            }
         }) { watchBrowser(); client.refreshStatus() }
         device = Controls(this, screen, { config }, ::updateControls, protection, homeApp,
             maintenance = ::maintenanceSettings,
@@ -462,6 +464,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateControls(updated: Configuration) {
         val previous = config ?: return
         if (previous.installId != updated.installId || updated.installId?.let(store::revoked) == true) return
+        if (previous.manageApps && !previous.sameDelivery(updated)) com.smartqasa.view.mobile.Delivery.withdrawApps()
         config = updated
         store.save(updated)
         if (previous.display != updated.display) screen.configure(updated.display)
@@ -470,7 +473,7 @@ class MainActivity : AppCompatActivity() {
         else if (previous.localAccess != updated.localAccess || previous.commands != updated.commands ||
             previous.capture != updated.capture || previous.remoteProtection != updated.remoteProtection ||
             previous.reports != updated.reports || previous.remoteAudio != updated.remoteAudio ||
-            previous.remoteDisplay != updated.remoteDisplay ||
+            previous.remoteDisplay != updated.remoteDisplay || previous.manageApps != updated.manageApps ||
             previous.remoteUpdates != updated.remoteUpdates || previous.remoteReboot != updated.remoteReboot) {
             if (web != null) startClient() else AlertService.sync(this, updated)
         }
@@ -481,7 +484,7 @@ class MainActivity : AppCompatActivity() {
         val saved = config ?: return Outcome.DENIED
         val network = routes.currentFor(saved.network)
         if (!inKiosk || !saved.controlsEnabled || !request.allowed(saved) ||
-            saved.deliveryRoute(network)?.origin != source.origin ||
+            !saved.allowsDelivery(network, source) ||
             source.local && !canReachLocalHomes() ||
             setup.active || showingOffline || device.showing || protection.pin.showing ||
             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus() ||

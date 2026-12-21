@@ -61,6 +61,9 @@ internal class ViewClient(
         Delivery.attach(this)
     }
 
+    fun interactive() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+        !activity.isInMultiWindowMode && !activity.isInPictureInPictureMode
+
     fun eligible(home: Configuration) = home.remoteProtection && home.deliveryEnabled && connected &&
         activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
         activity.hasWindowFocus() && protection().remoteReady
@@ -147,7 +150,7 @@ internal class ViewClient(
         if (negotiated && (!latest.reports || request.command == Command.REBOOT &&
                 !DevicePermissions.canReboot(activity, latest))) return
         if (!saved.sameDelivery(latest) || !request.allowed(latest) || !latest.controlsEnabled ||
-            routes.resolve(latest, push = true)?.origin != source.origin) return
+            !latest.allowsDelivery(routes.currentFor(latest.network), source)) return
         if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
             !activity.hasWindowFocus() || !connected) {
             remember(request.command, Outcome.BUSY)

@@ -52,6 +52,7 @@ internal class PushChannel(private val protocol: ViewProtocol,
 
     init { require(protocol.subscription > 0) }
 
+    var extension: DeliveryExtension? = null
     val supportsPermissions get() = protocol.supportsPermissions
     val supportsBatteryRetention get() = protocol.supportsBatteryRetention
     val supportsProtection get() = protocol.supportsProtection
@@ -98,6 +99,7 @@ internal class PushChannel(private val protocol: ViewProtocol,
             "event" -> {
                 if (id != protocol.subscription) return null
                 val event = packet.optJSONObject("event") ?: return null
+                if (extension?.event(event) == true) return null
                 when (event.opt("kind")) {
                     "revoked" -> throw ViewFailure(ViewError.REVOKED)
                     "unavailable" -> throw ViewFailure(ViewError.UNAVAILABLE)
@@ -125,6 +127,7 @@ internal class PushChannel(private val protocol: ViewProtocol,
                 pending[protocol.send("confirm", fields)] = entry
             }
             "result" -> {
+                if (extension?.result(id, packet) == true) return null
                 if (id == reportId && reportAck != null) {
                     val ack = reportAck
                     reportAck = null

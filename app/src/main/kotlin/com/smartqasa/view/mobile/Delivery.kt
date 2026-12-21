@@ -39,7 +39,18 @@ internal fun Configuration.destination(event: JSONObject, inFront: Boolean, mess
     return Destination.CONTROL.takeIf { controlsEnabled && message == "view_maintenance" }
 }
 
+internal interface DeliveryExtension {
+    fun event(event: JSONObject): Boolean
+    fun result(id: Int, packet: JSONObject): Boolean
+    fun close()
+}
+
 internal object Delivery {
+    private var extension: DeliveryExtension? = null
+    fun withdrawApps() {
+        extension?.close()
+        extension = null
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var worker: Job? = null
     private var foreground: ViewClient? = null
@@ -72,6 +83,7 @@ internal object Delivery {
     }
 
     private fun restart() {
+        withdrawApps()
         worker?.cancel()
         connected = false
         val client = foreground
@@ -89,11 +101,16 @@ internal object Delivery {
         worker = scope.launch {
             val owner = coroutineContext.job
             var backoff = 2_000L
+            var localUntil = 0L
             while (isActive) {
                 val saved = store.read() ?: return@launch
                 if (!interested(saved)) return@launch
                 val network = routes.activeNetwork
-                val site = routes.resolve(saved, push = !saved.foregroundTextOnly)
+                val normal = routes.resolve(saved, push = !saved.foregroundTextOnly)
+                val secure = if (client != null && saved.manageApps) saved.controlRoute(routes.currentFor(saved.network)) else null
+                val alternate = secure != null && normal?.usesHttp == true && saved.localAccess
+                val local = alternate && android.os.SystemClock.elapsedRealtime() < localUntil
+                val site = if (local) normal else secure ?: normal
                 if (network == null || site == null || saved.foregroundTextOnly &&
                     saved.reportRoute(routes.currentFor(saved.network))?.origin != site.origin) {
                     delay(5_000)
@@ -121,6 +138,11 @@ internal object Delivery {
                         connected = saved.deliveryEnabled
                         if (connected) service?.state(true)
                         coroutineScope {
+                            val packages = if (client != null && !site.usesHttp && saved.manageApps)
+                                com.smartqasa.view.apps.AppDelivery.attach(this, routes.app, protocol, session, ::current, client::interactive)
+                            else null
+                            extension = packages
+                            push.extension = packages
                             val reports = launch {
                                 if (client != null) client.report(session, push, ::current, ::permissions)
                                 else if (push.supportsPermissions) push.backgroundPermissions(routes.app, ::current)
@@ -129,6 +151,8 @@ internal object Delivery {
                             val watch = launch {
                                 while (isActive) {
                                     delay(10_000)
+                                    if (local && android.os.SystemClock.elapsedRealtime() >= localUntil)
+                                        throw ConnectionFailure(Problem.NETWORK)
                                     session.checkRoute()
                                 }
                             }
@@ -159,6 +183,8 @@ internal object Delivery {
                                     }
                                 }
                             } finally {
+                                packages?.close()
+                                if (extension === packages) extension = null
                                 reports.cancel()
                                 watch.cancel()
                             }
@@ -169,7 +195,8 @@ internal object Delivery {
                 } catch (e: ViewFailure) {
                     if (e.reason != ViewError.UNAVAILABLE && e.reason != ViewError.INVALID) return@launch
                 } catch (_: Exception) {
-                    // A transient transport failure discards all receipts and pending work.
+                    // A previously approved local connection can carry ordinary controls only.
+                    if (alternate && !local) localUntil = android.os.SystemClock.elapsedRealtime() + 120_000
                 } finally {
                     if (isActive) {
                         connected = false
