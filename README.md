@@ -48,6 +48,8 @@ Open the Home Assistant sidebar and tap **View settings**. On administrator acco
 - **View Kiosk** and **View Managed** fill the screen. Press Android **Back** to enter settings locally. When protected you can also tap the top-left corner five times. Set a 4–10 digit PIN and keep the recovery code private. A PIN protects access to settings. The separate **Kiosk protection** switch in View Managed restricts Android itself. See [tablet setup](docs/tablets.md).
 - **Offline**, use the local settings button or **Retry now**. View reconnects automatically. Screen Off and the idle screen keep priority over the reconnect screen.
 
+At the bottom of the settings drawer, **Device IP** shows the address on the device’s current network when available. **Exit View** closes the dashboard and keeps your sign-in and device registration. If View is your Home app, it opens another Android launcher for this exit, or Android’s Home settings if none is available. The Home button still returns to View. On a protected tablet, exiting from unlocked settings pauses protection until View opens again.
+
 ### Assist and device status
 
 In either product, tap the **Assist** microphone between **Media** and **More** in the bottom dock of a compatible SmartQasa Dash dashboard. A Home Assistant dashboard’s Assist action also opens View’s native dialog. View never adds a floating shortcut, even on dashboards without a dock microphone.
@@ -76,15 +78,15 @@ Settings commands need View’s dashboard in the foreground. Notifications and F
 
 ### Open another app
 
-In **View settings → Apps → Add app**, select the installed app you trust. That selection allows its dashboard link. The two tablet apps require their settings PIN. Under **My apps** choose an app to open it, copy its dashboard link or remove approval. Choices are local. Other devices and Home Assistant never receive the list.
+Tap an app shortcut on your signed-in dashboard. View, View Kiosk and View Managed open the installed app directly. There is no app list to configure in View.
 
-Use a normal same-window link such as `app://org.example.player` or `app://org.example.player/org.example.player.MainActivity`. A real tap in the signed-in dashboard opens the chosen launcher directly. Use HTTPS or your approved home network for local HTTP. On a return from another app over HTTP, View rechecks the network and reloads the saved dashboard. Set **Dashboard settings → Dashboard path** to the page you want to return to. Use the full link when multiple launchers are approved for one package. Targeted Android intent links can also open the approved launcher. A simple app-specific data path must match its browsable filter. Arbitrary intents, extras, embedded frames, redirects, notifications and remote launches are unsupported. A different signing key or activity requires new approval.
+Use a same-window link such as `app://org.example.player`. To open a particular launcher, use its full link, such as `app://org.example.player/org.example.player.MainActivity`. View checks the installed launcher when you tap. Targeted Android intent links can also open a launcher that handles the requested data path. Embedded frames, redirects, notifications and remote commands cannot launch apps.
 
-During managed protection, Android 11 or newer temporarily permits only View and the selected app. Trust that app’s entire user interface before allowing it. Use Back or turn the display off and on to return. A recovery timer defaults to 60 minutes. Change it in Apps. Android may defer the timer. Other devices use normal Android navigation.
+Use HTTPS or your approved home network for local HTTP. On return over HTTP, View rechecks the network and reloads the saved dashboard. Set **Dashboard settings → Dashboard path** to the page you want to return to. During managed protection, Android 11 or newer temporarily permits View and the opened app. Its full interface is available to the person using the tablet. Use Back or turn the display off and on to return. A recovery timer defaults to 60 minutes. Change it in Apps. Android may defer the timer. Other devices use normal Android navigation.
 
 ### Install and remove other apps on a managed tablet
 
-In **View Managed → View settings → Apps**, choose a local APK file or load a public HTTPS link. Check the app name, version and signing certificate, then choose **Install**. A local file opens Android’s picker. Use a web link while protection is on. Local package management needs Android 12 or later and Device Owner enrollment.
+In **View Managed → View settings → Apps**, choose a local APK file or load a public HTTPS link. Check the app name, version and signing certificate, then choose **Install**. Choose **Open** to use the app immediately or **Done** to return. A local file opens Android’s picker. Use a web link while protection is on. Local package management needs Android 12 or later and Device Owner enrollment.
 
 To let Home Assistant administrators install, update, list and remove eligible apps, enable **Apps → Remote app management** on the tablet. Keep View in front. Kiosk protection and the closed settings drawer can stay as they are. No status sharing or notifications are needed.
 

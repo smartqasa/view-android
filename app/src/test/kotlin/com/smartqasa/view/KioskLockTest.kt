@@ -131,6 +131,30 @@ class KioskLockTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun drawerExitPausesAnOwnedSessionAndNextLaunchRestoresIt() = runBlocking {
+        val lock = session()
+        assertTrue(lock.set(true))
+        assertTrue(lock.pauseForExit())
+        assertFalse(lock.locked)
+        assertTrue(lock.managed)
+        assertEquals(1, policy.stops)
+        val next = session()
+        assertTrue(next.resume())
+        assertTrue(next.active)
+        assertTrue(next.set(false))
+        assertEquals(previous, policy.packages)
+        assertEquals(15, policy.features)
+    }
+
+    @Test fun drawerExitLeavesExternalLocksAndPinningAlone() = runBlocking {
+        val lock = session()
+        policy.state = ActivityManager.LOCK_TASK_MODE_PINNED
+        assertFalse(lock.pauseForExit())
+        policy.state = ActivityManager.LOCK_TASK_MODE_LOCKED
+        assertFalse(lock.pauseForExit())
+        assertEquals(0, policy.stops)
+    }
+
     @Test fun asynchronousStartAndExitRestoreAppsAndFeaturesAcrossRelaunch() = runBlocking {
         val lock = session()
         assertTrue(lock.set(true))

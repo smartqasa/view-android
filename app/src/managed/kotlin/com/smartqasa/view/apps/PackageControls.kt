@@ -30,7 +30,7 @@ import kotlin.coroutines.resume
 
 internal class PackageControls(
     private val host: AppCompatActivity, private val protection: Protection, private val read: () -> Configuration?,
-    private val save: (Configuration) -> Unit, private val active: () -> DeviceSettings?,
+    private val save: (Configuration) -> Unit, private val apps: TabletApps, private val active: () -> DeviceSettings?,
 ) {
     private var pickerHome: Configuration? = null
     private var ticket: PickerSession? = null
@@ -158,6 +158,7 @@ internal class PackageControls(
         action.isEnabled = false
         val job = host.lifecycleScope.launch {
             val work = PackageWork(host)
+            var installed: String? = null
             try {
                 withTimeout(SETTINGS_TIMEOUT_MS) {
                     temporaryApk(host) { file ->
@@ -183,6 +184,7 @@ internal class PackageControls(
                         dialog.setMessage(host.getString(R.string.apk_installing))
                         work.install(file, info, ::current) {}
                         dialog.setMessage(host.getString(R.string.apk_installed, info.app, info.version))
+                        installed = info.app
                     }
                 }
             } catch (_: TimeoutCancellationException) {
@@ -205,13 +207,33 @@ internal class PackageControls(
             }
             if (!current()) { dialog.dismiss(); return@launch }
             dialog.setCancelable(true)
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).visibility = android.view.View.GONE
-            action.setText(R.string.close)
-            action.isEnabled = true
-            action.setOnClickListener { dialog.dismiss() }
+            dialog.showInstallResult(installed, apps, ::current) { page?.dismiss() }
             delay(45_000)
             dialog.dismiss()
         }
         dialog.inControls(host) { job.cancel() }
+    }
+}
+
+internal fun AlertDialog.showInstallResult(installed: String?, apps: TabletApps,
+    current: () -> Boolean, closeSettings: () -> Unit) {
+    val action = getButton(AlertDialog.BUTTON_POSITIVE)
+    val back = getButton(AlertDialog.BUTTON_NEGATIVE)
+    action.isEnabled = true
+    if (installed == null || !apps.canOpen(installed)) {
+        back.visibility = android.view.View.GONE
+        action.setText(if (installed == null) R.string.close else R.string.apk_done)
+        action.setOnClickListener { dismiss() }
+        return
+    }
+    back.isEnabled = true
+    back.setText(R.string.apk_done)
+    action.setText(R.string.apk_open)
+    action.setOnClickListener {
+        if (isShowing && current()) {
+            apps.open("app://$installed", current)
+            closeSettings()
+        }
+        dismiss()
     }
 }

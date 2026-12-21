@@ -81,6 +81,7 @@
     <item type="id" name="open" />
     <item type="id" name="help" />
     <item type="id" name="reload" />
+    <item type="id" name="exitView" />
     <item type="id" name="legacyProfile" />
     <item type="id" name="remoteProtection" />
     <item type="id" name="findPhone" />

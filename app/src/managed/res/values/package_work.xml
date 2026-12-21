@@ -13,6 +13,8 @@
     <string name="apk_install">Install</string>
     <string name="apk_installing">Installing…</string>
     <string name="apk_installed">Installed %1$s · %2$s</string>
+    <string name="apk_open">Open</string>
+    <string name="apk_done">Done</string>
     <string name="apk_error">Android couldn’t install this app. Check available storage and device policy.</string>
     <string name="apk_network">Can’t load the APK. Check the link and connection.</string>
     <string name="apk_invalid">Choose one signed release APK for this Android version.</string>

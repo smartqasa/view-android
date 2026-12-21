@@ -178,11 +178,19 @@ internal class DeviceSettings(
         findViewById<View>(R.id.settings_scrim)?.isVisible = current == null
         list.removeAllViews()
         rows()
-        if (current == null) list.addView(text(13f, R.color.secondary_text).apply {
-            text = context.getString(R.string.settings_version, context.getString(R.string.app_name), BuildConfig.VERSION_NAME)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(24), 0, dp(6))
-        })
+        if (current == null) {
+            list.addView(text(13f, R.color.secondary_text).apply {
+                text = context.getString(R.string.settings_version, context.getString(R.string.app_name), BuildConfig.VERSION_NAME)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(24), 0, dp(6))
+            })
+            list.addView(text(13f, R.color.secondary_text).apply {
+                id = R.id.device_ip
+                gravity = Gravity.CENTER
+                setPadding(dp(12), 0, dp(12), dp(6))
+                showDeviceIp()
+            })
+        }
     }
 
     fun category(title: Int, detail: Int, icon: Int, id: Int, content: DeviceSettings.() -> Unit) {

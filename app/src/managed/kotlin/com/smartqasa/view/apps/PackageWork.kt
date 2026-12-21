@@ -167,11 +167,6 @@ internal class PackageWork(private val context: Context) {
                 installer.uninstall(VersionedPackage(item.app, item.code), sender)
             }
             requireApk(result == PackageInstaller.STATUS_SUCCESS && installed(item.app) == null, "installer")
-            val choices = context.getSharedPreferences("app_choices", Context.MODE_PRIVATE)
-            val editor = choices.edit()
-            choices.all.keys.filter { it.substringAfterLast('|').startsWith(item.app + "/") }
-                .forEach { editor.remove(it) }
-            editor.apply()
         }
 
     /** Stage private bytes first. Receive final authorization only when Android is ready to commit. */

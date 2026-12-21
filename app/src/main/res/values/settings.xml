@@ -27,6 +27,10 @@
     <string name="help_summary">Sign-in help and privacy policy</string>
     <string name="help_reset_summary">Sign-in help, privacy policy and local data</string>
     <string name="return_summary">Open the saved dashboard again</string>
+    <string name="exit_view">Exit View</string>
+    <string name="exit_summary">Close View and stay signed in</string>
+    <string name="exit_protected_summary">Pause Kiosk protection until you reopen View</string>
+    <string name="exit_restricted">Android couldn’t exit View. Check screen pinning and Kiosk protection.</string>
     <string name="launcher_section">Home app</string>
     <string name="awake_summary">Keep this display on while View is open.</string>
     <string name="restart_summary">Reopen View Managed after a reboot or crash.</string>

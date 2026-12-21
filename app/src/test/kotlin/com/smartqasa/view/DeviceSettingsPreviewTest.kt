@@ -6,9 +6,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.media.AudioManager
 import android.net.ConnectivityManager
+import android.net.LinkAddress
+import android.net.LinkProperties
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ScrollView
+import android.widget.TextView
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import org.junit.runner.RunWith
@@ -40,9 +44,18 @@ class DeviceSettingsPreviewTest {
     @Test @Config(qualifiers = "w411dp-h915dp-night-xhdpi")
     fun phoneDark() = draw("phone-dark", kiosk = false)
 
-    private fun draw(name: String, kiosk: Boolean = true) {
+    @Test @Config(qualifiers = "w411dp-h915dp-night-xhdpi")
+    fun connectedDrawer() = draw("connected", kiosk = Product.kiosk, connected = true)
+
+    private fun draw(name: String, kiosk: Boolean = true, connected: Boolean = false) {
         val app = RuntimeEnvironment.getApplication()
-        shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+        val manager = app.getSystemService(ConnectivityManager::class.java)
+        if (connected) {
+            val address = LinkAddress::class.java.getConstructor(String::class.java).newInstance("192.0.2.25/24")
+            shadowOf(manager).setLinkProperties(checkNotNull(manager.activeNetwork), LinkProperties().apply {
+                setLinkAddresses(listOf(address))
+            })
+        } else shadowOf(manager).setActiveNetworkInfo(null)
         val audio = app.getSystemService(AudioManager::class.java)
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, 6, 0)
         audio.setStreamVolume(AudioManager.STREAM_ALARM, 5, 0)
@@ -61,6 +74,15 @@ class DeviceSettingsPreviewTest {
         val dialog = settingsPage()
         val root = checkNotNull(dialog.findViewById<ViewGroup>(R.id.device_settings_page))
         drawPage(activity, root, name)
+        if (connected) {
+            assertEquals(Product.managed, root.findViewById<View>(R.id.tabletApps) != null)
+            val ip = checkNotNull(root.findViewById<TextView>(R.id.device_ip))
+            assertTrue(ip.text.endsWith("192.0.2.25"))
+            assertTrue(root.findViewById<View>(R.id.exitView) != null)
+            dialog.dismiss()
+            controller.pause().stop().destroy()
+            return
+        }
         if (kiosk) {
             if (Product.managed) {
                 chooseSetting(R.id.viewUpdates)
@@ -88,6 +110,10 @@ class DeviceSettingsPreviewTest {
         if (root.findViewById<View>(R.id.returnHome) != null) assertTrue(width in 1 until w)
         else assertEquals(w, width)
         root.layout(0, 0, width, h)
+        if (name == "connected") {
+            val list = root.findViewById<View>(R.id.device_ip).parent as ViewGroup
+            (list.parent as ScrollView).scrollTo(0, list.height)
+        }
         val image = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888)
         root.draw(Canvas(image))
         assertEquals(activity.getColor(R.color.canvas), image.getPixel(0, 0))

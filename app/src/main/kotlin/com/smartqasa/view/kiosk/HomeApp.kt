@@ -4,6 +4,7 @@ import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -63,6 +64,36 @@ class HomeApp(
             Toast.makeText(activity, R.string.home_unavailable, Toast.LENGTH_LONG).show()
             false
         }
+    }
+
+    /** A plain Home intent would immediately reopen View on a dedicated tablet. */
+    internal fun exit(): Boolean {
+        if (isCurrent()) {
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val launchers = packages.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY)
+                .map { it.activityInfo }
+                .filter { it.packageName != activity.packageName && it.enabled && it.exported &&
+                    it.applicationInfo.enabled && (it.permission == null ||
+                        activity.checkSelfPermission(it.permission) == PackageManager.PERMISSION_GRANTED) }
+                .sortedByDescending { it.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
+            val opened = launchers.any { launcher ->
+                launchOnce(Intent(home).setClassName(launcher.packageName, launcher.name))
+            }
+            if (!opened && !launchOnce(Intent(Settings.ACTION_HOME_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) return false
+        }
+        activity.finishAndRemoveTask()
+        return true
+    }
+
+    private fun launchOnce(intent: Intent): Boolean = try {
+        activity.startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 
     fun choose() {

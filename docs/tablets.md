@@ -64,13 +64,15 @@ Only **Accessibility speech** offers to open Android Accessibility settings. Ena
 
 ## Other apps on the tablet
 
-Open **View settings → Apps → Add app** and select a trusted launcher. This saves that particular activity and its signing certificate for this installation and home. **My apps** lets you open it, copy the exact link into a dashboard or remove it from the list. Removing a shortcut leaves the app and its data in Android. Personal View supports the same links without tablet settings or a PIN. App links need HTTPS or the selected home network on local HTTP. Over HTTP, View checks the connection again and reloads the saved page after leaving the app. To return to Dash, set **Dashboard settings → Dashboard path** to `/smartqasa-dash` before turning on Kiosk protection.
+Tap an installed app’s dashboard shortcut to open it directly. View, View Kiosk and View Managed resolve the shortcut on each tap. An app installed from Home Assistant is ready to open the same way. The installation itself leaves Dash on screen. Removing a shortcut leaves the app and its data in Android. App links need HTTPS or the selected home network on local HTTP. Over HTTP, View checks the connection again and reloads the saved page after leaving the app. To return to Dash, set **Dashboard settings → Dashboard path** to `/smartqasa-dash` before turning on Kiosk protection.
 
 On a protected View Managed tablet running Android 11 or newer, choosing an app temporarily extends Android’s lock-task list to that one app alongside View. The selected app controls its own interface. Verify it is suitable for a shared tablet. Back usually returns to View. If it doesn’t, turn the screen off and on. While the app is open, a foreground service listens for display-off and enforces **Return to View after**. Choose 15, 30, 60, 120 or 240 minutes. The default is 60 minutes even during active use. The temporary entry is also removed on return or restart. System policy changes made independently are preserved.
 
 ### Manage packages in View Managed
 
 Local installation needs Android 12 or later and Device Owner enrollment. Use **Apps → Use a web link** or **Choose a file**. Android’s Files screen cannot open under full Kiosk protection. Use a web link there. A quick selection in Android’s local document picker returns to that single installation without reopening the settings drawer. The same five-minute settings timeout applies. Locking the screen or switching away invalidates the pending selection. Review the signing certificate, APK digest, package and version before pressing **Install**.
+
+Once Android confirms a local installation, tap **Open** to start the app or **Done** to close the result. Apps without a launcher show only **Done**.
 
 Only grant access to a home you trust. **Apps → Remote app management** lets its administrators install, update, list and remove eligible apps. It starts off and applies to this registration on this home. It does not require optional device status, general notifications or Remote updates. Recheck it after changing homes, credentials, PIN or connection settings. Turn it off to withdraw access. An operation already accepted by Android can finish.
 

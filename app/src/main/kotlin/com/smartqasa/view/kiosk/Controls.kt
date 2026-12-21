@@ -17,7 +17,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.edit
 import androidx.core.util.Consumer
 import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.smartqasa.view.databinding.NotificationOfferBinding
@@ -106,7 +109,7 @@ internal class Controls(
     private val reload: () -> Unit,
 ) {
     val levels = Levels(activity)
-    val apps = TabletApps(activity, protection, read)
+    val apps = TabletApps(activity, protection)
     private val routes = HomeRoutes(activity, activity.lifecycle)
     private val options = AlertOptions(activity)
     private val prefs get() = screen.prefs
@@ -136,8 +139,7 @@ internal class Controls(
     }
 
     private var page: DeviceSettings? = null
-    private val packages = com.smartqasa.view.apps.PackageControls(activity, protection, read, save,
-        { page })
+    private val packages = com.smartqasa.view.apps.PackageControls(activity, protection, read, save, apps) { page }
     private var cameraPrompt: Dialog? = null
     fun close() { page?.dismiss(); page = null }
     val showing get() = page?.isShowing == true || cameraPrompt?.isShowing == true
@@ -245,10 +247,10 @@ internal class Controls(
                     }
                 }
             }
-            if (kiosk == Product.kiosk) category(R.string.tablet_apps, R.string.tablet_apps_summary,
+            if (kiosk && Product.managed) category(R.string.tablet_apps, R.string.tablet_apps_summary,
                 R.drawable.ic_settings, R.id.tabletApps) {
                 apps.rows(this)
-                if (Product.managed) packages.rows(this)
+                packages.rows(this)
             }
             if (kiosk) category(R.string.kiosk_settings, when {
                 protection.lock.active -> R.string.protection_enabled
@@ -407,10 +409,29 @@ internal class Controls(
                 close()
                 dashboard()
             }
+            link(R.string.exit_view, if (protection.lock.managed) R.string.exit_protected_summary
+                else R.string.exit_summary, R.drawable.ic_exit, R.id.exitView) { exit(this) }
         }.also { dialog ->
             dialog.setOnDismissListener { if (page === dialog) page = null }
             dialog.show()
             category?.let { dialog.findViewById<android.view.View>(it)?.performClick() }
+        }
+    }
+
+    private fun exit(drawer: DeviceSettings) {
+        fun current() = page === drawer && drawer.isShowing && !activity.isFinishing &&
+            activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        val lock = protection.lock
+        if (!current() || lock.changing) return
+        activity.lifecycleScope.launch {
+            val ready = lock.pauseForExit()
+            if (ready && current() && homeApp.exit()) {
+                close()
+                return@launch
+            }
+            if (current()) activity.note(if (ready) R.string.home_unavailable else R.string.exit_restricted)
+            if (lock.managed && !lock.locked && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                protection.resume()
         }
     }
 

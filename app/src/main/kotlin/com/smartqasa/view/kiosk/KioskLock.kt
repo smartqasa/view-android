@@ -110,6 +110,24 @@ internal class KioskLock(
         return policy.mode == expected
     }
 
+    /** Leave our own task from unlocked settings. Keep the journal so resume() re-enters protection. */
+    suspend fun pauseForExit(): Boolean {
+        if (changing || pinned) return false
+        if (!managed) return !locked
+        if (!active || !policy.unlocked || restoring) return false
+        changing = true
+        try {
+            policy.stop()
+            return awaitMode(ActivityManager.LOCK_TASK_MODE_NONE)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: RuntimeException) {
+            return false
+        } finally {
+            changing = false
+        }
+    }
+
     /** Each caller must first authorize the operation for the current Kiosk and user. */
     suspend fun set(enabled: Boolean): Boolean {
         if (changing || pinned || !pinSet() || !policy.unlocked || locked && !managed) return false
