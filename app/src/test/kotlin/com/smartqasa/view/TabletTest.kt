@@ -129,6 +129,19 @@ class TabletTest {
         assertEquals(9, Sound.entries.size)
     }
 
+    @Test fun rapidDevicePageChangesKeepTheLastValueAndRejectReplays() {
+        val gate = Gate(app.getSharedPreferences("rapid-controls", 0))
+        val cfg = saved.copy(remoteAudio = true, remoteDisplay = true)
+        for (name in listOf("volume", "browser_recovery", "keep_awake")) {
+            val channel = if (name == "volume") "media" else null
+            for ((i, value) in listOf(1, 0, 1).withIndex()) {
+                val event = packet(name, value, channel, "rapid_${name}_$i")
+                assertEquals(value.takeIf { Product.kiosk }, gate.accept(event, now, cfg)?.value)
+                assertNull(gate.accept(event, now, cfg))
+            }
+        }
+    }
+
     @Test fun notificationsCannotTriggerFinderOrGeneralCommands() {
         val gate = Gate(app.getSharedPreferences("commands", 0))
         val cfg = saved.copy(remoteAudio = true)
@@ -393,6 +406,8 @@ class TabletTest {
         assertEquals(media.index(40), device.read(Sound.MEDIA)?.current)
         assertEquals(Outcome.DENIED, device.apply(Sound.ALARM, 101))
         assertEquals(Outcome.UNSUPPORTED, device.apply(Sound.ACCESSIBILITY, 80))
+        assertFalse(Sound.ASSISTANT.adjustable)
+        assertEquals(Outcome.UNSUPPORTED, device.apply(Sound.ASSISTANT, 33))
     }
 
     @Test fun blankScreenWakesLocallyAndResetsWindowBrightnessWithoutADeviceLock() {

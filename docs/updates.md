@@ -31,7 +31,7 @@ For an immediate update, leave View on the dashboard and use an administrator ac
 
 1. On the tablet’s Home Assistant device page, check **View release channel**. Choose Beta for preview builds.
 2. Press **Check for View updates** to refresh availability. This check alone never installs a release.
-3. When a newer build is available, open **View app → Update**. The tablet downloads and verifies the newest eligible release on the selected channel immediately, even if **Overnight View updates** is off.
+3. When a newer build is available, open **View app → Update**. The tablet downloads and verifies the newest eligible release on the selected channel immediately, even if **Automatic updates** is off. Earlier integrations call the switch **Overnight View updates**.
 4. After View reconnects, check **View installed version** and **Last check-in** to confirm installation.
 
 Delivery confirms receipt only. A disconnected tablet may need a new request. Older Mobile App blueprints target previous clients. The Play distribution uses Google Play for updates and has no remote APK installation.

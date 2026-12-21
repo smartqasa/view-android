@@ -35,6 +35,8 @@ internal enum class Sound(val label: Int, val stream: Int) {
     ASSISTANT(R.string.volume_assistant, if (Build.VERSION.SDK_INT >= 37) AudioManager.STREAM_ASSISTANT else -1);
 
     val supported get() = stream >= 0 && (this != ACCESSIBILITY || AssistiveVolume.active)
+    // Android allows an ordinary app to read this stream but reserves writes for audio routing.
+    val adjustable get() = this != ASSISTANT
 }
 
 internal data class Level(val minimum: Int, val maximum: Int, val current: Int) {
@@ -59,6 +61,7 @@ internal class Levels(context: Context) {
 
     fun apply(sound: Sound, value: Int, steps: Boolean = false): Outcome {
         if (value !in 0..100) return Outcome.DENIED
+        if (!sound.adjustable) return Outcome.UNSUPPORTED
         val range = read(sound) ?: return Outcome.UNSUPPORTED
         val target = if (steps) value.coerceIn(range.minimum, range.maximum) else range.index(value)
         return try {

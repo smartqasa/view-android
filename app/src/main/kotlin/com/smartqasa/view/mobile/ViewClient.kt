@@ -32,6 +32,7 @@ internal class ViewClient(
     private val activity: AppCompatActivity,
     val routes: HomeRoutes,
     private val execute: (Request, Dashboard) -> Outcome,
+    private val commandFocused: (Command) -> Boolean,
     private val dashboard: DashboardCapture,
     private val protection: () -> KioskLock,
     private val displayState: () -> String,
@@ -91,8 +92,9 @@ internal class ViewClient(
             } else null
             session.checkRoute()
             val live = current()
-            // A brightness command may have changed the display while we sampled it on IO.
+            // A setting can change while a status report is being sampled on IO.
             if (!home.sameDelivery(live) || home.display != live.display ||
+                home.overnight != live.overnight || home.beta != live.beta ||
                 home.reports != live.reports || home.commands != live.commands ||
                 home.remoteAudio != live.remoteAudio || home.remoteDisplay != live.remoteDisplay ||
                 home.remoteReboot != live.remoteReboot || home.remoteUpdates != live.remoteUpdates || home.shareLocation != live.shareLocation) continue
@@ -154,7 +156,7 @@ internal class ViewClient(
         if (!saved.sameDelivery(latest) || !request.allowed(latest) || !latest.controlsEnabled ||
             !latest.allowsDelivery(routes.currentFor(latest.network), source)) return
         if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-            !activity.hasWindowFocus() || !connected) {
+            !commandFocused(request.command) || !connected) {
             remember(request.command, Outcome.BUSY)
             return
         }

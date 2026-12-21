@@ -81,16 +81,25 @@ internal class DashboardCapture(
 
     private companion object {
         const val CHECK = """(() => {
-          const root = document.querySelector('home-assistant');
-          if (document.visibilityState !== 'visible' ||
-              !root?.hass?.connected || !root.hass.user ||
+          const hass = document.querySelector('home-assistant')?.hass;
+          if (window !== window.top || document.visibilityState !== 'visible' ||
+              !hass?.connected || !hass.user || hass.connection?.connected === false ||
               /^\/(auth|api|config|onboarding|profile|admin|developer-tools)(\/|$)/i.test(location.pathname))
             return false;
-          // Recheck inside the renderer, including before the next native status poll.
-          if (location.pathname.split('/')[1] === 'smartqasa-dash') {
-            try { if (window.smartqasaDashSaverV1?.status?.()?.active === true) return false; }
-            catch (_) { return false; }
+          // Dash is a standalone HA panel, not a Lovelace child. Verify its active
+          // session again before and after rendering, including in Community.
+          const dash = location.pathname.split('/')[1] === 'smartqasa-dash';
+          if (dash) {
+            const app = hass.auth?.external?.config;
+            if (app?.smartqasaView !== true || app.smartqasaViewKiosk !== true ||
+                !hass.user.id || !hass.connection) return false;
+            try {
+              const state = window.smartqasaDashSaverV1?.status?.();
+              if (state?.version !== 1 || state.connected !== true || state.active !== false) return false;
+            } catch (_) { return false; }
           }
+          const panel = dash ? 'smartqasa-dash' : 'hui-root, hui-view, ha-panel-home, ha-panel-lovelace';
+          const inspect = panel + ', ha-dialog, ha-more-info-dialog, ha-drawer[open], dialog[open], [role=dialog], [aria-modal=true], [role=menu], input, textarea, iframe, [contenteditable=true]';
           const trees = [document];
           let dashboard = false, count = 0;
           while (trees.length) {
@@ -99,11 +108,15 @@ internal class DashboardCapture(
             for (const el of tree.querySelectorAll('*')) {
               if (++count > 20000) return false;
               if (el.shadowRoot) trees.push(el.shadowRoot);
-              if (!el.matches('hui-root, hui-view, ha-panel-home, ha-panel-lovelace, ha-dialog, ha-more-info-dialog, ha-drawer[open], dialog[open], [role=dialog], [aria-modal=true], [role=menu], input, textarea, iframe, [contenteditable=true]')) continue;
+              if (!el.matches(inspect)) continue;
               const r = el.getBoundingClientRect();
               if (!r.width || !r.height || r.bottom <= 0 || r.right <= 0 ||
                   r.x >= innerWidth || r.y >= innerHeight || getComputedStyle(el).visibility === 'hidden') continue;
-              if (el.matches('hui-root, hui-view, ha-panel-home, ha-panel-lovelace')) dashboard = true;
+              if (el.matches(panel)) {
+                if (dash && (el.panel?.url_path !== 'smartqasa-dash' || el.hass?.connection !== hass.connection ||
+                    el.hass.user?.id !== hass.user.id)) return false;
+                dashboard = true;
+              }
               else if (!el.matches('input[type=range], input[type=checkbox], input[type=radio]')) return false;
             }
           }

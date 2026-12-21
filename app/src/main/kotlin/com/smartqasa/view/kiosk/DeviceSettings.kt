@@ -294,7 +294,8 @@ internal class DeviceSettings(
             setBackgroundResource(android.R.drawable.list_selector_background)
             contentDescription = listOf(context.getString(title), value, description)
                 .filter { it.isNotBlank() }.joinToString(", ")
-            setOnClickListener { if (enabled) action() }
+            // Remote changes can rebuild the page while a local click is still queued.
+            setOnClickListener { if (enabled && parent === list && isShowing) action() }
             if (icon != 0) addView(ImageView(context).apply {
                 setImageResource(icon)
                 setColorFilter(context.getColor(R.color.accent))

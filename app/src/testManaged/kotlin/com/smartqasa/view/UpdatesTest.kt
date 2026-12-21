@@ -183,6 +183,52 @@ class UpdatesTest {
         assertEquals(Outcome.DENIED, Updates.request(app, kiosk, Trigger.INSTALL, true))
     }
 
+    @Test @Config(sdk = [31, 37])
+    fun rapidAutomaticUpdatesChangesReportTheLastSettingAndScheduleOnlyWhenEnabled() {
+        owner()
+        val store = SettingsStore(app)
+        var saved = allowed.copy(reports = true, overnight = true)
+        store.save(saved)
+        val gate = Gate(app.getSharedPreferences("automatic-updates", 0))
+        val now = at.toEpochSecond()
+        val jobs = app.getSystemService(JobScheduler::class.java)
+        val target = ComponentName(app, OvernightJob::class.java)
+        for ((i, enabled) in listOf(false, true, false, true).withIndex()) {
+            val packet = JSONObject().put("kind", "command").put("message", "view_maintenance")
+                .put("data", JSONObject().put("request_id", "schedule_$i").put("issued_at", now)
+                    .put("command", if (enabled) "overnight_on" else "overnight_off"))
+            assertNull(gate.accept(packet, now, saved.copy(remoteUpdates = false)))
+            val request = assertNotNull(gate.accept(packet, now, saved), "Dropped toggle $i")
+            assertEquals(Outcome.APPLIED, Distribution.command(app, saved, request.command) { next ->
+                store.save(next)
+                Distribution.schedule(app, next)
+            })
+            assertNull(gate.accept(packet, now, saved))
+            saved = assertNotNull(store.read())
+            assertEquals(enabled, saved.overnight)
+            assertEquals(enabled, jobs.allPendingJobs.any { it.service == target })
+            assertEquals(enabled, Status.read(app, saved, "Dashboard").fields().getBoolean("view_overnight"))
+            assertTrue(saved.remoteUpdates && !saved.beta)
+        }
+    }
+
+    @Test @Config(sdk = [31, 37])
+    fun channelSelectionPersistsWithoutChangingTheAutomaticSchedule() {
+        owner()
+        val store = SettingsStore(app)
+        store.save(allowed.copy(reports = true, overnight = true))
+        for (beta in listOf(true, false)) {
+            val action = if (beta) Command.CHANNEL_BETA else Command.CHANNEL_STABLE
+            val saved = assertNotNull(store.read())
+            assertEquals(Outcome.APPLIED, Distribution.command(app, saved, action) { store.save(it) })
+            val after = assertNotNull(SettingsStore(app).read())
+            assertEquals(beta, after.beta)
+            assertTrue(after.overnight && after.remoteUpdates)
+            assertEquals(if (beta) "Beta" else "Stable",
+                Status.read(app, after, "Dashboard").fields().getString("view_channel"))
+        }
+    }
+
     @Test fun nightlyWindowUsesTabletLocalTimeAndCannotReinstallOnRepeatedHour() {
         val automatic = kiosk.copy(overnight = true)
         assertNull(planned(kiosk, log, at))

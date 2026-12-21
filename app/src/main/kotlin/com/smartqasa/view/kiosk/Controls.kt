@@ -145,6 +145,15 @@ internal class Controls(
     private var cameraPrompt: Dialog? = null
     fun close() { page?.dismiss(); page = null }
     val showing get() = page?.isShowing == true || cameraPrompt?.isShowing == true
+    val settingsFocused get() = cameraPrompt?.isShowing != true && pending == null &&
+        page?.takeIf { it.isShowing }?.window?.decorView?.run {
+            isAttachedToWindow && isShown && windowVisibility == android.view.View.VISIBLE && hasWindowFocus()
+        } == true
+
+    fun refreshSettings() {
+        // Refresh the existing page, including its window brightness, without resetting inactivity.
+        if (settingsFocused) page?.refresh()
+    }
 
     fun show(category: Int? = null) {
         if (showing) return
@@ -210,7 +219,7 @@ internal class Controls(
                         ?: label(R.string.device_unavailable)) { soundItem(sound).second() }
                 }
                 row(R.string.other_channels) {
-                    val others = Sound.entries.filter { it != Sound.MEDIA && it != Sound.ALARM &&
+                    val others = Sound.entries.filter { it != Sound.MEDIA && it != Sound.ALARM && it.adjustable &&
                         (it == Sound.ACCESSIBILITY || levels.read(it) != null) }
                     activity.menu(R.string.other_channels, others.map(::soundItem))
                 }

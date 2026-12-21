@@ -7,6 +7,6 @@
     <string name="initial_finder">Let this home ring the device and stop the alarm. Ringing can leave alarm volume at maximum. Android notification permission is required.</string>
     <string name="initial_maintenance">Let this home restart View and clear the web cache.</string>
     <string name="initial_capture">An administrator can request a picture of the visible dashboard, including private details and camera views. People with image access can see it.</string>
-    <string name="initial_capture_off">Dashboard capture needs device status sharing.</string>
+    <string name="initial_capture_off">Screen shots require device status sharing.</string>
     <string name="initial_http">On an HTTP-only connection, remote controls, Find my phone and background alerts wait for Local HTTP access on your trusted network.</string>
 </resources>

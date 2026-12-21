@@ -60,11 +60,11 @@
     <string name="maintenance_wait">Waiting for a connection to your home</string>
     <string name="maintenance_ready">Connected to Home Assistant</string>
     <string name="last_command">Last request · %1$s</string>
-    <string name="dashboard_capture">Dashboard capture</string>
+    <string name="dashboard_capture">Capture screen shot</string>
     <string name="capture_summary">Let a home administrator request a picture of the open dashboard.</string>
-    <string name="capture_reports">Share device status for dashboard capture?</string>
+    <string name="capture_reports">Share device status to allow screen shots?</string>
     <string name="capture_explain">A Home Assistant administrator can request one picture at a time while your dashboard is visible. The image may include private details or camera views. Anyone with access to the image in Home Assistant may see it.\n\nView sends it straight to this home and keeps no copy. Local HTTP is unencrypted. Others on that network could see or change the image or request.\n\nTurn this off here at any time.</string>
     <string name="capture_allow">Allow capture</string>
-    <string name="capture_sent">Dashboard image sent to Home Assistant</string>
+    <string name="capture_sent">Screen shot sent to Home Assistant</string>
     <string name="view_removed">Device removed from SmartQasa View. Choose Register device in Settings to connect again.</string>
 </resources>

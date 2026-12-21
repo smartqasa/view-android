@@ -133,7 +133,7 @@ class MainActivity : AppCompatActivity() {
             Dashboard.parse(it.url.orEmpty())?.origin == site.origin }
     }
     private val client by lazy {
-        ViewClient(this, routes, ::maintenance, capture, { protection.lock }) {
+        ViewClient(this, routes, ::maintenance, ::maintenanceFocused, capture, { protection.lock }) {
             if (screen.state == "Blank") "Blank" else if (surface?.engaged == true) "Screensaver" else "Dashboard"
         }
     }
@@ -496,6 +496,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** An unlocked settings drawer owns its own Android window. Never treat a child
+     * prompt, PIN entry or a covered dashboard as a focused settings session. */
+    private fun maintenanceFocused(command: Command): Boolean {
+        if (!device.showing) return hasWindowFocus()
+        when (command) {
+            Command.BRIGHTNESS, Command.VOLUME, Command.KEEP_AWAKE, Command.BROWSER_RECOVERY,
+            Command.OVERNIGHT_ON, Command.OVERNIGHT_OFF -> Unit
+            else -> return false
+        }
+        val page = web ?: return false
+        val address = Dashboard.parse(page.url.orEmpty()) ?: return false
+        val lock = getSystemService(KeyguardManager::class.java)
+        return device.settingsFocused && protection.pin.verifier.enabled && !protection.pin.showing &&
+            !isFinishing && !isDestroyed && !isChangingConfigurations && !isInMultiWindowMode &&
+            !isInPictureInPictureMode && !lock.isDeviceLocked && !lock.isKeyguardLocked &&
+            getSystemService(PowerManager::class.java).isInteractive && !screen.covered &&
+            !ui.loading.isVisible && issue == null && authenticatedPage === page && page.isShown &&
+            surface?.dashboardVisible == true && address.origin == selected?.origin &&
+            !address.path.startsWith("/auth", ignoreCase = true)
+    }
+
     private fun maintenance(request: Request, source: Dashboard): Outcome {
         val current = web ?: return Outcome.BUSY
         val saved = config ?: return Outcome.DENIED
@@ -503,13 +524,19 @@ class MainActivity : AppCompatActivity() {
         if (!inKiosk || !saved.controlsEnabled || !request.allowed(saved) ||
             !saved.allowsDelivery(network, source) ||
             source.local && !canReachLocalHomes() ||
-            setup.active || showingOffline || device.showing || protection.pin.showing ||
-            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus() ||
+            setup.active || showingOffline || protection.pin.showing ||
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !maintenanceFocused(request.command) ||
             saved.route(network)?.origin != selected?.origin) return Outcome.DENIED
-        return when (request.command) {
+        val result = when (request.command) {
             Command.RESTART -> {
-                if (protection.locked) return Outcome.UNSUPPORTED
-                startActivity(Intent.makeRestartActivityTask(componentName))
+                val lock = protection.lock
+                if (lock.pinned) return Outcome.UNSUPPORTED
+                if (protection.locked) {
+                    // CLEAR_TASK would remove the protected root. Rebuild View and its
+                    // WebView inside the same verified, View-owned lock task instead.
+                    if (!lock.remoteReady) return Outcome.UNSUPPORTED
+                    recreate()
+                } else startActivity(Intent.makeRestartActivityTask(componentName))
                 Outcome.REQUESTED
             }
             Command.CLEAR_CACHE -> {
@@ -539,6 +566,8 @@ class MainActivity : AppCompatActivity() {
             Command.VOLUME -> device.levels.apply(request.channel ?: return Outcome.DENIED,
                 request.value ?: return Outcome.DENIED)
         }
+        if (result == Outcome.APPLIED) device.refreshSettings()
+        return result
     }
 
     private fun checkRoute() {
