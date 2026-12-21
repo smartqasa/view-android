@@ -10,8 +10,8 @@ android {
         applicationId = "com.smartqasa.view"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.1.0-beta.8"
+        versionCode = 12
+        versionName = "0.1.0-beta.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
