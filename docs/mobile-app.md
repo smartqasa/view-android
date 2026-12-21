@@ -10,6 +10,10 @@ Standard dashboards and **View settings** work without registration on a home wi
 
 The new registration appears under **SmartQasa View** only. Home Assistant identifies each installation by its public key, so two tablets with the same name and account remain separate. A private key stays in Android Keystore for this installation and saved home. Each connection proves possession of the key over the authenticated Home Assistant WebSocket.
 
+**Device info** can show the installed View version even when **Share with this home** is off. When the integration advertises `installed_app_version` in its v1 challenge, View includes the running build’s `app_version` on the existing authenticated open, for both subscription and report connections. This works after upgrades and rollbacks. It adds no connection or background task. The Android version is sent only during registration. Older integrations receive the original reconnect request.
+
+The installed version sensor still depends on optional status reports. A home cannot learn about an offline update until the app connects again.
+
 View leaves older Mobile App entries alone. Existing Mobile App scripts and blueprints do not control this client. Use the new View device's entities for any automations you want to migrate. Check those automations before manually retiring an old entry. Leave unrelated phones and Companion registrations in place.
 
 To disconnect a device, remove its entry in the SmartQasa View integration. It will stay removed after a restart. **Register device** deliberately creates a fresh registration after removal, with fresh permissions. Removing a registration leaves the Home Assistant dashboard session intact. Revoke that session separately in Home Assistant to end dashboard access.

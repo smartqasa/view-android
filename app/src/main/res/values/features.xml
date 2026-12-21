@@ -15,7 +15,7 @@
     <string name="assist_says">Assist · %1$s</string>
     <string name="reconnect">To use this feature, connect again through View settings. Your current home is still saved.</string>
     <string name="reports">Share device status with this home</string>
-    <string name="report_detail">Optional. While the dashboard is active, View sends battery level, charging, screen activity, display mode, check-in time and whether remote maintenance and dashboard capture are enabled. Remote volume or display adds those settings if enabled. Reports contain no images. Turning them off disables capture and pauses remote administration. Finder can still work.</string>
+    <string name="report_detail">Optional. While the dashboard is active, View reports the app version, battery level, charging, screen activity, display mode, check-in time and whether remote maintenance and dashboard capture are enabled. Remote volume or display adds those settings if enabled. Reports contain no images. Turning them off disables capture and pauses remote administration. Finder can still work.\n\nEven with sharing off, compatible homes receive the installed app version when View reconnects.</string>
     <string name="register_device">Register device</string>
     <string name="register_with_status">Register and share status</string>
     <string name="no_view">SmartQasa View integration needed</string>

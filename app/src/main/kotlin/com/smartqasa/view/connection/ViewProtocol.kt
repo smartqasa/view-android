@@ -86,7 +86,7 @@ internal class DeviceIdentity(private val pair: KeyPair) {
     }
 }
 
-/** One authenticated socket, one device, one sequence. Only setup supplies enrollment metadata. */
+/** One authenticated socket, one device, one sequence. Only setup can enroll a device. */
 internal class ViewProtocol(val wire: ChannelIO) {
     private var sequence = 0
     var supportsPermissions = false
@@ -127,7 +127,10 @@ internal class ViewProtocol(val wire: ChannelIO) {
             fields.put("name", name).put("manufacturer", Build.MANUFACTURER.deviceField())
                 .put("model", Build.MODEL.deviceField()).put("platform", "Android")
                 .put("os_version", Build.VERSION.RELEASE.deviceField())
-                .put("app_version", BuildConfig.VERSION_NAME.deviceField())
+        }
+        // Older homes accept app_version only during enrollment. Check each socket's challenge.
+        if (name != null || challenge.advertises("installed_app_version")) {
+            fields.put("app_version", BuildConfig.VERSION_NAME)
         }
         val result = request("open", fields)
         if (result.opt("install_id") != identity.id) throw ViewFailure(ViewError.AUTHORIZATION)

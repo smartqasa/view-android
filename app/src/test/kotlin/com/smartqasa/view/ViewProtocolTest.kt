@@ -18,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import com.smartqasa.view.mobile.Gate
 import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.mobile.Status
+import com.smartqasa.view.mobile.wantsDelivery
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.json.JSONArray
@@ -80,7 +81,7 @@ class ViewProtocolTest {
         }
     }
 
-    @Test fun signedOpeningUsesDistinctPurposesAndOnlyExplicitEnrollmentSendsMetadata() = runBlocking {
+    @Test fun legacyServerGetsVersionAndDeviceDetailsOnlyOnExplicitEnrollment() = runBlocking {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
         val key = DeviceIdentity(pair)
         assertTrue(key.id.matches(Regex("[0-9a-f]{64}")))
@@ -106,6 +107,7 @@ class ViewProtocolTest {
             assertFalse(open.getBoolean("subscribe"))
             for (field in listOf("name", "manufacturer", "platform", "model", "os_version", "app_version"))
                 assertEquals(enroll, open.has(field))
+            if (enroll) assertEquals(BuildConfig.VERSION_NAME, open.getString("app_version"))
             assertContentEquals(pair.public.encoded, Base64.getDecoder().decode(open.getString("public_key")))
             val purpose = if (enroll) "enroll" else "open"
             assertTrue(Signature.getInstance("SHA256withECDSA").run {
@@ -119,39 +121,79 @@ class ViewProtocolTest {
         }
     }
 
-    @Test fun permissionsAreNegotiatedOnlyForSupportedDeliverySubscriptions() = runBlocking {
+    private class OpenWire(
+        val installId: String, val features: JSONArray, val rejection: String? = null,
+    ) : ChannelIO {
+        val sent = mutableListOf<JSONObject>()
+        override fun close() = Unit
+        override fun binary(data: ByteArray) = error("Unexpected binary")
+        override fun send(message: JSONObject) { sent.add(message) }
+        override suspend fun read() = JSONObject().put("type", "result").put("id", sent.size).apply {
+            if (sent.size == 2 && rejection != null) {
+                put("success", false).put("error", JSONObject().put("code", rejection))
+            } else {
+                put("success", true).put("result", JSONObject().put("features", features).apply {
+                    if (sent.size == 1) put("nonce", "ab".repeat(32)) else put("install_id", installId)
+                })
+            }
+        }
+    }
+
+    @Test fun registeredReconnectOnlyAddsTheRunningVersionWhenAdvertised() = runBlocking {
         val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
             initialize(ECGenParameterSpec("secp256r1"))
         }.generateKeyPair())
-        for (supported in listOf(false, true)) for (subscribe in listOf(false, true)) {
-            val sent = mutableListOf<JSONObject>()
-            val features = JSONArray().put("kiosk_protection")
+        store.save(Configuration(site, DisplayMode(Product.kiosk), "credential", installId = key.id))
+        val home = checkNotNull(store.read())
+        assertTrue(home.registered && !home.reports && !home.shareLocation)
+        assertTrue(home.wantsDelivery(true, false, false, false))
+        assertFalse(home.wantsDelivery(false, true, false, false))
+
+        // The same installed identity may reconnect to a server that upgraded or rolled back.
+        for (version in listOf(true, false)) for (supported in listOf(false, true)) for (subscribe in listOf(false, true)) {
+            val features = JSONArray().put("kiosk_protection").put("unknown_feature")
             if (supported) features.put("device_permissions")
-            val protocol = ViewProtocol(object : ChannelIO {
-                override fun close() = Unit
-                override fun binary(data: ByteArray) = error("Unexpected binary")
-                override fun send(message: JSONObject) { sent.add(message) }
-                override suspend fun read() = JSONObject().put("type", "result").put("success", true)
-                    .put("id", sent.size).put("result", JSONObject().put("features", features).apply {
-                        if (sent.size == 1) put("nonce", "ab".repeat(32)) else put("install_id", key.id)
-                    })
-            })
+            if (version) features.put("installed_app_version")
+            val wire = OpenWire(key.id, features)
+            val protocol = ViewProtocol(wire)
             protocol.open(key, subscribe) {
                 assertTrue(supported && subscribe)
                 com.smartqasa.view.mobile.DevicePermissions(finder = true)
             }
             assertEquals(supported && subscribe, protocol.supportsPermissions)
             assertEquals(subscribe, protocol.supportsProtection)
-            assertFalse(sent.first().has("permissions"))
-            val open = sent.last()
-            assertFalse(open.has("device_permissions"))
-            assertEquals(supported && subscribe, open.has("permissions"))
+            assertEquals(listOf("challenge", "open").map { VIEW_API + it }, wire.sent.map { it.getString("type") })
+            assertEquals(setOf("id", "type"), wire.sent.first().keys().asSequence().toSet())
+            val open = wire.sent.last()
+            val expected = mutableSetOf("id", "type", "public_key", "signature", "enroll", "subscribe")
+            if (version) expected.add("app_version")
+            if (supported && subscribe) expected.add("permissions")
+            assertEquals(expected.toSet(), open.keys().asSequence().toSet())
+            assertFalse(open.getBoolean("enroll"))
+            assertEquals(subscribe, open.getBoolean("subscribe"))
+            if (version) assertEquals(BuildConfig.VERSION_NAME, open.get("app_version"))
             if (supported && subscribe) {
                 val grants = open.getJSONObject("permissions")
                 assertEquals(2, grants.length())
                 assertEquals(true, grants.get("finder"))
                 assertEquals(false, grants.get("reboot"))
             }
+        }
+        assertFalse(checkNotNull(store.read()).reports)
+    }
+
+    @Test fun versionRefreshNeverEnrollsOrSubscribesOnRejectedOpens() = runBlocking {
+        val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair())
+        val features = JSONArray().put("installed_app_version")
+        for (wire in listOf(OpenWire(key.id, features, "revoked"), OpenWire("different", features))) {
+            val protocol = ViewProtocol(wire)
+            val failure = assertFailsWith<ViewFailure> { protocol.open(key, subscribe = true) }
+            assertEquals(if (wire.rejection == null) ViewError.AUTHORIZATION else ViewError.REVOKED, failure.reason)
+            assertEquals(0, protocol.subscription)
+            assertEquals(2, wire.sent.size)
+            assertFalse(wire.sent.last().getBoolean("enroll"))
         }
     }
 
