@@ -45,6 +45,15 @@ class ViewTest {
 
     private fun MainActivity.tap(id: Int) { findViewById<View>(id).performClick() }
 
+    @Test fun kioskRelaunchWithoutASystemSplashLeavesTheDashboardUncovered() {
+        store.save(Configuration(home, DisplayMode(kiosk = true)))
+        val activity = launch()
+        // A package replacement can resume the existing task without delivering a splash exit.
+        val content = activity.findViewById<ViewGroup>(android.R.id.content)
+        assertEquals(1, content.childCount)
+        assertEquals(activity.findViewById<View>(R.id.swipeDashboard), content.getChildAt(0))
+    }
+
     private fun manual(): MainActivity {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         return launch().apply {

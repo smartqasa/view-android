@@ -21,15 +21,17 @@ import kotlin.math.min
 /** A skippable overlay. Setup or the dashboard starts immediately underneath it. */
 fun Activity.showLaunchBrand(splash: SplashScreen) {
     if (!ValueAnimator.areAnimatorsEnabled()) return
-    val content = findViewById<ViewGroup>(android.R.id.content)
-    val brand = LaunchBrand(this)
-    content.addView(brand)
-    brand.setOnClickListener { content.removeView(brand) }
+    // Android can resume the kiosk after package replacement without a splash exit.
+    // Only cover the dashboard when we can start the animation immediately.
     splash.setOnExitAnimationListener {
         it.remove()
-        brand.postOnAnimation {
-            if (brand.isAttachedToWindow) brand.play { content.removeView(brand) }
-        }
+        if (isFinishing || isDestroyed) return@setOnExitAnimationListener
+        val content = findViewById<ViewGroup>(android.R.id.content)
+        if (!content.isAttachedToWindow) return@setOnExitAnimationListener
+        val brand = LaunchBrand(this)
+        content.addView(brand)
+        brand.setOnClickListener { content.removeView(brand) }
+        brand.play { content.removeView(brand) }
     }
 }
 
