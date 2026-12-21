@@ -24,6 +24,7 @@ internal class DashboardSurface(
     private val ready: () -> Unit,
     private val failed: () -> Unit,
     private val availabilityChanged: () -> Unit = {},
+    private val power: DashPower? = null,
 ) {
     var dashboardVisible = false
         private set(value) {
@@ -43,6 +44,13 @@ internal class DashboardSurface(
     val engaged get() = requested || closing
 
     fun stop() {
+        power?.stop()
+        cancelWatch()
+    }
+
+    fun powerChanged() { power?.changed() }
+
+    private fun cancelWatch() {
         watch?.cancel()
         watch = null
         if (displayed) reveal(false)
@@ -58,24 +66,34 @@ internal class DashboardSurface(
 
     // Wakes, route changes and page replacements cancel pending script and visual callbacks.
     fun refresh() {
-        stop()
+        cancelWatch()
+        if (!current()) power?.stop()
         if (!wantsSaver()) declined = false
         watch = scope.launch {
             val start = startedAt ?: now().also { startedAt = it }
             while (isActive && current()) {
                 val url = view.url.orEmpty()
                 if (Dashboard.parse(url)?.origin != site.origin) {
+                    power?.stop()
                     conceal()
                     return@launch
                 }
-                val state = evaluate(STATUS)
-                if (!isActive || !current()) return@launch
+                val result = evaluate(STATUS)
+                if (!isActive) return@launch
+                if (!current()) {
+                    power?.stop()
+                    return@launch
+                }
                 if (view.url != url) {
+                    power?.stop()
                     conceal()
                     continue
                 }
+                val state = stateOf(result)
+                val panel = state == READY || state == ACTIVE || state == COMMUNITY
+                power?.panel(panel, result?.startsWith("\"+") == true)
                 val time = now()
-                dashboardVisible = state == READY || state == ACTIVE || state == OTHER
+                dashboardVisible = panel || state == OTHER
                 val want = wantsSaver()
                 val unavailable = state == OFFLINE || state == STARTING && (initialized || time - start > 18_000)
                 if (unavailable) {
@@ -102,7 +120,7 @@ internal class DashboardSurface(
                     declined = want && !unavailable
                     evaluate(HIDE)
                 } else if (closing) {
-                    if ((state == READY || state == OTHER) && drawn() && current() && view.url == url) {
+                    if ((state == READY || state == OTHER || state == COMMUNITY) && drawn() && current() && view.url == url) {
                         closing = false
                         settled()
                     } else if (time - changedAt > 3_000) {
@@ -115,7 +133,7 @@ internal class DashboardSurface(
                     requested = true
                     evaluate(SHOW)
                 } else if (requested && !displayed && state == ACTIVE && drawn() &&
-                    canShow(url) && evaluate(STATUS) == ACTIVE && canShow(url)) {
+                    canShow(url) && stateOf(evaluate(STATUS)) == ACTIVE && canShow(url)) {
                     displayed = true
                     reveal(true)
                 } else if (displayed && state != ACTIVE) {
@@ -127,6 +145,7 @@ internal class DashboardSurface(
                     else -> 2_000L
                 })
             }
+            if (isActive) power?.stop()
         }
     }
 
@@ -161,6 +180,11 @@ internal class DashboardSurface(
         private const val READY = "\"ready\""
         private const val ACTIVE = "\"active\""
         private const val OTHER = "\"other\""
+        private const val COMMUNITY = "\"community\""
+
+        // Existing liveness checks also notice a new panel or cleared snapshot.
+        // No extra timer or status request, and no battery values read back.
+        private fun stateOf(result: String?) = result?.replaceFirst("\"+", "\"")
 
         // Fixed main-frame expressions. Only a state label leaves the renderer. No native
         // object, URL, registration data, or credentials are provided to dashboard code.
@@ -179,10 +203,11 @@ internal class DashboardSurface(
             if (!hass?.user) return host.shadowRoot?.querySelector('ha-authorize,ha-auth-flow') ? 'private' : 'starting';
             try {
                 const s = saver?.status?.();
-                if (s?.version === 1 && typeof s.connected === 'boolean' &&
-                    typeof s.active === 'boolean' && typeof s.supported === 'boolean') {
+                if (s?.version === 1 && typeof s.connected === 'boolean') {
                     if (!s.connected) return 'offline';
-                    if (s.supported && typeof saver.setActive === 'function') return s.active ? 'active' : 'ready';
+                    const panel = s.supported === true && typeof s.active === 'boolean' && typeof saver.setActive === 'function'
+                        ? (s.active ? 'active' : 'ready') : 'community';
+                    return (window.smartqasaViewPowerV1 == null ? '' : '+') + panel;
                 }
             } catch (_) {}
             return 'other';

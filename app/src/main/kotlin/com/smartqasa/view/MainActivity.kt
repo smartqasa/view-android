@@ -26,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.browser.DashboardClient
 import com.smartqasa.view.browser.DashboardSurface
+import com.smartqasa.view.browser.DashPower
 import com.smartqasa.view.browser.OfflinePanel
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.browser.BrowserRecovery
@@ -94,6 +95,7 @@ class MainActivity : AppCompatActivity() {
     }
     private var config: Configuration? = null
     private var web: WebView? = null
+    private var authenticatedPage: WebView? = null
     private var surface: DashboardSurface? = null
     private var offlinePanel: OfflinePanel? = null
     private val showingOffline get() = ui.problem.isVisible && offlinePanel?.isVisible == true
@@ -106,7 +108,7 @@ class MainActivity : AppCompatActivity() {
     }
     private var wakeGesture = false
     private val inKiosk get() = config?.display?.kiosk == true
-    private val power = TabletPower(this) {
+    private val power = TabletPower(this, changed = { surface?.powerChanged() }) {
         inKiosk && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
             !setup.active && !device.showing && !protection.pin.showing && screen.state != "Blank" &&
             (showingOffline || screen.covered || surface?.dashboardVisible == true)
@@ -358,6 +360,7 @@ class MainActivity : AppCompatActivity() {
         if (saved.credential != null) {
             FrontendAuth.install(view, lifecycleScope, saved, home, routes,
                 current = { web === view && routes.resolve(saved)?.origin == home.origin },
+                authenticated = { authenticatedPage = view },
                 problem = ::showProblem,
                 showAssist = ::openHomeAssist,
                 showSettings = {
@@ -398,6 +401,17 @@ class MainActivity : AppCompatActivity() {
             },
             failed = { if (web === view) showProblem(Problem.SERVER) },
             availabilityChanged = { ui.root.post(power::refresh) },
+            power = if (Product.kiosk && inKiosk && !saved.credential.isNullOrEmpty()) {
+                DashPower(view, home, { power.reading }) {
+                    val live = config
+                    web === view && authenticatedPage === view && live != null &&
+                        !setup.active && !showingOffline && inKiosk && live.credential == saved.credential &&
+                        live.dashboard.origin == saved.dashboard.origin &&
+                        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                        DashPower.approved(live, home, routes.currentFor(live.network)) &&
+                        (!home.local || canReachLocalHomes())
+                }
+            } else null,
         )
         surface = page
         page.refresh()
@@ -714,6 +728,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun forgetSurface() {
+        authenticatedPage = null
         surface?.stop()
         surface = null
         screen.revealDash(false)

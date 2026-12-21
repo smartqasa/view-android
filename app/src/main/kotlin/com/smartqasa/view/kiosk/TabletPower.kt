@@ -38,13 +38,15 @@ internal data class TabletBattery(val percent: Int?, val plugged: Boolean, val l
 /** Foreground tablet UI only. No alerts channel, registration or status reporting required. */
 internal class TabletPower(
     private val host: AppCompatActivity,
+    private val changed: () -> Unit = {},
     private val safe: () -> Boolean,
 ) {
-    private var reading: TabletBattery? = null
+    var reading: TabletBattery? = null
+        private set
     private var dialog: AlertDialog? = null
     private var listening = false
     var warned = false
-    private val changed = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+    private val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!listening) return
@@ -61,12 +63,12 @@ internal class TabletPower(
         }
     }
 
-    private fun sticky() = host.registerReceiver(null, changed)
+    private fun sticky() = host.registerReceiver(null, batteryFilter)
 
     fun start() {
         if (!Product.kiosk || listening) return
         listening = true
-        val filter = IntentFilter(changed).apply {
+        val filter = IntentFilter(batteryFilter).apply {
             addAction(Intent.ACTION_BATTERY_LOW)
             addAction(Intent.ACTION_BATTERY_OKAY)
             addAction(Intent.ACTION_POWER_CONNECTED)
@@ -84,7 +86,10 @@ internal class TabletPower(
 
     internal fun update(next: TabletBattery?) {
         if (next?.plugged == true || next?.low == false) warned = false
-        reading = next
+        if (reading != next) {
+            reading = next
+            changed()
+        }
         refresh()
     }
 

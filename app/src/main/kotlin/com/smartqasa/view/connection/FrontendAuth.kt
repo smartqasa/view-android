@@ -103,7 +103,7 @@ object FrontendAuth {
     internal fun install(
         view: WebView, scope: CoroutineScope, config: Configuration, site: Dashboard, routes: HomeRoutes,
         current: () -> Boolean, problem: (Problem) -> Unit, signedOut: () -> Unit,
-        showAssist: (String?) -> Unit, showSettings: () -> Unit,
+        showAssist: (String?) -> Unit, showSettings: () -> Unit, authenticated: () -> Unit,
     ) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -144,6 +144,7 @@ object FrontendAuth {
                 when {
                     result.isFailure -> problem(checkNotNull(result.exceptionOrNull()).asProblem())
                     revoke -> signedOut()
+                    else -> authenticated()
                 }
             }
         }
