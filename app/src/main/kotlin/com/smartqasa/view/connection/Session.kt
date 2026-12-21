@@ -26,10 +26,11 @@ internal class Session private constructor(val config: Configuration, val site: 
     companion object {
         fun guarded(config: Configuration, site: Dashboard, guard: () -> Unit) = Session(config, site, guard)
 
-        fun forDelivery(routes: HomeRoutes, config: Configuration, site: Dashboard, guard: () -> Unit) =
+        fun forDelivery(routes: HomeRoutes, config: Configuration, site: Dashboard,
+            legacyServer: Boolean = false, guard: () -> Unit) =
             Session(config, site) {
                 guard()
-                if (config.manageApps && !site.usesHttp) routes.checkSecureControl(config, site)
+                if (config.manageApps && !site.usesHttp) routes.checkSecureControl(config, site, legacyServer)
                 else routes.check(config, site, push = !config.foregroundTextOnly)
             }
 

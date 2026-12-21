@@ -50,8 +50,8 @@ internal class HomeRoutes(
         if (site.local && !app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
     }
 
-    fun checkSecureControl(saved: Configuration, site: Dashboard) {
-        if (!saved.manageApps || site.usesHttp || saved.controlRoute(currentFor(saved.network))?.origin != site.origin)
+    fun checkSecureControl(saved: Configuration, site: Dashboard, legacyServer: Boolean) {
+        if (site.usesHttp || saved.appRoute(currentFor(saved.network), legacyServer)?.origin != site.origin)
             throw ConnectionFailure(Problem.NETWORK)
         if (site.local && !app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
     }

@@ -48,16 +48,22 @@ private fun fingerprint(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
 internal class DeviceIdentity(private val pair: KeyPair) {
     val id = fingerprint(pair.public.encoded)
 
+    private fun sign(content: String) = Signature.getInstance("SHA256withECDSA").run {
+        initSign(pair.private)
+        update(content.toByteArray(Charsets.UTF_8))
+        Base64.getEncoder().encodeToString(sign())
+    }
+
+    fun signAppRequest(nonce: String, body: String): String {
+        require(nonce.matches(Regex("[a-f0-9]{64}")))
+        return sign("smartqasa_view/v1:apps:request:$nonce:$id:$body")
+    }
+
     fun proof(nonce: String, enroll: Boolean): JSONObject {
         require(nonce.matches(Regex("[a-f0-9]{64}")))
         val purpose = if (enroll) "enroll" else "open"
-        val signature = Signature.getInstance("SHA256withECDSA").run {
-            initSign(pair.private)
-            update("smartqasa_view/v1:$nonce:$purpose".toByteArray(Charsets.UTF_8))
-            sign()
-        }
         return JSONObject().put("public_key", Base64.getEncoder().encodeToString(pair.public.encoded))
-            .put("signature", Base64.getEncoder().encodeToString(signature)).put("enroll", enroll)
+            .put("signature", sign("smartqasa_view/v1:$nonce:$purpose")).put("enroll", enroll)
     }
 
     companion object {
@@ -86,6 +92,8 @@ internal class DeviceIdentity(private val pair: KeyPair) {
     }
 }
 
+internal class LocalAppChallenge(val device: DeviceIdentity, val nonce: String, val homeKey: String)
+
 /** One authenticated socket, one device, one sequence. Only setup can enroll a device. */
 internal class ViewProtocol(val wire: ChannelIO) {
     private var sequence = 0
@@ -98,6 +106,8 @@ internal class ViewProtocol(val wire: ChannelIO) {
         private set
     private var negotiated: Set<String> = emptySet()
     fun offered(feature: String) = supportsPermissions && subscription > 0 && feature in negotiated
+    var localAppChallenge: LocalAppChallenge? = null
+        private set
 
     var subscription = 0
         private set
@@ -151,6 +161,11 @@ internal class ViewProtocol(val wire: ChannelIO) {
             supportsProtection = result.advertises("kiosk_protection")
             supportsPermissions = negotiate && result.advertises("device_permissions")
             if (negotiate && !supportsPermissions) throw ViewFailure(ViewError.INVALID)
+            if (offered("managed_apps_lan_v1")) {
+                (challenge.opt("apps_key") as? String)?.let {
+                    localAppChallenge = LocalAppChallenge(identity, nonce, it)
+                }
+            }
         }
     }
 

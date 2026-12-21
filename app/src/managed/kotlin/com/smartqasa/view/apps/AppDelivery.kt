@@ -8,7 +8,10 @@ import com.smartqasa.view.Configuration
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.connection.ViewProtocol
 import com.smartqasa.view.mobile.DeliveryExtension
+import java.security.MessageDigest
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /** One signed foreground subscription. Invitations and all responses die with this object. */
@@ -16,7 +19,9 @@ import org.json.JSONObject
 private class AppSession(
     private val scope: CoroutineScope, private val context: Context, private val protocol: ViewProtocol,
     private val session: Session, private val read: () -> Configuration, private val interactive: () -> Boolean,
+    private val local: LocalAppChannel?,
 ) : DeliveryExtension {
+    private val requests = Mutex()
     private val pending = mutableMapOf<Int, CompletableDeferred<JSONObject>>()
     private val seen = linkedSetOf<String>()
     private val work = PackageWork(context)
@@ -34,37 +39,57 @@ private class AppSession(
     private var ready = false
     private var renewed = 0L
     private val lease = scope.launch(start = CoroutineStart.LAZY) {
-        while (isActive && allowed()) {
-            call("apk_state", JSONObject().put("enabled", true), empty = true)
-            if (removal) call("apk_removal_state", JSONObject().put("enabled", true), empty = true)
-            renewed = SystemClock.elapsedRealtime()
-            ready = true
-            delay(240_000)
+        try {
+            while (isActive && allowed()) {
+                call("apk_state", JSONObject().put("enabled", true), empty = true)
+                if (!ready) local?.pin()
+                if (removal) call("apk_removal_state", JSONObject().put("enabled", true), empty = true)
+                renewed = SystemClock.elapsedRealtime()
+                ready = true
+                delay(240_000)
+            }
+        } catch (e: Exception) {
+            // A rejected local extension must not interrupt ordinary controls on the socket.
+            if (local == null || e is CancellationException) throw e
+        } finally {
+            close()
         }
-        close()
     }
 
     // A connection change can close the lease synchronously before its first send.
     init { lease.start() }
 
-    private fun allowed() = !closed && scope.isActive && !session.site.usesHttp && owner(context) &&
+    private fun allowed() = !closed && scope.isActive && owner(context) &&
         runCatching {
             session.checkRoute()
             val home = read()
-            home.manageApps && home.registered && home.sameDelivery(session.config)
+            home.manageApps && home.registered && home.sameDelivery(session.config) &&
+                (!session.site.usesHttp || local != null && home.localApps)
         }.getOrDefault(false)
 
     private fun active(id: String) = ready && requestId == id && currentJob?.isActive == true &&
         SystemClock.elapsedRealtime() - renewed < 420_000 && interactive() && allowed()
 
-    private suspend fun call(command: String, fields: JSONObject, empty: Boolean = false): JSONObject {
+    private suspend fun call(command: String, fields: JSONObject, empty: Boolean = false): JSONObject =
+        requests.withLock { exchange(command, fields, empty) }
+
+    private suspend fun exchange(command: String, fields: JSONObject, empty: Boolean): JSONObject {
         currentCoroutineContext().ensureActive()
         requireApk(allowed(), "denied")
-        val index = protocol.send(command, fields)
+        val signed = local?.let { withContext(Dispatchers.IO) { it.request(command, fields) } }
+        requireApk(allowed(), "denied")
+        val index = if (signed != null) protocol.send("apk_local", signed.fields) else protocol.send(command, fields)
         val ack = CompletableDeferred<JSONObject>()
         pending[index] = ack
         val response = try { withTimeout(12_000) { ack.await() } } finally { pending.remove(index) }
         requireApk(response.opt("success") == true && allowed(), "denied")
+        if (local != null) {
+            val envelope = response.optJSONObject("result") ?: throw Refusal("denied")
+            val body = local.verify(checkNotNull(signed), envelope)
+            if (!empty) return JSONObject(body)
+            requireApk(body == "null", "denied")
+            return JSONObject()
+        }
         if (empty) {
             requireApk(response.isNull("result"))
             return JSONObject()
@@ -191,11 +216,21 @@ private class AppSession(
                 val items = withContext(Dispatchers.IO) { work.list() }
                 val list = AppSelection(id, items, SystemClock.elapsedRealtime())
                 requireApk(live(), "denied")
-                protocol.wire.binary(list.frame(handler))
+                val frame = list.frame(handler)
+                val fields = request(id).put("stage", "listed")
+                if (local != null) {
+                    // The frame begins with a handler byte and a 32-byte request ID.
+                    val hash = MessageDigest.getInstance("SHA-256").run {
+                        update(frame, 33, frame.size - 33)
+                        digest().toHexString()
+                    }
+                    fields.put("list_sha256", hash)
+                }
+                protocol.wire.binary(frame)
                 selection = list
                 expiry = scope.launch { delay(120_000L); if (selection === list) forget() }
                 try {
-                    call("apk_removal_result", request(id).put("stage", "listed"), empty = true)
+                    call("apk_removal_result", fields, empty = true)
                 } catch (error: Exception) {
                     if (selection === list) forget()
                     throw error
@@ -224,8 +259,9 @@ private class AppSession(
 
     override fun close() {
         if (closed) return
-        if (ready) runCatching { protocol.send("apk_state", JSONObject().put("enabled", false)) }
-        if (ready && removal) runCatching { protocol.send("apk_removal_state", JSONObject().put("enabled", false)) }
+        // Closing the subscription withdraws the LAN lease. Never send a plain command on HTTP.
+        if (ready && local == null) runCatching { protocol.send("apk_state", JSONObject().put("enabled", false)) }
+        if (ready && local == null && removal) runCatching { protocol.send("apk_removal_state", JSONObject().put("enabled", false)) }
         forget()
         closed = true
         ready = false
@@ -240,7 +276,15 @@ internal object AppDelivery {
     fun attach(scope: CoroutineScope, context: Context, protocol: ViewProtocol, session: Session,
         read: () -> Configuration, interactive: () -> Boolean): DeliveryExtension? {
         if (Build.VERSION.SDK_INT < 31 || !owner(context) || !protocol.offered("managed_apks") ||
-            session.site.usesHttp || !session.config.manageApps || !read().sameDelivery(session.config)) return null
-        return AppSession(scope, context, protocol, session, read, interactive)
+            !session.config.manageApps || !read().sameDelivery(session.config)) return null
+        val local = if (session.site.usesHttp) {
+            if (!session.config.localApps) return null
+            val challenge = protocol.localAppChallenge ?: return null
+            val id = session.config.installId ?: return null
+            runCatching {
+                LocalAppChannel(context.getSharedPreferences("app_home_keys", Context.MODE_PRIVATE), challenge, id)
+            }.getOrNull() ?: return null
+        } else null
+        return AppSession(scope, context, protocol, session, read, interactive, local)
     }
 }

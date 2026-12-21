@@ -102,15 +102,17 @@ internal object Delivery {
             val owner = coroutineContext.job
             var backoff = 2_000L
             var localUntil = 0L
+            var legacyServer = false
             while (isActive) {
                 val saved = store.read() ?: return@launch
                 if (!interested(saved)) return@launch
                 val network = routes.activeNetwork
                 val normal = routes.resolve(saved, push = !saved.foregroundTextOnly)
-                val secure = if (client != null && saved.manageApps) saved.controlRoute(routes.currentFor(saved.network)) else null
-                val alternate = secure != null && normal?.usesHttp == true && saved.localAccess
+                val apps = if (client != null && saved.manageApps)
+                    saved.appRoute(routes.currentFor(saved.network), legacyServer) else null
+                val alternate = apps?.usesHttp == false && normal?.usesHttp == true && saved.localAccess
                 val local = alternate && android.os.SystemClock.elapsedRealtime() < localUntil
-                val site = if (local) normal else secure ?: normal
+                val site = if (local) normal else apps ?: normal
                 if (network == null || site == null || saved.foregroundTextOnly &&
                     saved.reportRoute(routes.currentFor(saved.network))?.origin != site.origin) {
                     delay(5_000)
@@ -126,9 +128,16 @@ internal object Delivery {
                     return live
                 }
                 fun permissions() = DevicePermissions.read(routes.app, current(), client != null, service != null)
-                val session = Session.forDelivery(routes, saved, site) { current() }
+                val session = Session.forDelivery(routes, saved, site, legacyServer) { current() }
                 try {
                     session.withDevice(routes.app, subscribe = true, permissions = ::permissions) { protocol ->
+                        // An older integration can manage apps only over HTTPS. Reopen once on the
+                        // paired route, never in response to a key mismatch or rejected LAN request.
+                        if (apps?.usesHttp == true && saved.secureHome && protocol.offered("managed_apks") &&
+                            !protocol.offered("managed_apps_lan_v1")) {
+                            legacyServer = true
+                            return@withDevice
+                        }
                         val push = PushChannel(protocol, eligible = {
                             session.checkRoute()
                             client?.eligible(current()) == true
@@ -138,7 +147,7 @@ internal object Delivery {
                         connected = saved.deliveryEnabled
                         if (connected) service?.state(true)
                         coroutineScope {
-                            val packages = if (client != null && !site.usesHttp && saved.manageApps)
+                            val packages = if (client != null && apps != null && !local)
                                 com.smartqasa.view.apps.AppDelivery.attach(this, routes.app, protocol, session, ::current, client::interactive)
                             else null
                             extension = packages

@@ -51,4 +51,42 @@ class AppConsentTest {
         }
         assertEquals(!Product.managed, home.sameDelivery(allowed))
     }
+
+    @Test fun localAccessAndManagementMustEachBeGrantedOnTheSameRegistration() {
+        val selected = Configuration(lan, DisplayMode(kiosk = true), "token", network = wifi, installId = "id")
+        assertFalse(selected.copy(manageApps = true).manageApps)
+        val trusted = selected.copy(localAccess = true)
+        assertNull(trusted.appRoute(wifi))
+        val granted = trusted.copy(manageApps = true)
+        assertEquals(Product.managed, granted.localApps)
+        assertEquals(Product.managed, granted.manageApps)
+        assertEquals(if (Product.managed) lan.origin else null, granted.appRoute(wifi)?.origin)
+        assertNull(granted.appRoute(wifi, legacyServer = true))
+        assertFalse(granted.reports || granted.shareLocation || granted.controlsEnabled)
+        assertNull(granted.appRoute(null))
+        assertNull(granted.appRoute(wifi + "Guest"))
+        for (revoked in listOf(granted.copy(credential = "changed"), granted.copy(installId = "new"),
+            granted.copy(localAccess = false), granted.copy(network = HomeNetwork.LESS_SECURE),
+            granted.copy(network = null), granted.copy(dashboard = secure), granted.copy(manageApps = false))) {
+            assertFalse(revoked.localApps || revoked.manageApps)
+            assertNull(revoked.appRoute(wifi))
+            assertFalse(revoked.copy(localAccess = true).localApps)
+        }
+    }
+
+    @Test fun olderHttpsOnlyGrantNeverAuthorizesLanOnItsOwn() {
+        val legacy = Configuration(secure, DisplayMode(kiosk = true), "token", network = wifi, installId = "id",
+            internalOrigin = lan.origin, localAccess = true, manageApps = true)
+        assertFalse(legacy.localApps)
+        assertEquals(if (Product.managed) secure.origin else null, legacy.appRoute(wifi)?.origin)
+        assertFalse(legacy.copy(localAccess = false).copy(localAccess = true).localApps)
+        val granted = legacy.copy(manageApps = false).copy(manageApps = true)
+        assertEquals(if (Product.managed) lan.origin else null, granted.appRoute(wifi)?.origin)
+        assertEquals(if (Product.managed) secure.origin else null, granted.appRoute(wifi, legacyServer = true)?.origin)
+        assertEquals(if (Product.managed) secure.origin else null, granted.appRoute(null)?.origin)
+        assertEquals(if (Product.managed) secure.origin else null, granted.copy(localAccess = false).appRoute(wifi)?.origin)
+        assertFalse(granted.copy(localAccess = false).copy(localAccess = true).localApps)
+        assertEquals(!Product.managed, legacy.sameDelivery(granted))
+        assertEquals(secure.origin, granted.controlRoute(wifi)?.origin) // Location retains the existing secure route.
+    }
 }

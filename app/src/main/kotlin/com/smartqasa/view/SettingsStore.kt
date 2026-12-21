@@ -35,6 +35,7 @@ class Configuration(
     remoteReboot: Boolean = false,
     pending: Set<ManagedGrant> = emptySet(),
     manageApps: Boolean = false,
+    localApps: Boolean = false,
 ) {
     fun copy(
         dashboard: Dashboard = this.dashboard,
@@ -72,7 +73,9 @@ class Configuration(
             remoteProtection && sameRoute && this.localAccess == localAccess,
             remoteReboot && sameRegistration,
             if (sameRoute && dashboard.url == this.dashboard.url) pending else emptySet(),
-            manageApps && sameRoute && remote == this.remote)
+            manageApps && sameRoute && remote == this.remote,
+            // Only the app management switch can extend a grant to an already approved LAN.
+            localApps || (!this.manageApps && manageApps && this.localAccess))
     }
 
     val needsSecurityChoice get() = dashboard.usesHttp && !HomeNetwork.hasSecurityChoice(network) && linkOrigin(remote) == null
@@ -87,7 +90,9 @@ class Configuration(
     // exception, existing HTTPS permission or old foreground text opt-in is never a grant.
     val localAccess = localAccess && registered && localHttp != null && HomeNetwork.trusted(network)
     val secureHome get() = registered && (!dashboard.usesHttp || linkOrigin(remote) != null)
-    val manageApps = Product.managed && display.kiosk && secureHome && manageApps
+    val manageApps = Product.managed && display.kiosk && manageApps &&
+        (secureHome || this.localAccess && localApps)
+    val localApps = this.manageApps && this.localAccess && localApps
     val deliveryEnabled get() = registered && (!httpOnly || localAccess)
     val foregroundTextOnly get() = registered && httpOnly && !localAccess
     // A change of Wi-Fi policy (or removing Link) must not carry enabled controls into
@@ -118,7 +123,7 @@ class Configuration(
     fun sameDelivery(other: Configuration) = dashboard.origin == other.dashboard.origin &&
         display.kiosk == other.display.kiosk && capture == other.capture && remoteProtection == other.remoteProtection &&
         internalOrigin == other.internalOrigin && remote == other.remote && network == other.network &&
-        manageApps == other.manageApps &&
+        manageApps == other.manageApps && localApps == other.localApps &&
         credential == other.credential && installId == other.installId && localAccess == other.localAccess
 
     fun route(current: String?): Dashboard? {
@@ -147,6 +152,13 @@ class Configuration(
 
     fun allowsDelivery(current: String?, site: Dashboard) = deliveryRoute(current)?.origin == site.origin ||
         manageApps && !site.usesHttp && controlRoute(current)?.origin == site.origin
+
+    /** Select the app route before connecting. A TLS failure never makes HTTP eligible. */
+    fun appRoute(current: String?, legacyServer: Boolean = false): Dashboard? = when {
+        !manageApps -> null
+        localApps && network == current && !legacyServer -> localHttp
+        else -> controlRoute(current)
+    }
 
     /** Choose before connecting. A failed HTTPS connection never authorizes a different route. */
     fun deliveryRoute(current: String?): Dashboard? {
@@ -203,7 +215,8 @@ class SettingsStore(context: Context) {
             id != null && prefs.getBoolean("remoteProtection", false), reboot,
             if (waiting == null || id == null) emptySet()
             else ManagedGrant.entries.filterTo(mutableSetOf()) { it.name in waiting },
-            id != null && prefs.getBoolean("manageApps", false) && ManagedDevice(app).isOwner())
+            id != null && prefs.getBoolean("manageApps", false) && ManagedDevice(app).isOwner(),
+            prefs.getBoolean("localApps", false))
     }
 
     internal fun revoked(id: String) = prefs.getBoolean("removed:$id", false)
@@ -234,6 +247,7 @@ class SettingsStore(context: Context) {
             putBoolean("dashboardCapture", config.capture)
             putBoolean("remoteProtection", config.remoteProtection)
             putBoolean("manageApps", config.manageApps)
+            putBoolean("localApps", config.localApps)
             putBoolean("kiosk", installation.getBoolean("kiosk", config.display.kiosk))
             putBoolean("awake", config.display.keepAwake)
             putInt("brightness", config.display.brightness)

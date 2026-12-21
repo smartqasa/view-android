@@ -86,7 +86,9 @@ During managed protection, Android 11 or newer temporarily permits only View and
 
 In **View Managed → View settings → Apps**, choose a local APK file or load a public HTTPS link. Check the app name, version and signing certificate, then choose **Install**. A local file opens Android’s picker. Use a web link while protection is on. Local package management needs Android 12 or later and Device Owner enrollment.
 
-For Home Assistant administrators, enable **Apps → Remote app management** once on that tablet. This grants install, update, on-demand listing and removal of eligible apps. It starts off. Use the signed SmartQasa View 0.4.0 or newer integration and an HTTPS connection to the registered home. An approved LAN HTTP dashboard can stay in place if the same home also has a paired secure route. View needs to be in front. Kiosk protection and the closed settings drawer can stay as they are. No status sharing or notifications are needed.
+To let Home Assistant administrators install, update, list and remove eligible apps, enable **Apps → Remote app management** on the tablet. Keep View in front. Kiosk protection and the closed settings drawer can stay as they are. No status sharing or notifications are needed.
+
+Use HTTPS with SmartQasa View 0.4.0 or later, or trusted local HTTP with 0.4.1 or later. On your selected network, turn on **Remote administration → Local HTTP access** before enabling **Apps → Remote app management**. If the latter was already on for HTTPS, switch it off and back on to include local access. View checks signed requests and replies and remembers the home’s key after the first successful exchange. Use only a trusted network. HTTP traffic is readable and the first connection must be trusted.
 
 In Home Assistant open **View apps**, select the tablet, paste the direct HTTPS APK link and choose **Install**. For removal, request the list, verify the app and tablet, then choose **Uninstall from tablet**. That action also removes the app’s data. The tablet never launches an app remotely. See the [tablet guide](docs/tablets.md) for limits.
 

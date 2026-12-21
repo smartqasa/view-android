@@ -109,10 +109,12 @@ internal class PackageControls(
         toggleRow(R.string.apk_remote, home.manageApps, R.id.remoteApps,
             when {
                 !home.registered -> R.string.apk_remote_missing
-                !home.secureHome -> R.string.apk_secure_needed
+                !home.secureHome && !home.localAccess -> R.string.apk_route_needed
+                home.localApps || home.localAccess && !home.manageApps -> R.string.apk_remote_local
+                home.localAccess -> R.string.apk_secure_grant
                 else -> R.string.apk_remote_summary
-            }, enabled = home.secureHome) {
-            if (eligible(home) && active() === page && home.secureHome) {
+            }, enabled = home.secureHome || home.localAccess) {
+            if (eligible(home) && active() === page && (home.secureHome || home.localAccess)) {
                 save(home.copy(manageApps = !home.manageApps))
                 refresh()
             }

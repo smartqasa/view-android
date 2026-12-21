@@ -202,4 +202,23 @@ class ManagedDefaultsTest {
         assertFalse(revoked.copy(localAccess = true).controlsEnabled)
         assertFalse(revoked.capture)
     }
+
+    @Test fun localAppGrantIsIndependentAndSurvivesOnlyWithinItsOwnerRegistration() {
+        provision()
+        val local = checkNotNull(Dashboard.forSetup("http://192.168.1.25/"))
+        val selected = fresh.copy(network = HomeNetwork.wifi("Lab"), internalOrigin = local.origin)
+        val approved = selected.copy(localAccess = true).copy(manageApps = true)
+        store.save(approved)
+        val restored = assertNotNull(store.read())
+        assertTrue(restored.localApps && restored.manageApps)
+        assertEquals(local.origin, restored.appRoute("wifi:Lab")?.origin)
+        assertEquals(site.origin, restored.appRoute("wifi:Other")?.origin)
+        app.getSharedPreferences("view", 0).edit().remove("localApps").commit()
+        val old = assertNotNull(store.read())
+        assertTrue(old.manageApps && old.localAccess && !old.localApps)
+        assertEquals(site.origin, old.appRoute("wifi:Lab")?.origin)
+        store.save(approved)
+        store.revoke("abc")
+        assertFalse(assertNotNull(store.read()).localApps)
+    }
 }
