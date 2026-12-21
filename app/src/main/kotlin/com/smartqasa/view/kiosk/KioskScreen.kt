@@ -29,7 +29,6 @@ import androidx.core.graphics.createBitmap
 import androidx.core.view.children
 import androidx.lifecycle.lifecycleScope
 import com.smartqasa.view.R
-import com.smartqasa.view.connection.Session
 import com.smartqasa.view.core.DisplayMode
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -42,14 +41,17 @@ internal val SharedPreferences.saverMinutes get() = getInt("minutes", 5)
 internal class KioskScreen(
     private val activity: AppCompatActivity,
     private val controller: KioskController,
-    private val home: () -> Session? = { null },
+    private val changed: () -> Unit = {},
+    private val dashEngaged: () -> Boolean = { false },
 ) {
     val prefs = activity.getSharedPreferences("tablet", Context.MODE_PRIVATE)
     private val motion = MotionWake(activity)
     private val parent get() = activity.findViewById<ViewGroup>(android.R.id.content)
     private var display = DisplayMode()
     private var cover: FrameLayout? = null
-    private var essentials: EssentialsScreen? = null
+    private var fallback: FrameLayout? = null
+    private var waking = false
+    val wantsDash get() = state == "Screensaver" && !waking && !customPhoto
     private var underneath = emptyMap<View, Int>()
     private var download: Job? = null
     private var resumed = false
@@ -82,11 +84,11 @@ internal class KioskScreen(
         display = mode
         if (covered && mode.kiosk) {
             dim(state == "Blank")
-        } else wake()
+        } else dismiss()
     }
 
     fun resume() { resumed = true; reset() }
-    fun pause() { resumed = false; touching = false; wake() }
+    fun pause() { resumed = false; touching = false; dismiss() }
     fun close() { pause(); motion.release() }
 
     fun touch(active: Boolean) {
@@ -100,8 +102,26 @@ internal class KioskScreen(
     }
 
     fun wake() {
+        if (waking) return
+        if (covered && dashEngaged()) {
+            waking = true
+            motion.stop()
+            changed()
+        } else dismiss()
+    }
+
+    fun settled() {
+        if (waking) dismiss()
+    }
+
+    fun revealDash(active: Boolean) {
+        fallback?.visibility = if (active && wantsDash) View.INVISIBLE else View.VISIBLE
+    }
+
+    private fun dismiss() {
         motion.stop()
-        releaseHome()
+        waking = false
+        fallback = null
         download?.cancel()
         cover?.let { parent.removeView(it) }
         cover = null
@@ -112,11 +132,6 @@ internal class KioskScreen(
         reset()
     }
 
-    fun releaseHome() {
-        essentials?.close()
-        essentials = null
-    }
-
     private fun dim(blank: Boolean) {
         activity.window.attributes = activity.window.attributes.apply {
             screenBrightness = if (blank) 0.01f else minOf(0.18f, display.windowBrightness ?: 1f)
@@ -125,10 +140,11 @@ internal class KioskScreen(
 
     fun show(blank: Boolean) {
         if (!display.kiosk || !resumed) return
-        wake()
+        if (covered && !waking && blank == (state == "Blank")) return
+        dismiss()
         parent.removeCallbacks(saver)
         val layer = FrameLayout(activity).apply {
-            setBackgroundColor(Color.BLACK)
+            if (blank) setBackgroundColor(Color.BLACK)
             contentDescription = context.getString(R.string.screen_return)
             keepScreenOn = true
             isFocusableInTouchMode = true
@@ -141,14 +157,25 @@ internal class KioskScreen(
         parent.addView(layer, -1, -1)
         layer.requestFocus()
         dim(blank)
-        if (blank) return
+        if (blank) {
+            changed()
+            return
+        }
+        // The native layer stays above the WebView to consume the entire wake gesture,
+        // even when only the in-dashboard clock is visible.
+        val local = FrameLayout(activity).apply {
+            setBackgroundColor(Color.BLACK)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        fallback = local
+        layer.addView(local, -1, -1)
         val background = ImageView(activity).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        layer.addView(background, -1, -1)
+        local.addView(background, -1, -1)
         download = activity.lifecycleScope.launch {
             val bitmap = withContext(Dispatchers.IO) { saverBitmap() }
             if (layer === cover) background.setImageBitmap(bitmap)
         }
-        layer.addView(View(activity).apply { setBackgroundColor(0x65000000) }, -1, -1)
+        local.addView(View(activity).apply { setBackgroundColor(0x65000000) }, -1, -1)
         val stack = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
         val density = activity.resources.displayMetrics.density
         stack.addView(TextClock(activity).apply {
@@ -167,21 +194,13 @@ internal class KioskScreen(
             setText(R.string.wake_hint)
         }
         stack.addView(hint)
-        layer.addView(stack, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
-        layer.addView(ImageView(activity).apply {
+        local.addView(stack, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        local.addView(ImageView(activity).apply {
             setImageResource(R.drawable.smartqasa)
             setColorFilter(Color.WHITE)
         }, FrameLayout.LayoutParams((146*density).toInt(),(42*density).toInt(),Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM)
             .apply { bottomMargin = (44*density).toInt() })
-        if (!customPhoto) home()?.let {
-            essentials = EssentialsScreen(layer, it)
-            runCatching { essentials?.start() }.onFailure { releaseHome() }
-            // No page or dashboard actions should be triggered by a wake tap.
-            layer.addView(View(activity).apply {
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                setOnClickListener { wake() }
-            }, -1, -1)
-        }
+        changed()
         if (motionReady) {
             hint.setText(R.string.motion_hint)
             motion.start(::wake) { hint.setText(R.string.motion_error) }

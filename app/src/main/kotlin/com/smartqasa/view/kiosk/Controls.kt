@@ -580,7 +580,7 @@ internal class Controls(
             row(R.string.allow_motion) { askForCamera() }
         section(R.string.saver_content)
         row(R.string.background_photo, label(if (screen.customPhoto) R.string.custom_photo else R.string.default_art),
-            detail = if (screen.customPhoto) R.string.photo_summary else R.string.essentials_summary) {
+            detail = if (screen.customPhoto) R.string.photo_summary else R.string.dash_summary) {
             activity.menu(R.string.background_photo, listOf(
                 label(R.string.choose_photo) to {
                     if (protection.locked) activity.note(R.string.stop_first)

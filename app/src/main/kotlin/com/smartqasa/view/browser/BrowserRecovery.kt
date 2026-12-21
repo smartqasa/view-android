@@ -19,6 +19,7 @@ internal class RetryDelay {
 
 internal class BrowserRecovery(
     private val active: () -> Boolean,
+    private val watchRenderer: () -> Boolean,
     private val retry: () -> Unit,
     private val failed: () -> Unit,
 ) {
@@ -29,7 +30,7 @@ internal class BrowserRecovery(
 
     fun error(problem: Problem) {
         stop()
-        if (!active()) return
+        if (!active() || problem == Problem.WEBVIEW && !watchRenderer()) return
         val wait = delay.next(problem) ?: return
         main.postDelayed({ if (active()) retry() }, wait)
     }
@@ -37,6 +38,10 @@ internal class BrowserRecovery(
     fun watch(view: WebView) {
         stop()
         if (!active()) return
+        if (!watchRenderer()) {
+            main.postDelayed({ delay.stable() }, 60_000)
+            return
+        }
         val ticket = generation
         var responses = 0
         val stalled = Runnable {

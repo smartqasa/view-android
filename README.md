@@ -61,7 +61,9 @@ A registered device can report battery, charging, screen activity, display mode 
 
 Swipe left from the middle of the right edge to open the **View settings** drawer. In Kiosk you can also use Android **Back**. Kiosk requires the PIN or recovery code before showing the drawer. Each category opens full screen. Back returns to the drawer, then closes it. You can also swipe the drawer right or tap outside it.
 
-The default kiosk screensaver starts after five idle minutes. It uses your home's SmartQasa Essentials clock when available and a built-in clock offline. Tap to wake. Motion wake needs your consent and front camera permission.
+The default Kiosk screensaver starts after five idle minutes. Compatible Pro Dash homes show their clock, weather and dedication in the signed-in dashboard. View keeps a local clock for other dashboards and outages. A personal picture takes priority. Tap once to wake. Motion wake needs your consent and front camera permission.
+
+On Phone and Kiosk, View automatically reconnects when Home Assistant is unreachable. Choose **Retry now** for an immediate attempt or **View settings** to check your connection. Kiosk settings still require the PIN.
 
 Choose **Device settings** for volume and optional location sharing, **Notifications** for alerts and Find my phone. In Kiosk, use **Remote administration** for Home Assistant controls. On a wall tablet, **Display and power**, **Screensaver** and **Kiosk mode** cover brightness, the idle clock, motion wake, PIN and recovery. See the [full list and offline recovery steps](docs/tablets.md).
 

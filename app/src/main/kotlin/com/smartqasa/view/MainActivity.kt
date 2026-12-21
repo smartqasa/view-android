@@ -7,7 +7,9 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
+import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.widget.Toast
@@ -17,11 +19,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.browser.DashboardClient
+import com.smartqasa.view.browser.DashboardSurface
+import com.smartqasa.view.browser.OfflinePanel
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.browser.BrowserRecovery
 import com.smartqasa.view.connection.FrontendAuth
@@ -69,8 +74,9 @@ class MainActivity : AppCompatActivity() {
     private var cornerTaps = 0
     private var lastTap = 0L
     private val recovery = BrowserRecovery(
-        active = { inKiosk && protection.recovery && !setup.active &&
+        active = { !setup.active &&
             lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },
+        watchRenderer = { inKiosk && protection.recovery },
         retry = ::loadHome, failed = { showProblem(Problem.WEBVIEW) },
     )
     private val store by lazy { SettingsStore(this) }
@@ -93,6 +99,17 @@ class MainActivity : AppCompatActivity() {
     }
     private var config: Configuration? = null
     private var web: WebView? = null
+    private var surface: DashboardSurface? = null
+    private var offlinePanel: OfflinePanel? = null
+    private val showingOffline get() = ui.problem.isVisible && offlinePanel?.isVisible == true
+    private val slowLoad = Runnable {
+        if (!setup.active && ui.loading.isVisible && web != null) showOffline(true)
+    }
+    private var startedAt = 0L
+    private val delayedOffline = Runnable {
+        if (!setup.active && (issue == Problem.SERVER || issue == Problem.OFFLINE)) showOffline(false)
+    }
+    private var wakeGesture = false
     private val inKiosk get() = config?.display?.kiosk == true
     private val timeout = Runnable { showProblem(Problem.SERVER) }
     private val draft by viewModels<SetupState>()
@@ -107,6 +124,7 @@ class MainActivity : AppCompatActivity() {
         val site = selected
         web?.takeIf { inKiosk && saved?.capture == true && site != null &&
             routes.resolve(saved)?.origin == site.origin && !ui.loading.isVisible && issue == null &&
+            !showingOffline && surface?.engaged != true &&
             !screen.covered && !setup.active && !device.showing && !protection.pin.showing &&
             Dashboard.parse(it.url.orEmpty())?.origin == site.origin }
     }
@@ -134,12 +152,10 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         ui = ActivityMainBinding.inflate(layoutInflater)
         kiosk = KioskController(window)
-        screen = KioskScreen(this, kiosk) {
-            val saved = config
-            val active = selected
-            if (web != null && saved != null && active != null && routes.resolve(saved)?.origin == active.origin)
-                Session(routes, saved, active) else null
-        }
+        screen = KioskScreen(this, kiosk, changed = {
+            capture.invalidate()
+            surface?.refresh()
+        }, dashEngaged = { surface?.engaged == true })
         protection = Protection(this, ::watchBrowser)
         device = Controls(this, screen, { config }, ::updateControls, protection, homeApp,
             maintenance = ::maintenanceSettings,
@@ -179,7 +195,7 @@ class MainActivity : AppCompatActivity() {
                 screen.covered -> screen.wake()
                 setup.active -> setup.back()
                 inKiosk -> controls()
-                current != null && current.canGoBack() -> current.goBack()
+                !showingOffline && current != null && current.canGoBack() -> current.goBack()
                 else -> finish()
             }
         }
@@ -219,6 +235,7 @@ class MainActivity : AppCompatActivity() {
     private fun fromSettings(category: Int? = null, start: () -> Unit) {
         returnToSettings = { device.show(category) }
         disposeBrowser()
+        hideOffline()
         start()
     }
 
@@ -269,6 +286,7 @@ class MainActivity : AppCompatActivity() {
         val saved = config ?: return
         if (routes.resolve(saved) == null) return showProblem(Problem.NETWORK)
         disposeBrowser()
+        hideOffline()
         setup.start(saved, signInAgain = true)
     }
 
@@ -290,16 +308,19 @@ class MainActivity : AppCompatActivity() {
         restoreDashboard = false
         val saved = config ?: return
         disposeBrowser()
+        startedAt = SystemClock.elapsedRealtime()
         issue = null
-        ui.problem.isVisible = false
+        if (showingOffline) offlinePanel?.connecting(true) else ui.problem.isVisible = false
         val home = routes.resolve(saved)
         attemptedOrigin = home?.origin
         if (home == null) {
             if (saved.needsSecurityChoice && !canReachLocalHomes()) return showProblem(Problem.PERMISSION)
+            if (!saved.needsSecurityChoice && offline()) return showProblem(Problem.OFFLINE)
             return showProblem(Problem.NETWORK)
         }
         selected = home
         if (home.local && !canReachLocalHomes()) return showProblem(Problem.PERMISSION)
+        if (saved.credential?.isEmpty() == true) return showProblem(Problem.SESSION)
         if (offline()) return showProblem(Problem.OFFLINE)
         val view = try {
             WebView(this)
@@ -315,7 +336,7 @@ class MainActivity : AppCompatActivity() {
             loading = { started ->
                 if (web === view) {
                     loading(started)
-                    if (!started) offerDashboardOptions()
+                    if (!started) observeDashboard(view, saved, home)
                 }
             },
             problem = { reason ->
@@ -329,7 +350,6 @@ class MainActivity : AppCompatActivity() {
             permitted = { routes.resolve(saved)?.origin == home.origin },
         ).attach(view)
         if (saved.credential != null) {
-            if (saved.credential.isEmpty()) return showProblem(Problem.SESSION)
             FrontendAuth.install(view, lifecycleScope, saved, home, routes,
                 current = { web === view && routes.resolve(saved)?.origin == home.origin },
                 problem = ::showProblem,
@@ -350,11 +370,31 @@ class MainActivity : AppCompatActivity() {
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startClient()
     }
 
+    private fun observeDashboard(view: WebView, saved: Configuration, home: Dashboard) {
+        if (surface != null) return
+        val page = DashboardSurface(view, lifecycleScope, home,
+            current = {
+                web === view && !setup.active && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    routes.resolve(saved)?.origin == home.origin && (!home.local || canReachLocalHomes())
+            },
+            wantsSaver = { inKiosk && screen.wantsDash && !device.showing && !protection.pin.showing },
+            reveal = screen::revealDash,
+            settled = screen::settled,
+            ready = {
+                hideOffline()
+                offerDashboardOptions()
+            },
+            failed = { if (web === view) showProblem(Problem.SERVER) },
+        )
+        surface = page
+        page.refresh()
+    }
+
     private fun openHomeAssist(pipeline: String?) {
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus()) return
         val saved = config ?: return
         val site = selected ?: return
-        if (screen.covered || web == null || routes.resolve(saved)?.origin != site.origin) return
+        if (screen.covered || showingOffline || web == null || routes.resolve(saved)?.origin != site.origin) return
         if (saved.credential.isNullOrEmpty()) {
             Toast.makeText(this, R.string.reconnect, Toast.LENGTH_LONG).show()
         } else assist.show(Session(routes, saved, site), pipeline)
@@ -397,7 +437,7 @@ class MainActivity : AppCompatActivity() {
         if (!inKiosk || !saved.controlsEnabled || !request.allowed(saved) ||
             saved.deliveryRoute(network)?.origin != source.origin ||
             source.local && !canReachLocalHomes() ||
-            setup.active || device.showing || protection.pin.showing ||
+            setup.active || showingOffline || device.showing || protection.pin.showing ||
             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus() ||
             saved.route(network)?.origin != selected?.origin) return Outcome.DENIED
         return when (request.command) {
@@ -454,6 +494,8 @@ class MainActivity : AppCompatActivity() {
         val saved = config ?: return
         if (web == null && issue == null) return loadHome()
         if (issue == Problem.OFFLINE && !offline()) return loadHome()
+        if (offline() && (web != null || issue == Problem.SERVER)) return showProblem(Problem.OFFLINE)
+        if (issue == Problem.OFFLINE) return
         if (saved.network == null && saved.remote == null) return
         // A failed page has no WebView. Still switch origins when leaving or returning home.
         val next = routes.resolve(saved)?.origin
@@ -463,11 +505,49 @@ class MainActivity : AppCompatActivity() {
     private fun offline() = getSystemService(ConnectivityManager::class.java).activeNetwork == null
 
     private fun loading(active: Boolean) {
-        if (active) capture.invalidate()
+        ui.root.removeCallbacks(slowLoad)
+        if (active) {
+            capture.invalidate()
+            forgetSurface()
+            ui.root.postDelayed(slowLoad, 9_000)
+        }
         ui.loading.isVisible = active
         ui.root.removeCallbacks(timeout)
         if (active) ui.root.postDelayed(timeout, 30_000)
         if (active) recovery.stop() else web?.let(recovery::watch)
+    }
+
+    private fun showOffline(busy: Boolean) {
+        val panel = offlinePanel ?: (ui.offlineStub.inflate() as OfflinePanel).also {
+            offlinePanel = it
+            it.retry = { if (showingOffline && web == null && !setup.active) loadHome() }
+            it.settings = ::controls
+        }
+        capture.invalidate()
+        panel.connecting(busy)
+        ui.problemDetails.isVisible = false
+        panel.isVisible = true
+        ui.problem.isVisible = true
+        ui.browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        ui.root.setBackgroundColor(getColor(R.color.night_canvas))
+        barIcons(false)
+    }
+
+    private fun hideOffline() {
+        if (!showingOffline) return
+        offlinePanel?.isVisible = false
+        ui.problem.isVisible = false
+        ui.problemDetails.isVisible = true
+        ui.browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        ui.root.setBackgroundColor(getColor(R.color.canvas))
+        barIcons(resources.getBoolean(R.bool.light_surface))
+    }
+
+    private fun barIcons(light: Boolean) {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
     }
 
     private fun showProblem(problem: Problem) {
@@ -477,7 +557,14 @@ class MainActivity : AppCompatActivity() {
         ui.problemTitle.setText(if (choose) R.string.connection_security else problem.title)
         ui.problemDetail.setText(if (choose) R.string.upgrade_network_help else problem.detail)
         ui.retry.setText(if (choose) R.string.choose_security else R.string.retry)
-        ui.problem.isVisible = true
+        if (problem == Problem.OFFLINE || problem == Problem.SERVER) {
+            val remaining = 1_600 - (SystemClock.elapsedRealtime() - startedAt)
+            if (remaining > 0 && !showingOffline) ui.root.postDelayed(delayedOffline, remaining)
+            else showOffline(false)
+        } else {
+            hideOffline()
+            ui.problem.isVisible = true
+        }
         recovery.error(problem)
     }
 
@@ -520,6 +607,14 @@ class MainActivity : AppCompatActivity() {
             MotionEvent.ACTION_DOWN -> screen.touch(true)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> screen.touch(false)
         }
+        // Keep the whole pointer stream, including a second finger, out of the WebView.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            wakeGesture = ::screen.isInitialized && screen.covered
+        }
+        if (wakeGesture) {
+            if (event.actionMasked == MotionEvent.ACTION_UP) screen.wake()
+            return true
+        }
         if (inKiosk && ::screen.isInitialized && !screen.covered && protection.locked &&
             event.actionMasked == MotionEvent.ACTION_DOWN) {
             val corner = 28 * resources.displayMetrics.density
@@ -543,7 +638,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun offerDashboardOptions() {
-        if (web != null && !ui.loading.isVisible && !setup.active && !device.showing &&
+        if (web != null && !ui.loading.isVisible && !showingOffline && !setup.active && !device.showing &&
             !protection.pin.showing && !screen.covered && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
             config?.let(device::offerNotifications)
     }
@@ -563,6 +658,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPostResume() {
         super.onPostResume()
         watchBrowser()
+        surface?.refresh()
     }
 
     private fun watchBrowser() {
@@ -581,6 +677,9 @@ class MainActivity : AppCompatActivity() {
         capture.invalidate()
         RecoveryReceiver.watch(this, false)
         recovery.stop()
+        // A suspended renderer cannot acknowledge dismissal. Retire that document so a
+        // resumed dashboard cannot retain a saver without its touch shield.
+        if (surface?.engaged == true) disposeBrowser() else surface?.stop()
         screen.pause()
         assist.pause()
         web?.onPause()
@@ -601,8 +700,17 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    private fun forgetSurface() {
+        surface?.stop()
+        surface = null
+        screen.revealDash(false)
+        screen.settled()
+    }
+
     private fun disposeBrowser() {
-        screen.releaseHome()
+        ui.root.removeCallbacks(delayedOffline)
+        capture.invalidate()
+        forgetSurface()
         client.stop()
         assist.close()
         selected = null

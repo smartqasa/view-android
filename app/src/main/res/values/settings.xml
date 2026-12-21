@@ -34,7 +34,7 @@
     <string name="saver_content">Appearance</string>
     <string name="awake_summary">Keep this display on while View is open.</string>
     <string name="restart_summary">Reopen View after a reboot or crash.</string>
-    <string name="recovery_summary">Retry the dashboard after a connection problem.</string>
+    <string name="recovery_summary">Restart the browser if it freezes.</string>
     <string name="notice_summary">Receive alerts from your home.</string>
     <string name="find_summary">Let Home Assistant ring this device.</string>
     <string name="remote_display_summary">Control the screen, brightness and idle timer.</string>
@@ -47,7 +47,7 @@
     <string name="motion_idle_off">Choose a start time to enable motion wake.</string>
     <string name="motion_needs_permission">Allow camera access below to activate motion wake.</string>
     <string name="motion_tap_only">Tap only</string>
-    <string name="essentials_summary">Use your home’s screensaver when available. The built-in clock works offline.</string>
+    <string name="dash_summary">Use Dash when available. A built-in clock works offline.</string>
     <string name="custom_photo">My picture</string>
     <string name="photo_summary">Show the clock over a picture saved on this tablet.</string>
     <string name="location_paused_label">Paused</string>

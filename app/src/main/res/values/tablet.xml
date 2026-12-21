@@ -64,7 +64,7 @@
     <string name="wallpaper_done">Wallpaper applied</string>
     <string name="background_photo">Screensaver</string>
     <string name="choose_photo">Choose a picture</string>
-    <string name="default_art">Essentials</string>
+    <string name="default_art">Dash</string>
     <string name="picture_done">Screensaver updated</string>
     <string name="remote_display">Remote display</string>
     <string name="remote_audio">Remote volume</string>
@@ -109,8 +109,8 @@
     <string name="show_apps">Show apps</string>
     <string name="manage_info">View will read the names and package IDs of launchable apps on this device so you can choose which ones to allow during managed lockdown. The list stays on this device. Other apps remain installed.</string>
     <string name="owner_only">Only available if View was provisioned as this tablet’s device owner. Otherwise, use your administrator’s management console.</string>
-    <string name="recovery">Automatic recovery</string>
-    <string name="recovery_explain">Retry temporary connection errors and replace a frozen browser while Kiosk is open. You may need to sign in again if your session has expired.</string>
+    <string name="recovery">Browser recovery</string>
+    <string name="recovery_explain">Replace a frozen or crashed browser in Kiosk. View always reconnects after an outage.</string>
     <string name="owner_recovery">Restart recovery</string>
     <string name="owner_recovery_info">Let this managed tablet reopen View in Kiosk after a restart, update or crash. Android may delay recovery until after unlock. Keep your administrator’s recovery method available.</string>
     <string name="enable_option">Turn on</string>

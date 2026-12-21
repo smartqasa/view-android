@@ -1,0 +1,9 @@
+<resources>
+    <string name="home_offline">Can’t reach Home Assistant</string>
+    <string name="retry_home">Retry now</string>
+    <string name="reconnecting_home">Reconnecting…</string>
+    <string name="retry_automatic">View will reconnect automatically.</string>
+    <item name="offlineRetry" type="id" />
+    <item name="offlineSettings" type="id" />
+    <item name="offlineStatus" type="id" />
+</resources>
