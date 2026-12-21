@@ -4,9 +4,9 @@
     <string name="local_stop">Turn off local controls, remote updates, Find my phone and background alerts? Home messages can still appear while View Managed is open. Your dashboard and overnight update choice stay the same.</string>
     <string name="overnight_summary">Install updates between 2 and 5 AM.</string>
     <string name="remote_updates_summary">Let Home Assistant install signed View Managed updates.</string>
-    <string name="update_title">View Managed updates</string>
+    <string name="update_title">Software updates</string>
     <string name="update_check">Check for updates</string>
-    <string name="update_install">Update View Managed</string>
+    <string name="update_install">Update software</string>
     <string name="update_now">Update now</string>
     <string name="update_confirm">View Managed will check the selected channel and install a newer signed version if available. The dashboard will briefly close and reopen. Your home and settings stay on this tablet.</string>
     <string name="update_info">Installed version %1$s</string>

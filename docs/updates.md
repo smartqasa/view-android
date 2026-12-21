@@ -5,9 +5,9 @@ Only View Managed contains this updater. View and View Kiosk use Google Play for
 ## Prepare one tablet
 
 1. Connect View to Home Assistant and register the tablet with a unique name. Enable **Share device status with this home** to see version and progress sensors.
-2. Open **View settings** from the Home Assistant sidebar or press Android **Back**. Enter the kiosk PIN and choose **View Managed updates** in the drawer. On releases through 0.1.0-beta.5, it is under **Device settings**.
+2. Open **View settings** from the Home Assistant sidebar or press Android **Back**. Enter the kiosk PIN and choose **Software updates** in the drawer. On beta.10 the label is **View Managed updates**. Earlier versions may show **View updates** or put the updater under **Device settings**.
 3. Select **Stable** for routine use. **Beta** follows the newest approved build across both channels. It can receive previews. Returning to Stable waits for a newer stable build. The app never downgrades. A channel with no published version shows **No release**.
-4. **View Managed updates** shows the installed build, channel, latest release and live status. Tap **Check for updates** to refresh the result. **Update View** checks again and asks for confirmation before starting a local update.
+4. **Software updates** shows the installed build, channel, latest release and live status. Tap **Check for updates** to refresh the result. **Update software** checks again and asks for confirmation before starting a local update.
 5. To manage updates from Home Assistant, opt into **Remote updates** on this tablet. An authorized Home Assistant administrator can choose either channel, enable or disable overnight installs and request an immediate update. Limit access to trusted administrators. The regular Remote maintenance switch does not authorize updates. Home Assistant cannot grant itself access.
 6. **Automatic updates** is a separate opt-in. View requests installation between 2 and 5 AM in tablet time. The first eligible check that finds no update or verifies a download consumes that night's attempt. Android can defer background jobs. A missed window waits for a later night. A manual request can install at any hour. Turning off Remote updates leaves the overnight setting unchanged. Switching to Phone turns both permissions off.
 
@@ -17,7 +17,7 @@ With either option enabled View checks for new releases periodically while open,
 
 Already signed in through HTTPS? Open **Connection security** on a registered Kiosk, choose a home network and [set the internal URL](../README.md#find-a-registered-homes-local-address). The original HTTPS address can carry secure commands without another Link address or device registration.
 
-For an HTTP home, open **View Managed updates → Local HTTP access**. If prompted, use **Connection security → Most secure**, choose the trusted home network and tap **Next**. Check the displayed address and network before approving unencrypted access. Enable **Remote updates** separately, then close settings. This works independently of home notifications and location sharing. Android requires precise location access to read the Wi-Fi name.
+For an HTTP home, open **Software updates → Local HTTP access**. If prompted, use **Connection security → Most secure**, choose the trusted home network and tap **Next**. Check the displayed address and network before approving unencrypted access. Enable **Remote updates** separately, then close settings. This works independently of home notifications and location sharing. Android requires precise location access to read the Wi-Fi name.
 
 The same local grant covers the home’s enabled controls, finder and alerts. Anyone intercepting HTTP traffic could read your session or alter commands. Use HTTPS whenever possible. Changing the home network rule or internal address requires new local approval. **Less secure** alone cannot authorize local commands.
 

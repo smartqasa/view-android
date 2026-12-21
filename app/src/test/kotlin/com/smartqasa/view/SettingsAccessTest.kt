@@ -8,12 +8,14 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.Looper
+import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.text.method.PasswordTransformationMethod
 import android.widget.EditText
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.textfield.TextInputLayout
@@ -93,10 +95,12 @@ class SettingsAccessTest {
         val page = settingsPage()
         assertNotNull(page.findViewById<View>(R.id.dashboardSettings))
         assertNull(page.findViewById<View>(R.id.viewUpdates))
-        assertNull(page.findViewById<View>(R.id.powerSettings))
         assertEquals(-1, page.window!!.attributes.width)
         assertEquals(-1, page.window!!.attributes.height)
-        chooseSetting(R.id.deviceControls, R.id.settings_back, R.id.settings_back)
+        chooseSetting(R.id.deviceControls)
+        assertNull(page.findViewById<View>(R.id.brightnessSetting))
+        assertNull(page.findViewById<View>(R.id.keepAwake))
+        chooseSetting(R.id.settings_back, R.id.settings_back)
         settleDrawer()
         assertFalse(page.isShowing)
         assertEquals(false, store.read()?.display?.kiosk)
@@ -303,6 +307,76 @@ class SettingsAccessTest {
         assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
     }
 
+    @Test fun brightnessStartsAtAndroidAndPreviewsWithoutCommittingUntilApply() {
+        val key = Settings.System.SCREEN_BRIGHTNESS
+        Settings.System.putInt(app.contentResolver, key, 102)
+        val kiosk = screen(true)
+        kiosk.unlockSettings()
+        val page = settingsPage()
+        chooseSetting(R.id.deviceControls)
+        val loop = shadowOf(Looper.getMainLooper())
+        fun edit(): SeekBar {
+            page.findViewById<View>(R.id.brightnessSetting)!!.performClick()
+            return checkNotNull(prompt().findViewById(R.id.brightnessSlider))
+        }
+        fun press(button: Int) {
+            prompt().getButton(button).performClick()
+            loop.idle()
+        }
+        fun assertLevel(expected: Int) {
+            assertEquals(expected, store.read()!!.display.brightness)
+            val level = if (expected == 0) -1f else expected / 100f
+            assertEquals(level, kiosk.window.attributes.screenBrightness)
+            assertEquals(level, page.window!!.attributes.screenBrightness)
+            assertEquals(102, Settings.System.getInt(app.contentResolver, key))
+        }
+
+        assertEquals(40, edit().progress)
+        press(DialogInterface.BUTTON_POSITIVE)
+        assertLevel(0)
+        val slider = edit()
+        assertEquals(1, slider.min)
+        slider.progress = 83
+        assertEquals(0.83f, prompt().window!!.attributes.screenBrightness)
+        assertEquals(0.83f, page.window!!.attributes.screenBrightness)
+        assertEquals(0, store.read()!!.display.brightness)
+        press(DialogInterface.BUTTON_NEGATIVE)
+        assertLevel(0)
+        edit().progress = 69
+        press(DialogInterface.BUTTON_POSITIVE)
+        assertLevel(69)
+        val reopened = edit()
+        assertEquals(69, reopened.progress)
+        reopened.progress = 11
+        prompt().cancel()
+        loop.idle()
+        assertLevel(69)
+        edit()
+        press(DialogInterface.BUTTON_NEUTRAL)
+        assertLevel(0)
+        assertTrue(store.read()!!.display.keepAwake)
+    }
+
+    @Test fun kioskSettingsCloseAfterFiveIdleMinutesAndInteractionRestartsTheTimer() {
+        val kiosk = screen(true)
+        kiosk.unlockSettings()
+        val page = settingsPage()
+        page.onWindowFocusChanged(true)
+        val loop = shadowOf(Looper.getMainLooper())
+        loop.idleFor(61, TimeUnit.SECONDS)
+        assertTrue(page.isShowing)
+        chooseSetting(R.id.deviceControls)
+        val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 2f, 2f, 0)
+        page.dispatchTouchEvent(down)
+        down.recycle()
+        loop.idleFor(299, TimeUnit.SECONDS)
+        assertTrue(page.isShowing)
+        loop.idleFor(1, TimeUnit.SECONDS)
+        assertFalse(page.isShowing)
+        kiosk.controls()
+        assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
+    }
+
     @Test fun managedKioskHasItsOwnUpdatePageAndRequiresSeparateConsent() {
         val kiosk = screen(true, owner = true)
         kiosk.testPin()
@@ -314,10 +388,12 @@ class SettingsAccessTest {
             assertNull(page.findViewById<View>(R.id.viewUpdates))
             return
         }
+        assertTrue(page.findViewById<View>(R.id.viewUpdates)!!.contentDescription.startsWith("Software updates"))
         chooseSetting(R.id.viewUpdates)
+        assertEquals("Software updates", page.findViewById<TextView>(R.id.settings_title)!!.text.toString())
+        assertEquals("Update software", page.findViewById<View>(R.id.installUpdate)!!.contentDescription.toString())
         assertTrue(page.findViewById<TextView>(R.id.updateStatus)!!.text.contains(BuildConfig.VERSION_NAME))
         assertNotNull(page.findViewById<View>(R.id.checkUpdate))
-        assertNotNull(page.findViewById<View>(R.id.installUpdate))
         assertNotNull(page.findViewById<View>(R.id.releaseChannel))
         chooseSetting(R.id.remoteUpdates)
         val prompt = ShadowDialog.getLatestDialog() as AlertDialog
@@ -330,7 +406,9 @@ class SettingsAccessTest {
         page.findViewById<View>(R.id.remoteUpdates)!!.performClick()
         assertFalse(checkNotNull(store.read()).remoteUpdates)
         page.onWindowFocusChanged(true)
-        shadowOf(Looper.getMainLooper()).idleFor(61, TimeUnit.SECONDS)
+        shadowOf(Looper.getMainLooper()).idleFor(299, TimeUnit.SECONDS)
+        assertTrue(page.isShowing)
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
         assertFalse(page.isShowing)
     }
 }

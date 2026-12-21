@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -37,6 +38,8 @@ import com.google.android.material.sidesheet.SideSheetCallback
 import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.R
 import kotlin.math.roundToInt
+
+private const val SETTINGS_TIMEOUT_MS = 5 * 60_000L
 
 /** The entire modal window, including the drawer, is created only after authorization. */
 internal class DeviceSettings(
@@ -163,6 +166,7 @@ internal class DeviceSettings(
     }
 
     fun refresh() {
+        if (kiosk) window?.viewBrightness(host.window.attributes.screenBrightness)
         val title = current ?: R.string.settings
         setTitle(title)
         heading.setText(title)
@@ -197,19 +201,27 @@ internal class DeviceSettings(
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        list.removeCallbacks(timeout)
         if (hasFocus) {
             refresh()
-            if (kiosk) list.postDelayed(timeout, 60_000)
-        }
+            resetTimeout()
+        } else list.removeCallbacks(timeout)
+    }
+
+    private fun resetTimeout() {
+        if (!kiosk) return
+        list.removeCallbacks(timeout)
+        list.postDelayed(timeout, SETTINGS_TIMEOUT_MS)
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (kiosk && event.actionMasked == MotionEvent.ACTION_DOWN) {
-            list.removeCallbacks(timeout)
-            list.postDelayed(timeout, 60_000)
-        }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_UP)
+            resetTimeout()
         return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) resetTimeout()
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onStop() {

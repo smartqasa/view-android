@@ -8,22 +8,22 @@ If View needs device-owner privileges for remote reboot or managed-device recove
 
 Choose **View settings** on the Home Assistant sidebar. An administrator can also use **Settings → Companion app**. If the site hides the sidebar, check **More → View settings** in Dash or press Android **Back** on the tablet. Use the native settings button while offline. Wake a sleeping display first.
 
-Select a category in the right drawer to open its full-screen settings. Back returns to the drawer. Swipe it right, tap outside it or press Back to close it. The next kiosk session requires a fresh unlock. A focused kiosk settings page closes after one minute of inactivity.
+Select a category in the right drawer to open its full-screen settings. Back returns to the drawer. Swipe it right, tap outside it or press Back to close it. The next kiosk session requires a fresh unlock. A focused kiosk settings page closes after five minutes of inactivity.
 
-Choose **Device settings** for sound, location and device ownership, **Display and power** for brightness and keep-awake, **Screensaver** for the idle timer, image and motion wake, and **Kiosk protection** for Android restrictions, the PIN and Home app. Choose **Remote administration** for Home Assistant controls or **View Managed updates** for the [managed tablet updater](updates.md). Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
+Choose **Device settings** for volume, brightness, keep-awake, location and device ownership, **Screensaver** for the idle timer, image and motion wake, and **Kiosk protection** for Android restrictions, the PIN and Home app. Choose **Remote administration** for Home Assistant controls or **Software updates** for the [managed tablet updater](updates.md). Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
 
 | Feature | What it does | Limits and defaults |
 | --- | --- | --- |
 | Full screen | Hides the system bars in Kiosk. | System navigation can reappear. |
 | Keep screen awake | Prevents Android sleep while the dashboard is visible. | On by default in Kiosk. Turning it off uses Android's timeout. |
-| Brightness | Sets View's window brightness from 1 to 100%. | Zero restores Android brightness. Other apps keep their settings. |
+| Brightness | Drag to preview 1–100%. Choose **Apply** to keep it or **Cancel** to restore the previous level. | **Use system** follows Android. The slider starts at the saved level or an estimate from Android. This affects only View. |
 | Screensaver | Shows the Dash clock when available after five idle minutes. Choose Off or 1, 2, 5, 10, 15, 30 or 60 minutes. Tap to return. | Keep the display awake so Android does not sleep first. The local clock works without Dash or a connection. |
 | Picture and wallpaper | Pick a picture or choose **Dash** to remove it. A chosen picture takes priority. | View saves a resized local copy. Applying a picture or the built-in design to Android wallpaper requires confirmation. To undo, choose your previous wallpaper in Android. |
 | Wake on motion | Offered by default when entering Kiosk. Only a visible screensaver can use the front camera. | Requires your consent and Android camera permission. Choose **Tap only** to decline. To enable later, use **Screensaver**. |
 | Blank display | Covers View with black at 1% requested brightness. Tap or request **Show dashboard** to return. | Keeps Android awake. It cannot power down hardware, unlock Android or wake a sleeping device. Motion runs only on the clock screensaver. |
 | Sound | Adjust Android output levels in Phone or Kiosk. | Manual changes affect all apps using the same output. Android can link, round, limit or deny levels. |
 | Home notifications and Find my phone | Receive text alerts or a short alarm on a connected device. | Separate opt-ins and Android notification permission. For background delivery, use HTTPS or [approve local HTTP](../home-assistant/README.md#text-notifications-and-find-my-phone) on a trusted network. |
-| [View Managed updates](updates.md) | Install signed Stable or Beta releases locally, overnight or from Home Assistant. | Android 12+ Device Owner kiosk. Overnight and remote installs each require separate consent. |
+| [Software updates](updates.md) | Install signed Stable or Beta releases locally, overnight or from Home Assistant. | Android 12+ Device Owner kiosk. Overnight and remote installs each require separate consent. |
 | Browser recovery | Replaces a crashed or unresponsive Kiosk browser. Connection retries work independently of this setting. | Off by default. A stalled probe times out after 60 seconds. On API 29+ View can request renderer termination. |
 | Restart recovery | Allows View to reopen after a restart, package update or foreground crash. | Separate local opt-in under Kiosk protection, available only if View is the device owner. Crash attempts use an inexact alarm and a ten-minute cooldown. Android may delay or prevent relaunch. |
 

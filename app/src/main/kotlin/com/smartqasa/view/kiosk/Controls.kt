@@ -36,6 +36,7 @@ import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.mobile.Outcome
 import com.smartqasa.view.Product
 import com.smartqasa.view.updates.Distribution
+import kotlin.math.roundToInt
 
 /** Nested settings and PIN dialogs must never outlive the current controls session. */
 internal fun <T : Dialog> T.inControls(host: AppCompatActivity, onClose: () -> Unit = {}): T {
@@ -187,23 +188,11 @@ internal class Controls(
                 close()
                 connection(null)
             }
-            if (kiosk) {
-                category(R.string.power_settings, R.string.power_summary, R.drawable.ic_power, R.id.powerSettings) {
-                    section(R.string.display_section)
-                    row(R.string.brightness, if (mode.brightness == 0) label(R.string.follow_system)
-                        else activity.getString(R.string.percent, mode.brightness)) {
-                        slider(R.string.brightness, mode.brightness, null) { setBrightness(it); refresh() }
-                    }
-                    toggleRow(R.string.screen_awake, mode.keepAwake, detail = R.string.awake_summary) {
-                        save(saved.copy(display = mode.copy(keepAwake = !mode.keepAwake)))
-                        refresh()
-                    }
-                }
-                category(R.string.screen_saver, R.string.saver_summary, R.drawable.ic_saver,
-                    R.id.saverSettings) { saverRows() }
-            }
-            category(R.string.device_controls, if (registered) R.string.device_location_summary else R.string.device_summary,
-                R.drawable.ic_settings, R.id.deviceControls) {
+            category(R.string.device_controls, when {
+                kiosk -> R.string.device_display_summary
+                registered -> R.string.device_location_summary
+                else -> R.string.device_summary
+            }, R.drawable.ic_settings, R.id.deviceControls) {
                 section(R.string.volume)
                 for (sound in listOf(Sound.MEDIA, Sound.ALARM)) {
                     val percent = levels.read(sound)?.percent
@@ -214,6 +203,17 @@ internal class Controls(
                     val others = Sound.entries.filter { it != Sound.MEDIA && it != Sound.ALARM &&
                         (it == Sound.ACCESSIBILITY || levels.read(it) != null) }
                     activity.menu(R.string.other_channels, others.map(::soundItem))
+                }
+                if (kiosk) {
+                    section(R.string.display_section)
+                    row(R.string.brightness, if (mode.brightness == 0) label(R.string.follow_system)
+                        else activity.getString(R.string.percent, mode.brightness), R.id.brightnessSetting) {
+                        slider(R.string.brightness, mode.brightness, null) { setBrightness(it); refresh() }
+                    }
+                    toggleRow(R.string.screen_awake, mode.keepAwake, R.id.keepAwake, R.string.awake_summary) {
+                        save(saved.copy(display = mode.copy(keepAwake = !mode.keepAwake)))
+                        refresh()
+                    }
                 }
                 if (registered) {
                     if (kiosk) statusRows(saved)
@@ -237,6 +237,8 @@ internal class Controls(
                     }
                 }
             }
+            if (kiosk) category(R.string.screen_saver, R.string.saver_summary, R.drawable.ic_saver,
+                R.id.saverSettings) { saverRows() }
             if (kiosk) category(R.string.kiosk_settings, when {
                 protection.lock.active -> R.string.protection_enabled
                 !protection.lock.owned || protection.lock.pinned -> R.string.protection_drawer_unavailable
@@ -392,27 +394,58 @@ internal class Controls(
             setPadding(pad, pad / 2, pad, pad / 2)
         }
         val percent = TextView(activity).apply { textSize = 18f }
-        fun update(position: Int) {
-            percent.text = if (title == R.string.brightness && position == 0) label(R.string.follow_system)
-                else activity.getString(R.string.percent, position)
-        }
+        val brightness = title == R.string.brightness
+        // Zero is the stored "follow Android" choice, never a manual brightness.
+        // Opening and accepting the editor without moving the thumb must keep that choice.
+        var selected = value
         val slider = SeekBar(activity).apply {
+            if (brightness) {
+                id = R.id.brightnessSlider
+                min = 1
+            }
             max = 100
-            progress = value
+            progress = if (brightness && value == 0) systemBrightness() else value
             contentDescription = label(title)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar, progress: Int, user: Boolean) = update(progress)
-                override fun onStartTrackingTouch(bar: SeekBar) = Unit
-                override fun onStopTrackingTouch(bar: SeekBar) = Unit
-            })
         }
-        update(value)
+        percent.text = activity.getString(if (brightness && value == 0) R.string.system_percent
+            else R.string.percent, slider.progress)
         panel.addView(percent)
         panel.addView(slider, -1, (56 * activity.resources.displayMetrics.density).toInt())
         if (info != null) panel.addView(TextView(activity).apply { setText(info) })
-        MaterialAlertDialogBuilder(activity).setTitle(title).setView(panel)
+        val builder = MaterialAlertDialogBuilder(activity).setTitle(title).setView(panel)
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.apply_value) { _, _ -> apply(slider.progress) }.show().inControls(activity)
+            .setPositiveButton(R.string.apply_value) { _, _ -> apply(selected) }
+        if (brightness) builder.setNeutralButton(R.string.use_system) { _, _ -> apply(0) }
+        val editor = builder.create()
+        val settings = page?.window
+        if (brightness) editor.window?.viewBrightness(activity.window.attributes.screenBrightness)
+        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar, progress: Int, user: Boolean) {
+                selected = progress
+                percent.text = activity.getString(R.string.percent, progress)
+                if (brightness) {
+                    // Preview in the two windows in front of the dashboard. Only Apply
+                    // changes its configuration, so Back and Cancel need no write.
+                    editor.window?.viewBrightness(progress / 100f)
+                    settings?.viewBrightness(progress / 100f)
+                }
+            }
+            override fun onStartTrackingTouch(bar: SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar) = Unit
+        })
+        editor.show()
+        editor.inControls(activity) {
+            if (brightness) settings?.viewBrightness(activity.window.attributes.screenBrightness)
+        }
+    }
+
+    private fun systemBrightness(): Int {
+        // Use the linear setting to match View's 0..1 window override. This is
+        // only a starting position. A missing reading never becomes a saved override.
+        val level = runCatching {
+            Settings.System.getInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+        }.getOrNull() ?: return 50
+        return (level * 100f / 255).roundToInt().coerceIn(1, 100)
     }
 
     private fun permissions() {

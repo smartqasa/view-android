@@ -113,7 +113,7 @@ class ViewTest {
             dashboard.paddingRight, dashboard.paddingBottom))
         screen.openPhoneDrawer()
         val menu = settingsPage()
-        for (id in listOf(R.id.kioskMode, R.id.kiosk, R.id.powerSettings, R.id.remoteSettings,
+        for (id in listOf(R.id.kioskMode, R.id.kiosk, R.id.remoteSettings,
             R.id.saverSettings, R.id.pinSettings, R.id.homeApp)) assertNull(menu.findViewById<View>(id))
         assertNotNull(menu.findViewById<View>(R.id.returnHome))
         assertNotNull(menu.findViewById<View>(R.id.messageSettings))

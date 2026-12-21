@@ -7,6 +7,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.smartqasa.view.core.DisplayMode
 
+internal fun Window.viewBrightness(level: Float) {
+    if (attributes.screenBrightness != level) attributes = attributes.apply { screenBrightness = level }
+}
+
 /** Only changes this window. Managed lock task policy belongs to a device administrator. */
 class KioskController(private val window: Window) {
     private val bars = WindowCompat.getInsetsController(window, window.decorView)
@@ -16,9 +20,7 @@ class KioskController(private val window: Window) {
         if (mode.preventSleep) window.addFlags(LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        window.attributes = window.attributes.apply {
-            screenBrightness = mode.windowBrightness ?: LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        }
+        window.viewBrightness(mode.windowBrightness ?: LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
         if (mode.kiosk) {
             bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hideBars()

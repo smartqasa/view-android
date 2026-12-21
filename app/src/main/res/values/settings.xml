@@ -12,8 +12,9 @@
     <string name="keep_editing">Keep editing</string>
     <string name="discard_changes">Discard</string>
     <string name="connection_summary">Home network and server addresses</string>
-    <string name="power_settings">Display and power</string>
-    <string name="power_summary">Brightness and keeping the screen awake</string>
+    <string name="device_display_summary">Volume, brightness and keep screen awake</string>
+    <string name="system_percent">System · %1$d%%</string>
+    <string name="use_system">Use system</string>
     <string name="saver_summary">Idle timer, background and motion wake</string>
     <string name="device_summary">Media, alarms and other volume controls</string>
     <string name="device_location_summary">Volume, alarms and location for automations</string>

@@ -64,11 +64,11 @@ The default Kiosk screensaver starts after five idle minutes. Compatible Pro Das
 
 On Phone and Kiosk, View automatically reconnects when Home Assistant is unreachable. Choose **Retry now** for an immediate attempt or **View settings** to check your connection. Kiosk settings still require the PIN.
 
-Choose **Device settings** for volume and optional location sharing, **Notifications** for alerts and Find my phone. In Kiosk, use **Remote administration** for Home Assistant controls. On a wall tablet, **Display and power**, **Screensaver** and **Kiosk mode** cover brightness, the idle clock, motion wake, PIN and recovery. See the [full list and offline recovery steps](docs/tablets.md).
+Open **Device settings** for volume and optional location sharing. View Kiosk and View Managed also include brightness and **Keep screen awake** there. Use **Screensaver** for the idle timer, background and motion wake, **Kiosk protection** for the PIN and recovery, and **Remote administration** for Home Assistant controls. Use **Notifications** for alerts and Find my phone. See the [full list and offline recovery steps](docs/tablets.md).
 
 **Remote controls, home notifications and Find my phone are off by default.** Choose them separately on the device. Use the native SmartQasa View device in Home Assistant to manage a Kiosk, send an alert or ring a phone. Each installation registers directly. The app leaves old Mobile App entries and automations alone.
 
-On a local HTTP home, open **View settings**, unlock Kiosk and choose **Remote administration**. If asked, choose **Connection security → Most secure**, confirm your trusted home network and tap **Next**. Turn on **Local HTTP access**, check the server and network, then enable each feature you want. This setting also appears under **Notifications** and, on supported managed tablets, **View Managed updates**. It applies to features already enabled for this home. HTTP is unencrypted. Someone on the network could read credentials or change commands. A Wi-Fi name can be copied. Only choose Ethernet or VPN if you trust every connection of that kind.
+On a local HTTP home, open **View settings**, unlock Kiosk and choose **Remote administration**. If asked, choose **Connection security → Most secure**, confirm your trusted home network and tap **Next**. Turn on **Local HTTP access**, check the server and network, then enable each feature you want. This setting also appears under **Notifications** and, on supported managed tablets, **Software updates**. It applies to features already enabled for this home. HTTP is unencrypted. Someone on the network could read credentials or change commands. A Wi-Fi name can be copied. Only choose Ethernet or VPN if you trust every connection of that kind.
 
 Remote volume, display, maintenance and [dashboard capture](docs/mobile-app.md#optional-kiosk-dashboard-capture) are available in View Kiosk and View Managed. Only View Managed supports APK updates and **Remote Kiosk protection**. Remote protection needs its own local permission, a PIN, device status sharing and the SmartQasa View integration 0.3.1 or later. Capture requires a compatible SmartQasa View integration and device status sharing.
 
@@ -76,7 +76,7 @@ Settings commands need View’s dashboard in the foreground. Notifications and F
 
 ### Update managed tablets
 
-In View Managed on an enrolled Android 12+ tablet, open **View settings → View Managed updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
+In View Managed on an enrolled Android 12+ tablet, open **View settings → Software updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
 
 Local commands and alerts can work without internet or Link. Away from home View uses only an approved HTTPS route for these features, or pauses them. You can start with HTTPS and [add an internal URL](#find-a-registered-homes-local-address), or approve a Link during setup. An HTTPS failure never causes a switch to HTTP. GitHub release checks and downloads still need internet.
 
