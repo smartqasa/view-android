@@ -183,7 +183,9 @@ internal class Controls(
                     changeServer()
                 }
                 addressRow(R.string.dashboard_path, saved.dashboard.path, R.id.dashboardPath) {
-                    form.path(saved) { save(it); refresh() }
+                    form.path(saved, canEdit = {
+                        page === this && isShowing && (!kiosk || !protection.locked)
+                    }) { save(it); refresh() }
                 }
                 if (registered && !kiosk) statusRows(saved)
             }

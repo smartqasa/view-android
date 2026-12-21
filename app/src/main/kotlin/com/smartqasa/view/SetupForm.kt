@@ -22,7 +22,7 @@ internal fun AppCompatActivity.confirmDiscard(discard: () -> Unit) {
 
 /** Settings edits stay on the saved origin. A different server requires fresh authentication. */
 class SetupForm(private val activity: AppCompatActivity) {
-    fun path(saved: Configuration, apply: (Configuration) -> Unit) {
+    fun path(saved: Configuration, canEdit: () -> Boolean, apply: (Configuration) -> Unit) {
         val ui = DashboardPathBinding.inflate(activity.layoutInflater)
         val original = saved.dashboard.path
         ui.path.setText(original)
@@ -48,8 +48,12 @@ class SetupForm(private val activity: AppCompatActivity) {
             if (changed()) activity.confirmDiscard { dialog.dismiss() } else dialog.dismiss()
         }
         button.setOnClickListener {
-            val latest = SettingsStore(activity).read() ?: return@setOnClickListener
-            if (latest.dashboard.origin != saved.dashboard.origin || latest.display.kiosk) return@setOnClickListener
+            val latest = SettingsStore(activity).read()
+            if (!canEdit() || latest == null || !saved.sameDelivery(latest) ||
+                latest.dashboard.path != original) {
+                dialog.dismiss()
+                return@setOnClickListener
+            }
             val site = latest.dashboard.withPath(ui.path.text.toString())
             if (site == null) {
                 ui.pathLayout.error = activity.getString(R.string.path_invalid)

@@ -307,6 +307,30 @@ class SettingsAccessTest {
         assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
     }
 
+    @Test fun unlockedKioskCanSetTheReturnDashboardButClosedSettingsCannotApply() {
+        val kiosk = screen(true)
+        kiosk.unlockSettings()
+        val page = settingsPage()
+        chooseSetting(R.id.dashboardSettings, R.id.dashboardPath)
+        val edit = prompt()
+        val path = edit.findViewById<EditText>(R.id.path)!!
+        val apply = edit.getButton(DialogInterface.BUTTON_POSITIVE)
+        path.setText("https://another.example.org/")
+        apply.performClick()
+        assertEquals(site.url, store.read()?.dashboard?.url)
+        path.setText("/smartqasa-dash")
+        apply.performClick()
+        assertEquals("/smartqasa-dash", store.read()?.dashboard?.path)
+        assertEquals("fixture", store.read()?.installId)
+        assertTrue(store.read()!!.display.kiosk)
+        page.findViewById<View>(R.id.dashboardPath)!!.performClick()
+        val stale = prompt()
+        stale.findViewById<EditText>(R.id.path)!!.setText("/other")
+        page.dismiss()
+        stale.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        assertEquals("/smartqasa-dash", store.read()?.dashboard?.path)
+    }
+
     @Test fun brightnessStartsAtAndroidAndPreviewsWithoutCommittingUntilApply() {
         val key = Settings.System.SCREEN_BRIGHTNESS
         Settings.System.putInt(app.contentResolver, key, 102)
