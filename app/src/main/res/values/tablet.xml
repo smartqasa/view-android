@@ -2,7 +2,7 @@
     <string name="management">Device management</string>
     <string name="device_owner">Device owner</string>
     <string name="owner_active">SmartQasa View</string>
-    <string name="owner_detail">Android has confirmed View as the device owner. You can allow remote maintenance to receive reboot requests. To restrict other apps, open Kiosk mode and choose Managed lockdown. Contact your administrator before removing View or resetting this device.</string>
+    <string name="owner_detail">Android has confirmed View as the device owner. You can allow remote maintenance to receive reboot requests. Turn on Kiosk protection to restrict Android controls and other apps. Contact your administrator before removing View or resetting this device.</string>
     <string name="display_section">Display</string>
     <string name="messages_section">Notifications</string>
     <string name="remote_section">Home Assistant controls</string>
@@ -72,7 +72,7 @@
     <string name="remote_audio_detail">Anyone allowed to notify this device from your home could change available Android volume channels while View is connected. This includes alarms, calls and accessibility audio. With status sharing on, your home also receives those volume levels. Use only with a trusted home.</string>
     <string name="remote_enable">Allow controls</string>
     <string name="screen_awake">Keep screen awake</string>
-    <string name="safety">Kiosk protection</string>
+    <string name="safety">Settings access</string>
     <string name="pin_title">Kiosk PIN</string>
     <string name="pin_ask">Enter your kiosk PIN or 16-digit recovery code to open View settings.</string>
     <string name="pin_setup">Choose 4–10 digits to protect View settings. Use a different PIN from your Android screen lock.</string>
@@ -94,21 +94,24 @@
         <item quantity="one">Too many attempts. Try again in 1 second.</item>
         <item quantity="other">Too many attempts. Try again in %1$d seconds.</item>
     </plurals>
-    <string name="lock_task">Managed lockdown</string>
-    <string name="lock_start">Start lockdown</string>
-    <string name="lock_stop">Stop lockdown</string>
-    <string name="lock_confirm">This restricts access to other apps. Before continuing, verify your recovery code and your administrator’s recovery method. Swipe left from the right edge, use Android Back or tap the top left corner five times. Enter the PIN and open Kiosk mode to stop lockdown. Android controls which system features remain available.</string>
-    <string name="lock_required">Set a kiosk PIN first. An administrator must allow View in managed lock task mode. No device enrollment occurs here.</string>
-    <string name="lock_denied">Lockdown is unavailable. Ask the tablet administrator to allow View in lock task mode. Regular Kiosk is still available.</string>
-    <string name="lock_external">Your administrator controls lockdown. Ask them to release the tablet before changing launchers or leaving Kiosk.</string>
-    <string name="lock_running">Managed lockdown is active</string>
-    <string name="lock_inactive">Managed lockdown is off</string>
-    <string name="stop_first">Stop managed lockdown before changing this setting.</string>
-    <string name="manage_apps">Manage allowed apps</string>
-    <string name="manage_applied">Allowed apps updated</string>
-    <string name="show_apps">Show apps</string>
-    <string name="manage_info">View will read the names and package IDs of launchable apps on this device so you can choose which ones to allow during managed lockdown. The list stays on this device. Other apps remain installed.</string>
-    <string name="owner_only">Only available if View was provisioned as this tablet’s device owner. Otherwise, use your administrator’s management console.</string>
+    <item type="id" name="kioskProtection" />
+    <string name="lock_task">Kiosk protection</string>
+    <string name="turn_protection_on">Turn on Kiosk protection?</string>
+    <string name="turn_protection_off">Turn off Kiosk protection?</string>
+    <string name="lock_confirm">This restricts the tablet to View and blocks notifications, Quick Settings and Android navigation. Other allowed apps will be unavailable until you turn protection off.\n\nKeep your recovery code in a safe place. To turn protection off, swipe left from the right edge, enter your PIN and open Kiosk protection. This works offline.</string>
+    <string name="protection_stop_info">Restore Android controls and the previous app policy. Your Kiosk dashboard and PIN will stay in place.</string>
+    <string name="lock_required">Set a PIN before turning on protection.</string>
+    <string name="lock_denied">Unavailable. View must be the tablet’s device owner on Android 9 or later. Your PIN protects View settings only.</string>
+    <string name="lock_external">Android is locked outside this View session. Ask the tablet administrator for help.</string>
+    <string name="protection_pinned">Exit Android screen pinning first. Screen pinning does not secure the tablet.</string>
+    <string name="protection_enabled">On · Swipe-down, Android navigation and other apps are blocked.</string>
+    <string name="protection_disabled">Off · Your PIN protects View settings only. Turn on to block swipe-down and other apps.</string>
+    <string name="protection_drawer_unavailable">Unavailable · PIN and Home app settings</string>
+    <string name="protection_drawer_check">Check Android protection and access</string>
+    <string name="protection_incomplete">Protection could not be verified. Tap to release the previous session.</string>
+    <string name="protection_checking">Checking Android protection…</string>
+    <string name="protection_failed">Check Kiosk protection. Android could not confirm the change.</string>
+    <string name="stop_first">Turn off Kiosk protection before changing this setting.</string>
     <string name="recovery">Browser recovery</string>
     <string name="recovery_explain">Replace a frozen or crashed browser in Kiosk. View always reconnects after an outage.</string>
     <string name="owner_recovery">Restart recovery</string>

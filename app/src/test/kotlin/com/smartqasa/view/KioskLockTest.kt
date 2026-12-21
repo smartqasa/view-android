@@ -1,0 +1,198 @@
+package com.smartqasa.view
+
+import android.app.ActivityManager
+import android.app.admin.DevicePolicyManager
+import com.smartqasa.view.kiosk.KioskLock
+import com.smartqasa.view.kiosk.TabletPolicy
+import com.smartqasa.view.kiosk.Protection
+import com.smartqasa.view.core.Dashboard
+import com.smartqasa.view.core.DisplayMode
+import android.view.View
+import android.view.ViewGroup
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import java.io.File
+import java.util.concurrent.TimeUnit
+import android.os.Looper
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.annotation.GraphicsMode
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [37])
+class KioskLockTest {
+    private val prefs get() = RuntimeEnvironment.getApplication().getSharedPreferences("tablet", 0)
+    private var pin = true
+    private val previous = setOf("unrelated.app", "installer.app")
+    private val view = "com.smartqasa.view"
+    private val policy = object : TabletPolicy {
+        override var owner = true
+        override var unlocked = true
+        override var packages = previous
+        override var features = 15
+        override val allowed get() = view in packages
+        var starts = 0
+        var stops = 0
+        var failed = false
+        var state = ActivityManager.LOCK_TASK_MODE_NONE
+        var remaining = 0
+        var target = 0
+        override val mode: Int get() {
+            if (remaining > 0 && --remaining == 0) state = target
+            return state
+        }
+        override fun start() {
+            starts++
+            check(prefs.getBoolean("managed", false))
+            check(packages == setOf(view))
+            check(features == DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK)
+            check(!failed)
+            target = ActivityManager.LOCK_TASK_MODE_LOCKED
+            remaining = 4
+        }
+        override fun stop() {
+            stops++
+            check(prefs.getBoolean("managed", false))
+            target = ActivityManager.LOCK_TASK_MODE_NONE
+            remaining = 4
+        }
+    }
+    private fun session() = KioskLock(prefs, policy, view) { pin }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun protectionHasOneSwitchAndAlwaysAsksForAPin() {
+        val home = checkNotNull(Dashboard.forSetup("https://demo.example.org/"))
+        SettingsStore(RuntimeEnvironment.getApplication()).save(Configuration(home, DisplayMode(kiosk = true)))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val holder = ReflectionHelpers.getField<Protection>(activity, "protection")
+        val lock = session()
+        ReflectionHelpers.setField(holder, "lock", lock)
+        activity.unlockSettings()
+        chooseSetting(R.id.kioskMode)
+        val page = settingsPage()
+        val root = checkNotNull(page.findViewById<ViewGroup>(R.id.device_settings_page))
+        fun save(label: String) {
+            page.refresh()
+            shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
+            root.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 1280, 800)
+            val image = Bitmap.createBitmap(1280, 800, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(image))
+            val output = File("build/reports/previews/protection-$label.png")
+            output.parentFile.mkdirs()
+            output.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        }
+        fun confirm() {
+            checkNotNull(page.findViewById<View>(R.id.kioskProtection)).performClick()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        save("off")
+        confirm()
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, policy.starts)
+        confirm()
+        submitPin()
+        shadowOf(Looper.getMainLooper()).idleFor(550, TimeUnit.MILLISECONDS)
+        assertTrue(lock.active)
+        save("on")
+        confirm()
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(lock.active)
+        confirm()
+        submitPin()
+        shadowOf(Looper.getMainLooper()).idleFor(550, TimeUnit.MILLISECONDS)
+        assertFalse(lock.locked)
+        assertFalse(lock.managed)
+        assertTrue(holder.pin.verifier.enabled)
+        page.dismiss()
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun asynchronousStartAndExitRestoreAppsAndFeaturesAcrossRelaunch() = runBlocking {
+        val lock = session()
+        assertTrue(lock.set(true))
+        assertTrue(lock.active)
+        assertTrue(lock.set(true))
+        assertTrue(session().resume())
+        assertEquals(1, policy.starts)
+        policy.state = ActivityManager.LOCK_TASK_MODE_NONE
+        assertTrue(session().resume())
+        assertEquals(2, policy.starts)
+        assertTrue(session().set(false))
+        assertTrue(session().set(false))
+        assertEquals(1, policy.stops)
+        assertFalse(lock.managed)
+        assertFalse(lock.active)
+        assertEquals(previous, policy.packages)
+        assertEquals(15, policy.features)
+        assertFalse(session().resume())
+        assertTrue(pin)
+    }
+
+    @Test fun pinAloneOrExternalOrPinnedSessionsNeverGiveControl() = runBlocking {
+        assertFalse(session().resume())
+        pin = false
+        assertFalse(session().set(true))
+        pin = true
+        policy.owner = false
+        assertFalse(session().set(true))
+        policy.owner = true
+        policy.unlocked = false
+        assertFalse(session().set(true))
+        policy.unlocked = true
+        for (mode in listOf(ActivityManager.LOCK_TASK_MODE_PINNED, ActivityManager.LOCK_TASK_MODE_LOCKED)) {
+            policy.state = mode
+            assertFalse(session().available)
+            assertFalse(session().set(false))
+            assertFalse(session().set(true))
+        }
+        assertEquals(0, policy.starts + policy.stops)
+        assertEquals(previous, policy.packages)
+        assertEquals(15, policy.features)
+    }
+
+    @Test fun failureRestoresPriorPolicyAndNeverReportsProtection() = runBlocking {
+        policy.failed = true
+        val lock = session()
+        assertFalse(lock.set(true))
+        assertFalse(lock.active)
+        assertFalse(lock.managed)
+        assertEquals(previous, policy.packages)
+        assertEquals(15, policy.features)
+    }
+
+    @Test fun upgradeHardensExistingViewSessionAndDoesNotClaimExternalLock() = runBlocking {
+        policy.state = ActivityManager.LOCK_TASK_MODE_LOCKED
+        prefs.edit().putBoolean("managed", false).commit()
+        assertFalse(session().resume())
+        assertFalse(session().set(false))
+        assertEquals(15, policy.features)
+        prefs.edit().putBoolean("managed", true).commit()
+        assertTrue(session().resume())
+        assertTrue(session().active)
+        assertEquals(0, policy.starts)
+        assertEquals(setOf(view), policy.packages)
+        policy.packages = setOf(view, "new.admin.choice")
+        assertFalse(session().active)
+        assertTrue(session().set(false))
+        assertEquals(setOf(view, "new.admin.choice"), policy.packages)
+        assertEquals(15, policy.features)
+    }
+}

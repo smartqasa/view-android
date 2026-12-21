@@ -230,7 +230,12 @@ internal class Controls(
                     }
                 }
             }
-            if (kiosk) category(R.string.kiosk_settings, R.string.kiosk_settings_summary,
+            if (kiosk) category(R.string.kiosk_settings, when {
+                protection.lock.active -> R.string.protection_enabled
+                !protection.lock.owned || protection.lock.pinned -> R.string.protection_drawer_unavailable
+                protection.locked -> R.string.protection_drawer_check
+                else -> R.string.kiosk_settings_summary
+            },
                 R.drawable.ic_kiosk, R.id.kioskMode) {
                 protection.settings(this)
                 toggleRow(R.string.recovery, protection.recovery, detail = R.string.recovery_summary) {

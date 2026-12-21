@@ -156,7 +156,7 @@ class MainActivity : AppCompatActivity() {
             capture.invalidate()
             surface?.refresh()
         }, dashEngaged = { surface?.engaged == true })
-        protection = Protection(this, ::watchBrowser)
+        protection = Protection(this) { watchBrowser(); client.refreshStatus() }
         device = Controls(this, screen, { config }, ::updateControls, protection, homeApp,
             maintenance = ::maintenanceSettings,
             dashboard = ::loadHome,

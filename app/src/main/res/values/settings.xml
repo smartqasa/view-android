@@ -17,8 +17,8 @@
     <string name="saver_summary">Idle timer, background and motion wake</string>
     <string name="device_summary">Media, alarms and other volume controls</string>
     <string name="device_location_summary">Volume, alarms and location for automations</string>
-    <string name="kiosk_settings">Kiosk mode</string>
-    <string name="kiosk_settings_summary">PIN, lockdown, Home app and exit options</string>
+    <string name="kiosk_settings">Kiosk protection</string>
+    <string name="kiosk_settings_summary">Off · Turn on to block swipe-down and other apps</string>
     <string name="reload_summary">Refresh the current page</string>
     <string name="notifications_summary">Home alerts and Find my phone</string>
     <string name="remote_settings">Remote administration</string>

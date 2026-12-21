@@ -279,9 +279,9 @@ class TabletTest {
         window.decorView.findViewsWithText(views, activity.getString(R.string.owner_recovery),
             android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
         assertTrue(views.isEmpty())
-        window.decorView.findViewsWithText(views, activity.getString(R.string.lock_task),
-            android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
-        views.single().performClick()
+        val toggle = checkNotNull(window.findViewById<android.view.View>(R.id.kioskProtection))
+        assertFalse(toggle.isEnabled)
+        toggle.performClick()
         assertFalse(protection.locked)
         assertTrue(protection.pin.verifier.enabled)
         assertFalse(ManagedDevice(activity).canReboot())

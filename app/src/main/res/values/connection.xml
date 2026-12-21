@@ -2,7 +2,7 @@
     <string name="pick_mode">How will you use View?</string>
     <string name="phone_summary">Browse your home with normal navigation and settings.</string>
     <string name="kiosk_summary">Keep a dashboard full screen on a dedicated display.</string>
-    <string name="confirm_kiosk">Use Kiosk mode?</string>
+    <string name="confirm_kiosk">Use Kiosk?</string>
     <string name="confirm_detail">View hides the navigation bars and keeps the display awake. Your Home app stays the same.\n\nSwipe left from the right edge or press Android Back to open settings. Set your kiosk PIN before leaving this screen unattended.</string>
     <string name="confirm_yes">Use Kiosk</string>
     <string name="go_back">Go back</string>

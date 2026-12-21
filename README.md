@@ -45,7 +45,7 @@ View follows your device’s light or dark setting and uses SmartQasa Dash’s d
 | Mode | Controls |
 | --- | --- |
 | **Phone** | Swipe left from the middle of the right edge to open settings, reload the page or return to the saved dashboard. Sign-in help is under **Help & privacy**. Android Back follows page history and exits at the beginning. Tap an outside HTTPS link to confirm opening it in another app. |
-| **Kiosk** | Full screen with optional keep-awake and window brightness. Swipe left from the middle of the right edge or press Android **Back**, then open **Kiosk mode → Exit to phone mode**. These controls work offline. |
+| **Kiosk** | Full screen with optional keep-awake and window brightness. Swipe left from the middle of the right edge or press Android **Back**, then open **Kiosk protection → Exit to phone mode**. These controls work offline. |
 
 **Set the kiosk PIN before leaving a tablet unattended.** Swipe left from the right edge, choose a 4–10 digit PIN and save the recovery code. Restricting other apps requires Android managed lock task. Use a dedicated, non-admin Home Assistant account. Both modes share the same signed-in session. Exiting Kiosk keeps your sign-in. Choose Kiosk during initial setup. Phone settings do not offer a mode switch. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
 
@@ -83,13 +83,13 @@ Local commands and alerts can work without internet or Link. Away from home View
 
 ### Make View the Home app
 
-With **Kiosk** configured, use **View settings → Kiosk mode → Use View as Home app** and confirm in Android. Installing View or choosing the kiosk display mode alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
+With **Kiosk** configured, use **View settings → Kiosk protection → Use View as Home app** and confirm in Android. Installing View or choosing the kiosk display mode alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
 
-To switch back, open **View settings → Kiosk mode → Change Home app** and choose your usual launcher. **Exit to phone mode** also guides you through this if View is still Home. Cancel to keep your current selection. Device settings provide a separate route under **Apps → Default apps → Home app**. See [recovery and managed tablets](docs/tablets.md).
+To switch back, open **View settings → Kiosk protection → Change Home app** and choose your usual launcher. **Exit to phone mode** also guides you through this if View is still Home. Cancel to keep your current selection. Device settings provide a separate route under **Apps → Default apps → Home app**. See [recovery and managed tablets](docs/tablets.md).
 
 ### Enroll a dedicated device
 
-An installer can [generate a provisioning QR and printable card](docs/provisioning.md) for an authorized, unconfigured Android tablet. Android handles management consent and installation. View accepts fully managed enrollment only. Verify **Device settings → Device owner → SmartQasa View** after setup. Kiosk, the Home app, lockdown and remote maintenance each remain separate choices. For personal devices use ordinary installation.
+An installer can [generate a provisioning QR and printable card](docs/provisioning.md) for an authorized, unconfigured Android tablet. Android handles management consent and installation. View accepts fully managed enrollment only. Verify **Device settings → Device owner → SmartQasa View** after setup. Kiosk, the Home app, Kiosk protection and remote maintenance each remain separate choices. For personal devices use ordinary installation.
 
 ### Trouble connecting
 

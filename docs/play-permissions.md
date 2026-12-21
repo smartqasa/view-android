@@ -51,8 +51,8 @@ The merged local release manifest requests **16 Android permissions** plus the A
 ## Other Android access
 
 - **Accessibility** uses a system-protected service binding. Its XML disables screen retrieval, key filtering and gestures. No event types are requested. If enabled, the accessibility volume level can be included in reports only when remote volume and status sharing are both on.
-- **Managed devices** use system-protected Device Admin and provisioning components. The ordinary app install does not grant Device Owner. Admin and PIN checks guard changes to the allowed apps. Android handles enrollment. The optional Home role is separate.
-- **Package visibility** is limited to launcher and Home intents. View checks the current launcher, and an enrolled owner can list launchable apps after confirmation for the on-device allowlist. No all-packages permission. [Android package visibility](https://developer.android.com/training/package-visibility/declaring)
+- **Managed devices** use system-protected Device Admin and provisioning components. The ordinary app install does not grant Device Owner. Kiosk protection temporarily limits the Android lock task policy to View. Android handles enrollment. The optional Home role is separate.
+- **Package visibility** is limited to the Home intent so View can check the current launcher. No all-packages permission. [Android package visibility](https://developer.android.com/training/package-visibility/declaring)
 - **Other exclusions** include contacts, SMS, phone numbers, call logs, broad photo or file access, notification listener, exact alarms, overlay access and advertising ID. No separate analytics, advertising or crash-reporting SDK appeared in the reviewed runtime dependencies. Review scripts and integrations delivered by the selected home separately.
 
 ## Data safety working notes
@@ -68,7 +68,7 @@ Treat data sent to a user-selected Home Assistant server as off-device for the i
 | Assist | Voice recordings and typed user content for processing a request | Optional. Home Assistant may use cloud speech or AI providers. Do not assume ephemeral processing without confirming the entire path. |
 | Notifications and commands | Incoming message text and commands, outgoing receipt IDs and enabled status values for reliable delivery | Separate opt-ins. Android controls lock-screen visibility. Local command history is bounded. |
 | Dashboard capture | A still image may include personal details or camera feeds. Sent to the selected Home Assistant server after an administrator request. | Kiosk only, default off, separately authorized and revoked on exit. No system screen capture or storage permission. Reassess images and other visible data, local HTTP and the public disclosure before publication. |
-| On-device features | Trusted Wi-Fi name or wired subnet and gateway, motion frames, selected screensaver picture, kiosk PIN verifier and list of launchable apps | No automatic transfer to the home for these features. Camera frames are discarded. Wallpaper, managed policies and original photos are separate from View storage. |
+| On-device features | Trusted Wi-Fi name or wired subnet and gateway, motion frames, selected screensaver picture, kiosk PIN verifier and previous lock task policy | No automatic transfer to the home for these features. Camera frames are discarded. Wallpaper, managed policies and original photos are separate from View storage. |
 | Support correspondence | Email address, message and voluntary attachments for responding to requests | Kept as needed for support and legal obligations. Deletion requests go to support@smartqasa.net. Distinguish direct email from app transmission. |
 
 Home Assistant authenticates the user before [device registration](mobile-app.md). Registration identifies the installation. Home Assistant account permissions still control access. Do not use registration as proof that a particular device or user was approved by an administrator.
