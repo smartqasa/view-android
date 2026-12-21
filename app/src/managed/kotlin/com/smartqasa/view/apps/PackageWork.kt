@@ -103,6 +103,77 @@ internal class PackageWork(private val context: Context) {
         catch (_: Exception) { throw Refusal("invalid") }
     }
 
+
+    private val admin get() = ComponentName(context, "com.smartqasa.view.mobile.ViewAdmin")
+
+    @Suppress("DEPRECATION")
+    private fun removable(info: PackageInfo): AppSnapshot {
+        ordinary(info)
+        val name = info.packageName
+        val app = info.applicationInfo ?: throw Refusal("invalid")
+        val signer = signingKey(info.signingInfo)
+        val version = info.versionName.orEmpty()
+        Artifact.checkIdentity(name, version, info.longVersionCode, signer)
+        val protected = context.getSharedPreferences("tablet", Context.MODE_PRIVATE)
+        requireApk(name != protected.getString("guest", null) &&
+            name !in protected.getStringSet("lockPackages", emptySet()).orEmpty() &&
+            !user.hasUserRestriction(UserManager.DISALLOW_UNINSTALL_APPS) &&
+            !policy.isUninstallBlocked(admin, name), "blocked")
+        requireApk(app.enabled && !packages.isInstantApp(name) && !packages.isPackageSuspended(name) &&
+            info.services.orEmpty().none { it.permission?.startsWith("android.permission.BIND_") == true } &&
+            info.receivers.orEmpty().none { it.permission == "android.permission.BIND_DEVICE_ADMIN" } &&
+            packages.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .setPackage(name), 0).isEmpty() && name != android.provider.Telephony.Sms.getDefaultSmsPackage(context) &&
+            name != context.getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage,
+            "blocked")
+        requireApk(context.getSystemService(android.app.ActivityManager::class.java)
+            .runningAppProcesses.orEmpty().none { it.uid == app.uid &&
+                it.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE }, "in_use")
+        val label = app.loadLabel(packages).toString().filterNot {
+            it.isISOControl() || it.category == CharCategory.FORMAT || it.isWhitespace() && it != ' '
+        }.trim().take(120).ifBlank { name.take(120) }
+        return AppSnapshot(name, version, info.longVersionCode, signer, label,
+            info.firstInstallTime, info.lastUpdateTime, app.uid)
+    }
+
+    private val listFlags = PackageManager.GET_SIGNING_CERTIFICATES or
+        PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
+
+    @Suppress("DEPRECATION")
+    fun list(): List<AppSnapshot> {
+        requireApk(owner(context), "denied")
+        return packages.getInstalledPackages(listFlags).mapNotNull { runCatching { removable(it) }.getOrNull() }
+            .distinctBy { it.app }.sortedBy { it.label.lowercase() }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verify(item: AppSnapshot) {
+        requireApk(owner(context), "denied")
+        val info = try { packages.getPackageInfo(item.app, listFlags) }
+        catch (_: PackageManager.NameNotFoundException) { throw Refusal("mismatch") }
+        requireApk(removable(info) == item, "mismatch")
+    }
+
+    suspend fun remove(item: AppSnapshot, current: () -> Boolean, authorize: suspend () -> Unit) =
+        exclusive.withLock {
+            requireApk(current(), "denied")
+            withContext(Dispatchers.IO) { verify(item) }
+            val result = PackageResult.waitFor(context, null) { sender ->
+                requireApk(current(), "denied")
+                authorize()
+                currentCoroutineContext().ensureActive()
+                verify(item)
+                requireApk(current(), "denied")
+                installer.uninstall(VersionedPackage(item.app, item.code), sender)
+            }
+            requireApk(result == PackageInstaller.STATUS_SUCCESS && installed(item.app) == null, "installer")
+            val choices = context.getSharedPreferences("app_choices", Context.MODE_PRIVATE)
+            val editor = choices.edit()
+            choices.all.keys.filter { it.substringAfterLast('|').startsWith(item.app + "/") }
+                .forEach { editor.remove(it) }
+            editor.apply()
+        }
+
     /** Stage private bytes first. Receive final authorization only when Android is ready to commit. */
     suspend fun install(file: File, expected: Artifact, current: () -> Boolean,
         authorize: suspend () -> Unit) = exclusive.withLock {

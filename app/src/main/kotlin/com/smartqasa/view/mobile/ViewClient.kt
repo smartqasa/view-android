@@ -62,7 +62,7 @@ internal class ViewClient(
     }
 
     fun interactive() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-        !activity.isInMultiWindowMode && !activity.isInPictureInPictureMode
+        activity.hasWindowFocus() && !activity.isInMultiWindowMode && !activity.isInPictureInPictureMode
 
     fun eligible(home: Configuration) = home.remoteProtection && home.deliveryEnabled && connected &&
         activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&

@@ -23,11 +23,20 @@ private class AppSession(
     private var currentJob: Job? = null
     private var requestId: String? = null
     private var closed = false
+    private val removal = protocol.offered("managed_app_removal")
+    private var selection: AppSelection? = null
+    private var expiry: Job? = null
+    private fun forget() {
+        expiry?.cancel()
+        expiry = null
+        selection = null
+    }
     private var ready = false
     private var renewed = 0L
     private val lease = scope.launch {
         while (isActive && allowed()) {
             call("apk_state", JSONObject().put("enabled", true), empty = true)
+            if (removal) call("apk_removal_state", JSONObject().put("enabled", true), empty = true)
             renewed = SystemClock.elapsedRealtime()
             ready = true
             delay(240_000)
@@ -64,10 +73,13 @@ private class AppSession(
 
     override fun event(event: JSONObject): Boolean {
         val kind = event.opt("kind")
-        if (kind != "managed_apk" && kind != "managed_apk_cancel") return false
+        val removing = removal && (kind == "managed_app_removal" || kind == "managed_app_removal_cancel")
+        if (!removing && kind != "managed_apk" && kind != "managed_apk_cancel") return false
+        val channel = if (removing) "apk_removal" else "apk"
         val id = event.opt("request_id") as? String ?: return true
         if (event.length() != 2 || !id.matches(Regex("[0-9a-f]{32}"))) return true
-        if (kind == "managed_apk_cancel") {
+        if (kind == "managed_apk_cancel" || kind == "managed_app_removal_cancel") {
+            if (selection?.id == id) forget()
             if (id == requestId) currentJob?.cancel()
             return true
         }
@@ -82,15 +94,18 @@ private class AppSession(
                     requireApk(active(id), "denied")
                 }
                 val claim = withTimeout(15_000 - (SystemClock.elapsedRealtime() - received)) {
-                    call("apk_claim", request(id))
+                    call(channel + "_claim", request(id))
                 }
-                execute(id, claim)
+                if (removing) remove(id, claim) else {
+                    forget()
+                    execute(id, claim)
+                }
             } catch (_: TimeoutCancellationException) {
-                fail(id, "timeout")
+                fail(channel, id, "timeout")
             } catch (e: CancellationException) { throw e }
-            catch (failure: Refusal) { fail(id, failure.reason) }
-            catch (_: java.io.IOException) { fail(id, "network") }
-            catch (_: Exception) { fail(id, "installer") }
+            catch (failure: Refusal) { fail(channel, id, failure.reason) }
+            catch (_: java.io.IOException) { fail(channel, id, "network") }
+            catch (_: Exception) { fail(channel, id, "installer") }
             finally {
                 if (requestId == id) {
                     requestId = null
@@ -108,9 +123,10 @@ private class AppSession(
 
     private fun request(id: String) = JSONObject().put("request_id", id)
 
-    private suspend fun fail(id: String, code: String) {
+    private suspend fun fail(channel: String, id: String, code: String) {
+        if (channel == "apk_removal" && id == requestId) forget()
         if (allowed() && id == requestId) runCatching {
-            call("apk_result", request(id).put("stage", "failed").put("error", code), empty = true)
+            call(channel + "_result", request(id).put("stage", "failed").put("error", code), empty = true)
         }
     }
 
@@ -160,9 +176,54 @@ private class AppSession(
         }
     }
 
+    private suspend fun remove(id: String, claim: JSONObject) {
+        val until = SystemClock.elapsedRealtime() + 30_000L
+        fun live() = active(id) && SystemClock.elapsedRealtime() < until
+        requireApk(removal && live(), "denied")
+        when (claim.opt("operation")) {
+            "list" -> {
+                forget()
+                requireApk(claim.length() == 2)
+                val handler = claim.opt("handler_id") as? Int ?: throw Refusal("invalid")
+                val items = withContext(Dispatchers.IO) { work.list() }
+                val list = AppSelection(id, items, SystemClock.elapsedRealtime())
+                requireApk(live(), "denied")
+                protocol.wire.binary(list.frame(handler))
+                selection = list
+                expiry = scope.launch { delay(120_000L); if (selection === list) forget() }
+                try {
+                    call("apk_removal_result", request(id).put("stage", "listed"), empty = true)
+                } catch (error: Exception) {
+                    if (selection === list) forget()
+                    throw error
+                }
+            }
+            "uninstall" -> {
+                requireApk(claim.length() == 3)
+                val listId = claim.opt("list_id") as? String ?: throw Refusal("invalid")
+                val key = claim.opt("item_id") as? String ?: throw Refusal("invalid")
+                val list = selection ?: throw Refusal("denied")
+                val item = list.resolve(listId, key, SystemClock.elapsedRealtime())
+                fun selected() = live() && selection === list &&
+                    list.resolve(listId, key, SystemClock.elapsedRealtime()) == item
+                try {
+                    work.remove(item, ::selected) {
+                        val result = call("apk_removal_commit",
+                            request(id).put("list_id", listId).put("item_id", key))
+                        requireApk(result.length() == 1 && result.opt("authorized") == true, "denied")
+                    }
+                } finally { if (selection === list) forget() }
+                call("apk_removal_result", request(id).put("stage", "uninstalled"), empty = true)
+            }
+            else -> throw Refusal("invalid")
+        }
+    }
+
     override fun close() {
         if (closed) return
         if (ready) runCatching { protocol.send("apk_state", JSONObject().put("enabled", false)) }
+        if (ready && removal) runCatching { protocol.send("apk_removal_state", JSONObject().put("enabled", false)) }
+        forget()
         closed = true
         ready = false
         lease.cancel()
