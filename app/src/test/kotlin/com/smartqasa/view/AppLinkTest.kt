@@ -3,6 +3,7 @@ package com.smartqasa.view
 import com.smartqasa.view.kiosk.AppLink
 import kotlin.test.*
 
+/** The same parser is shipped by View, View Kiosk and View Managed. */
 class AppLinkTest {
     @Test fun strictTargets() {
         val full = AppLink("org.Example_3", "org.Example_3.MainActivity")

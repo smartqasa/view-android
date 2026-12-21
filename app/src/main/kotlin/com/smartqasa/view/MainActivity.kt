@@ -364,7 +364,9 @@ class MainActivity : AppCompatActivity() {
                     config?.installId == saved.installId && !setup.active && !showingOffline && issue == null &&
                     !screen.covered && !device.showing && !protection.pin.showing &&
                     lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && source == view.url &&
-                    Dashboard.parse(source.orEmpty())?.origin == home.origin && routes.resolve(saved)?.origin == home.origin
+                    Dashboard.parse(source.orEmpty())?.origin == home.origin && config?.let {
+                        it.permitsAppTap(home, routes.currentFor(it.network))
+                    } == true
                 if (current() && hasWindowFocus()) {
                     // In particular, a subframe targeting _top cannot supply a top-document gesture.
                     view.evaluateJavascript("""(() => {

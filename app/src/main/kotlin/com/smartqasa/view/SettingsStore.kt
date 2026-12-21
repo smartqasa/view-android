@@ -128,6 +128,11 @@ class Configuration(
         return HomeNetwork.route(dashboard, network, current, remote)
     }
 
+    /** Tapping a shortcut needs a trusted dashboard, independent of status or remote control grants. */
+    fun permitsAppTap(site: Dashboard, current: String?) = !credential.isNullOrBlank() &&
+        route(current)?.origin == site.origin &&
+        (!site.usesHttp || site.local && HomeNetwork.trusted(network) && current == network)
+
     /** Registration and reports require the selected home network for local HTTP. */
     fun reportRoute(current: String?): Dashboard? = route(current)?.takeIf {
         !it.usesHttp || it.local && HomeNetwork.trusted(network) && current == network

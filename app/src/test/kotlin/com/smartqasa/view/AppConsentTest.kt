@@ -12,6 +12,19 @@ class AppConsentTest {
     private val home = Configuration(secure, DisplayMode(kiosk = true), credential = "session",
         network = wifi, installId = "first", internalOrigin = lan.origin, localAccess = true)
 
+    @Test fun localLaunchRequiresTheSignedInSelectedHomeButNoReportingOrRemoteGrant() {
+        val selected = Configuration(lan, DisplayMode(Product.kiosk), "login", wifi, reports = false)
+        assertTrue(selected.permitsAppTap(lan, wifi))
+        assertFalse(selected.permitsAppTap(lan, null))
+        assertFalse(selected.permitsAppTap(lan, wifi + "2"))
+        assertFalse(selected.copy(credential = null).permitsAppTap(lan, wifi))
+        assertFalse(selected.copy(network = HomeNetwork.LESS_SECURE).permitsAppTap(lan, wifi))
+        assertFalse(selected.permitsAppTap(secure, wifi))
+        assertTrue(home.permitsAppTap(lan, wifi))
+        assertFalse(home.permitsAppTap(secure, wifi))
+        assertTrue(home.permitsAppTap(secure, null))
+    }
+
     @Test fun deviceOwnerProductOnlyAndSeparateTrustedRoute() {
         assertFalse(home.manageApps)
         assertFalse(home.allowsDelivery(wifi, secure))

@@ -4,11 +4,14 @@ import android.app.ActivityOptions
 import android.content.*
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
+import android.text.TextUtils
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.Configuration
@@ -104,7 +107,28 @@ internal class TabletApps(private val host: AppCompatActivity, private val prote
         val link = "app://" + target.flattenToString()
         val initial = scope() ?: return
         val options = listOf(R.string.app_launch, R.string.app_copy, R.string.app_revoke)
-        MaterialAlertDialogBuilder(host).setTitle(link)
+        val title = runCatching { pm.getActivityInfo(target, 0).title() }.getOrNull()
+        val header = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, 0)
+            addView(TextView(context).apply {
+                text = title?.takeIf { it.isNotBlank() } ?: target.packageName
+                textSize = 21f
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(context.getColor(R.color.ink))
+            })
+            addView(TextView(context).apply {
+                text = target.flattenToShortString()
+                textSize = 14f
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, pad / 4, 0, 0)
+                setTextColor(context.getColor(R.color.secondary_text))
+            })
+        }
+        MaterialAlertDialogBuilder(host).setCustomTitle(header)
             .setItems(options.map { host.getString(it) }.toTypedArray()) { _, index ->
                 if (initial != scope() || !page.isShowing) return@setItems
                 when (index) {
@@ -119,7 +143,7 @@ internal class TabletApps(private val host: AppCompatActivity, private val prote
     private fun intent(link: AppLink, target: ComponentName): Intent {
         check(valid(target))
         if (link.data == null) return Intent.makeMainActivity(target)
-        val request = Intent(Intent.ACTION_VIEW, Uri.parse(link.data)).addCategory(Intent.CATEGORY_BROWSABLE)
+        val request = Intent(Intent.ACTION_VIEW, link.data.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
             .setPackage(target.packageName)
         check(pm.queryIntentActivities(request, PackageManager.MATCH_DEFAULT_ONLY)
             .any { it.activityInfo.target() == target })
