@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.kiosk.inControls
@@ -86,9 +87,15 @@ internal class MobileApp(
         Delivery.attach(this)
     }
 
-    suspend fun handle(event: org.json.JSONObject, saved: Configuration, source: Dashboard) {
+    suspend fun handle(event: JSONObject, saved: Configuration, session: Session) {
         val request = withContext(Dispatchers.IO) { gate.accept(event, Instant.now().epochSecond, saved) } ?: return
-        if (!activity.hasWindowFocus() || !connected) {
+        session.checkRoute()
+        val source = session.site
+        val latest = SettingsStore(activity).read() ?: return
+        if (!saved.sameDelivery(latest) || !request.allowed(latest) || !latest.controlsEnabled ||
+            routes.resolve(latest, push = true)?.origin != source.origin) return
+        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+            !activity.hasWindowFocus() || !connected) {
             remember(request.command, Outcome.BUSY)
             return
         }
@@ -102,11 +109,10 @@ internal class MobileApp(
     }
 
     fun settings(saved: Configuration, toggle: (Boolean) -> Unit) {
-        val supported = saved.webhook != null && !saved.credential.isNullOrEmpty() &&
-            (!saved.dashboard.usesHttp || saved.remote != null)
+        val supported = saved.deliveryEnabled
         val message = buildList {
             add(activity.getString(when {
-                !supported -> R.string.maintenance_secure
+                !supported -> R.string.maintenance_register
                 !saved.commands -> R.string.maintenance_off
                 connected -> R.string.maintenance_ready
                 else -> R.string.maintenance_wait

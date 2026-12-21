@@ -159,7 +159,7 @@ class TabletTest {
         val notifications = shadowOf(manager)
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         instance.createChannels()
-        val cfg = saved.copy(webhook = "fixture")
+        val cfg = saved.copy(webhook = "fixture", credential = "test-session")
         val options = AlertOptions(app)
         val message = JSONObject().put("message", "Delivery").put("title", "Notice")
         val find = JSONObject().put("message", "view_find_phone").put("hass_confirm_id", "f".repeat(32))
@@ -190,7 +190,7 @@ class TabletTest {
 
     @Test fun finderConsentIsBoundToTheCurrentRegistration() {
         val options = AlertOptions(app)
-        val first = saved.copy(webhook = "synthetic1")
+        val first = saved.copy(webhook = "synthetic1", credential = "test-session")
         options.set(first, "find", true)
         assertTrue(options.enabled(first, "find"))
         assertFalse(options.enabled(first, "messages"))

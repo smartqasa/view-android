@@ -11,7 +11,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
@@ -45,7 +49,8 @@ internal fun notice(event: JSONObject, messages: Boolean, finder: Boolean): Noti
 
 internal class AlertOptions(private val context: Context) {
     private val prefs = context.getSharedPreferences("alerts", Context.MODE_PRIVATE)
-    fun enabled(config: Configuration, key: String) = prefs.getString("origin", null) == config.dashboard.origin &&
+    fun enabled(config: Configuration, key: String) = (key != "find" || config.deliveryEnabled) &&
+        prefs.getString("origin", null) == config.dashboard.origin &&
         prefs.getString("registration", null) == config.webhook && config.webhook != null &&
         prefs.getBoolean(key, false)
     fun any(config: Configuration) = enabled(config, "messages") || enabled(config, "find")
@@ -57,9 +62,9 @@ internal class AlertOptions(private val context: Context) {
         return !enabled(config, "messages")
     }
 
-    /** Only plain messages may use the active dashboard's HTTP connection, while visible. */
+    /** The original foreground-only opt-in never authorizes controls or a locator. */
     fun localMessage(config: Configuration, event: JSONObject) {
-        if (!config.localMessagesOnly || !permitted() ||
+        if (!config.foregroundTextOnly || !permitted() ||
             notice(event, enabled(config, "messages"), false) != Notice.MESSAGE) return
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("messages",
@@ -100,6 +105,16 @@ class AlertService : Service() {
     private val options by lazy { AlertOptions(this) }
     private var lastRing = -60_000L
     private val recent = linkedSetOf<String>()
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = Delivery.networkChanged(this@AlertService)
+        override fun onLost(network: Network) = Delivery.networkChanged(this@AlertService)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        getSystemService(ConnectivityManager::class.java)
+            .registerDefaultNetworkCallback(network, Handler(Looper.getMainLooper()))
+    }
     private fun action(name: String) = PendingIntent.getService(this, 0,
         Intent(this, AlertService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)
     private fun base(channel: String) = Notification.Builder(this, channel)
@@ -119,7 +134,7 @@ class AlertService : Service() {
         val saved = SettingsStore(this).read()
         if (intent?.action == "stop_ring" || saved == null || !options.enabled(saved, "find")) manager.cancel(RING)
         if (intent?.action == "disconnect") options.clear()
-        if (saved == null || saved.localMessagesOnly || !options.any(saved) || !options.permitted() || saved.credential.isNullOrEmpty()) {
+        if (saved == null || !saved.deliveryEnabled || !options.any(saved) || !options.permitted()) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -147,7 +162,7 @@ class AlertService : Service() {
     }
 
     internal fun receive(config: Configuration, event: JSONObject) {
-        if (!options.permitted()) return
+        if (!config.deliveryEnabled || !options.permitted()) return
         val type = notice(event, options.enabled(config, "messages"), options.enabled(config, "find")) ?: return
         val receipt = event.optString("hass_confirm_id")
         if (receipt.isNotEmpty()) {
@@ -187,6 +202,7 @@ class AlertService : Service() {
     } == true
 
     override fun onDestroy() {
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         Delivery.service(null)
         manager.cancel(RING)
         super.onDestroy()
@@ -198,10 +214,10 @@ class AlertService : Service() {
         internal fun sync(context: Context, saved: Configuration) {
             val options = AlertOptions(context)
             val start = Intent(context, AlertService::class.java)
-            if (saved.localMessagesOnly) {
+            if (!saved.deliveryEnabled) {
                 context.stopService(start)
                 Delivery.messagesChanged()
-            } else if (options.any(saved) && options.permitted() && !saved.credential.isNullOrEmpty()) {
+            } else if (options.any(saved) && options.permitted()) {
                 runCatching { ContextCompat.startForegroundService(context, start) }
                     .onFailure { android.widget.Toast.makeText(context, R.string.notice_unavailable, android.widget.Toast.LENGTH_LONG).show() }
             } else context.stopService(start)

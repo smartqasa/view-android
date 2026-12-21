@@ -17,14 +17,15 @@ class Configuration(
     val remote: String? = null,
     val webhook: String? = null,
     val reports: Boolean = false,
-    val commands: Boolean = false,
-    val remoteDisplay: Boolean = false,
-    val remoteAudio: Boolean = false,
-    val remoteUpdates: Boolean = false,
+    commands: Boolean = false,
+    remoteDisplay: Boolean = false,
+    remoteAudio: Boolean = false,
+    remoteUpdates: Boolean = false,
     val beta: Boolean = false,
     val overnight: Boolean = false,
     val internalOrigin: String? = null,
     val shareLocation: Boolean = false,
+    localAccess: Boolean = false,
 ) {
     fun copy(
         dashboard: Dashboard = this.dashboard,
@@ -41,14 +42,37 @@ class Configuration(
         overnight: Boolean = this.overnight,
         internalOrigin: String? = this.internalOrigin,
         shareLocation: Boolean = this.shareLocation,
+        localAccess: Boolean = this.localAccess,
     ) = Configuration(dashboard, display, credential, network, remote, webhook, reports, commands, remoteDisplay,
-        remoteAudio, display.kiosk && remoteUpdates, beta, display.kiosk && overnight, internalOrigin, shareLocation)
+        remoteAudio, display.kiosk && remoteUpdates, beta, display.kiosk && overnight, internalOrigin, shareLocation,
+        localAccess && network == this.network && dashboard.origin == this.dashboard.origin &&
+            internalOrigin == this.internalOrigin && webhook == this.webhook && credential == this.credential)
 
     val needsSecurityChoice get() = dashboard.usesHttp && !HomeNetwork.hasSecurityChoice(network) && linkOrigin(remote) == null
 
     val canEditInternal get() = !dashboard.usesHttp && !credential.isNullOrBlank() && !webhook.isNullOrBlank()
     val canEditConnection get() = dashboard.usesHttp || remote != null || canEditInternal
-    val localMessagesOnly get() = dashboard.usesHttp && linkOrigin(remote) == null
+    val httpOnly get() = dashboard.usesHttp && linkOrigin(remote) == null
+    val registered get() = !webhook.isNullOrBlank() && !credential.isNullOrBlank()
+    val localHttp get() = (if (dashboard.usesHttp) dashboard else internalUrl(internalOrigin))
+        ?.takeIf { it.local && it.usesHttp }
+    // An independent grant for this registration, HTTP origin and home rule. A dashboard
+    // exception, existing HTTPS permission or old foreground text opt-in is never a grant.
+    val localAccess = localAccess && registered && localHttp != null && HomeNetwork.trusted(network)
+    val deliveryEnabled get() = registered && (!httpOnly || localAccess)
+    val foregroundTextOnly get() = registered && httpOnly && !localAccess
+    // A change of Wi-Fi policy (or removing Link) must not carry enabled controls into
+    // the foreground-text path and silently re-enable them on the next approval.
+    val commands = commands && !foregroundTextOnly
+    val remoteDisplay = remoteDisplay && !foregroundTextOnly
+    val remoteAudio = remoteAudio && !foregroundTextOnly
+    val remoteUpdates = remoteUpdates && !foregroundTextOnly
+    val controlsEnabled get() = deliveryEnabled && (commands || remoteAudio ||
+        display.kiosk && (remoteDisplay || remoteUpdates))
+
+    fun sameDelivery(other: Configuration) = dashboard.origin == other.dashboard.origin &&
+        internalOrigin == other.internalOrigin && remote == other.remote && network == other.network &&
+        credential == other.credential && webhook == other.webhook && localAccess == other.localAccess
 
     fun route(current: String?): Dashboard? {
         if (internalOrigin != null && !dashboard.usesHttp && HomeNetwork.trusted(network) && network == current) {
@@ -57,11 +81,17 @@ class Configuration(
         return HomeNetwork.route(dashboard, network, current, remote)
     }
 
-    /** Keep the dashboard on its own route. Push may only use an approved HTTPS origin. */
+    /** The secure route is also used by location sharing. Local delivery cannot change that policy. */
     fun controlRoute(current: String?): Dashboard? {
         val active = route(current) ?: return null
         if (!active.usesHttp) return active
         return linkOrigin(remote)?.let { Dashboard.forSetup(it) } ?: dashboard.takeUnless { it.usesHttp }
+    }
+
+    /** Choose before connecting. A failed HTTPS connection never authorizes a different route. */
+    fun deliveryRoute(current: String?): Dashboard? {
+        if (localAccess && network == current) return localHttp
+        return controlRoute(current)
     }
 }
 
@@ -81,7 +111,7 @@ class SettingsStore(context: Context) {
             prefs.getBoolean("remoteDisplay", false), prefs.getBoolean("remoteAudio", false),
             prefs.getBoolean("remoteUpdates", false), prefs.getBoolean("beta", false),
             prefs.getBoolean("overnight", false), internalUrl(prefs.getString("internalOrigin", null))?.origin,
-            prefs.getBoolean("shareLocation", false))
+            prefs.getBoolean("shareLocation", false), prefs.getBoolean("localAccess", false))
     }
 
     fun installationId(origin: String): String {
@@ -95,6 +125,7 @@ class SettingsStore(context: Context) {
         putString("address", config.dashboard.url)
         putString("internalOrigin", config.internalOrigin)
         putBoolean("shareLocation", config.shareLocation)
+        putBoolean("localAccess", config.localAccess)
         putBoolean("kiosk", config.display.kiosk)
         putBoolean("awake", config.display.keepAwake)
         putInt("brightness", config.display.brightness)

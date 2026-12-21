@@ -63,6 +63,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var device: Controls
     // Only a foreground settings session may return from a nested setup page.
     private var returnToSettings: (() -> Unit)? = null
+    private var returnAfterNetwork = false
     private var restoreDashboard = false
     private var cornerTaps = 0
     private var lastTap = 0L
@@ -118,7 +119,10 @@ class MainActivity : AppCompatActivity() {
             maintenance = ::maintenanceSettings,
             dashboard = ::loadHome,
             changeServer = { fromSettings(R.id.dashboardSettings) { setup.start(config) } },
-            connection = { fromSettings { setup.start(config, networkOnly = true) } },
+            connection = { category ->
+                returnAfterNetwork = category != null
+                fromSettings(category) { setup.start(config, networkOnly = true) }
+            },
             location = { fromSettings(R.id.deviceControls) { setup.start(config, locationOnly = true) } },
             saveAndOpen = ::saveAndOpen)
         ui.root.openSettings = ::controls
@@ -169,6 +173,7 @@ class MainActivity : AppCompatActivity() {
             if (config == null) finish() else {
                 val back = returnToSettings
                 returnToSettings = null
+                returnAfterNetwork = false
                 open(checkNotNull(config))
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) back?.invoke()
             }
@@ -189,6 +194,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun closeKioskSettings() {
+        returnAfterNetwork = false
         device.close()
         if (returnToSettings != null && setup.active) {
             draft.clear()
@@ -216,11 +222,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveAndOpen(saved: Configuration) {
+        val back = returnToSettings.takeIf { returnAfterNetwork }
+        returnAfterNetwork = false
         returnToSettings = null
         val enteringKiosk = saved.display.kiosk && !inKiosk
+        if (saved.foregroundTextOnly && config?.localAccess == true && config?.webhook == saved.webhook) {
+            AlertOptions(this).set(saved, "find", false)
+        }
         store.save(saved)
         open(saved)
         if (enteringKiosk) device.offerMotion()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) back?.invoke()
     }
 
     private fun reauthenticate() {
@@ -236,7 +248,7 @@ class MainActivity : AppCompatActivity() {
         config = saved
         LocationSharing.schedule(this, saved)
         Updates.schedule(this, saved)
-        if (!AlertOptions(this).any(saved)) AlertService.sync(this, saved)
+        AlertService.sync(this, saved)
         ui.toolbar.isVisible = !inKiosk
         ui.origin.text = saved.dashboard.origin
         ui.options.setText(if (inKiosk) R.string.controls else R.string.settings)
@@ -329,12 +341,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun maintenanceSettings() {
         val saved = config ?: return
-        mobile.settings(saved) { enabled ->
-            val updated = saved.copy(commands = enabled)
-            config = updated
-            store.save(updated)
-            startMobile()
-        }
+        mobile.settings(saved) { enabled -> updateControls(saved.copy(commands = enabled)) }
     }
 
     private fun updateControls(updated: Configuration) {
@@ -346,18 +353,23 @@ class MainActivity : AppCompatActivity() {
         if (previous.beta != updated.beta || !previous.remoteUpdates && updated.remoteUpdates ||
             !previous.overnight && updated.overnight) Updates.request(this, updated, Trigger.CHECK)
         if (previous.dashboard != updated.dashboard) loadHome()
-        else if (previous.reports != updated.reports || previous.remoteAudio != updated.remoteAudio ||
+        else if (previous.localAccess != updated.localAccess || previous.commands != updated.commands ||
+            previous.reports != updated.reports || previous.remoteAudio != updated.remoteAudio ||
             previous.remoteDisplay != updated.remoteDisplay ||
-            previous.remoteUpdates != updated.remoteUpdates)
-            startMobile()
+            previous.remoteUpdates != updated.remoteUpdates) {
+            if (web != null) startMobile() else AlertService.sync(this, updated)
+        }
     }
 
     private fun maintenance(request: Request, source: Dashboard): Outcome {
         val current = web ?: return Outcome.BUSY
         val saved = config ?: return Outcome.DENIED
         val network = routes.currentFor(saved.network)
-        if (!request.allowed(saved) || source.usesHttp ||
-            saved.controlRoute(network)?.origin != source.origin ||
+        if (!saved.controlsEnabled || !request.allowed(saved) ||
+            saved.deliveryRoute(network)?.origin != source.origin ||
+            source.local && !canReachLocalHomes() ||
+            setup.active || device.showing || protection.pin.showing ||
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus() ||
             saved.route(network)?.origin != selected?.origin) return Outcome.DENIED
         return when (request.command) {
             Command.RESTART -> {

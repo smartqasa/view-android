@@ -52,7 +52,7 @@ internal object LocationSharing {
 
     fun enabled(saved: Configuration) =
         saved.shareLocation && !saved.webhook.isNullOrBlank() && !saved.credential.isNullOrBlank() &&
-            (!saved.localMessagesOnly || HomeNetwork.trusted(saved.network))
+            (!saved.httpOnly || HomeNetwork.trusted(saved.network))
 
     fun schedule(app: Context, saved: Configuration) {
         val scheduler = app.getSystemService(JobScheduler::class.java)

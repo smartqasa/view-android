@@ -1,20 +1,44 @@
 package com.smartqasa.view.mobile
 
+import com.smartqasa.view.Configuration
 import com.smartqasa.view.SettingsStore
-import com.smartqasa.view.connection.Session
+import com.smartqasa.view.browser.Problem
+import com.smartqasa.view.connection.ConnectionFailure
 import com.smartqasa.view.connection.HomeRoutes
+import com.smartqasa.view.connection.Session
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 
-/** One authenticated Mobile App subscription. Only notices can outlive the dashboard. */
+/** One subscription per registration. The legacy dashboard-only path can show plain text only. */
+internal fun Configuration.wantsDelivery(inFront: Boolean, service: Boolean, messages: Boolean, find: Boolean) =
+    inFront && (controlsEnabled || foregroundTextOnly && messages) ||
+        service && deliveryEnabled && (messages || find)
+
+internal enum class Destination { TEXT, ALERT, CONTROL }
+
+internal fun Configuration.destination(event: JSONObject, inFront: Boolean, messages: Boolean, find: Boolean): Destination? {
+    val message = event.opt("message") as? String ?: return null
+    val kind = notice(event, messages, find)
+    if (foregroundTextOnly) return Destination.TEXT.takeIf { inFront && kind == Notice.MESSAGE }
+    if (!deliveryEnabled) return null
+    if (kind != null) return Destination.ALERT
+    // The alarm prelude is part of Find my phone, even when ordinary volume control is enabled.
+    if (notice(event, false, true) == Notice.MAX_ALARM) return null
+    return Destination.CONTROL.takeIf { inFront && controlsEnabled &&
+        (message == "view_maintenance" || message == "command_volume_level") }
+}
+
 internal object Delivery {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var worker: Job? = null
@@ -40,55 +64,82 @@ internal object Delivery {
 
     fun service(service: AlertService?) {
         alerts = service
-        if (service != null && worker?.isActive == true) service.state(connected) else restart()
+        restart()
+    }
+
+    fun networkChanged(service: AlertService) {
+        if (service === alerts && foreground == null) restart()
     }
 
     private fun restart() {
         worker?.cancel()
         connected = false
-        val routes = foreground?.routes ?: alerts?.let { HomeRoutes(it) } ?: return
+        val client = foreground
+        val service = alerts
+        service?.state(false)
+        val routes = client?.routes ?: service?.let { HomeRoutes(it, backgroundLocation = true) } ?: return
         val store = SettingsStore(routes.app)
         val options = AlertOptions(routes.app)
+        fun interested(saved: Configuration): Boolean {
+            // Interactive commands work without POST_NOTIFICATIONS or a running alert service.
+            if (client != null && saved.controlsEnabled) return true
+            return options.permitted() && saved.wantsDelivery(client != null, service != null,
+                options.enabled(saved, "messages"), options.enabled(saved, "find"))
+        }
         worker = scope.launch {
+            val owner = coroutineContext.job
             while (isActive) {
                 val saved = store.read() ?: return@launch
-                if (saved.credential.isNullOrEmpty() || saved.webhook == null) return@launch
-                val controls = foreground != null && (saved.commands || saved.remoteAudio ||
-                    (saved.remoteDisplay || saved.remoteUpdates) && saved.display.kiosk)
-                val local = saved.localMessagesOnly
-                if (local) {
-                    if (foreground == null || !options.permitted() || !options.enabled(saved, "messages")) return@launch
-                } else if (!controls && (alerts == null || !options.any(saved))) return@launch
-                val site = routes.resolve(saved, push = !local)
-                if (site == null || site.usesHttp != local) {
-                    alerts?.state(false)
-                    delay(15_000)
+                if (!interested(saved)) return@launch
+                val network = routes.activeNetwork
+                val site = routes.resolve(saved, push = !saved.foregroundTextOnly)
+                if (network == null || site == null) {
+                    delay(5_000)
                     continue
                 }
+                // Guard refresh, WebSocket authentication, subscriptions, receipts and late callbacks.
+                // Changing the home, network, permissions or worker invalidates an old socket.
+                fun current(): Configuration {
+                    val live = store.read()
+                    if (!owner.isActive || live == null || !saved.sameDelivery(live) ||
+                        network != routes.activeNetwork || !interested(live)) throw ConnectionFailure(Problem.NETWORK)
+                    return live
+                }
+                val session = Session.forDelivery(routes, saved, site) { current() }
                 try {
-                    val session = Session(routes, saved, site, push = !local)
                     val hook = withContext(Dispatchers.IO) { session.hook() }
                     session.connected { wire ->
                         val push = PushChannel(wire, hook)
                         withTimeout(10_000) { push.subscribe() }
-                        connected = !local
-                        if (!local) alerts?.state(true)
-                        while (isActive) {
-                            val event = push.nextConfirmed()
-                            val current = store.read() ?: break
-                            if (current.webhook != saved.webhook || current.credential != saved.credential ||
-                                routes.resolve(current, push = !local)?.origin != site.origin) break
-                            if (local) {
-                                if (foreground == null || !options.enabled(current, "messages")) break
-                                options.localMessage(current, event)
-                                continue
+                        session.checkRoute()
+                        connected = saved.deliveryEnabled
+                        if (connected) service?.state(true)
+                        coroutineScope {
+                            // Also close an idle subscription if Android stops exposing the SSID.
+                            val watch = launch {
+                                while (isActive) {
+                                    delay(10_000)
+                                    session.checkRoute()
+                                }
                             }
-                            val message = event.optString("message")
-                            val locate = message == "command_volume_level" && alerts != null &&
-                                notice(event, false, options.enabled(current, "find")) == Notice.MAX_ALARM
-                            if (message == "view_maintenance" || (message == "command_volume_level" && !locate)) {
-                                foreground?.handle(event, current, site)
-                            } else alerts?.receive(current, event)
+                            try {
+                                while (isActive) {
+                                    val event = push.nextConfirmed()
+                                    session.checkRoute()
+                                    val live = current()
+                                    val notify = options.permitted()
+                                    when (live.destination(event, client != null,
+                                        notify && options.enabled(live, "messages"),
+                                        notify && options.enabled(live, "find"))) {
+                                        Destination.TEXT -> options.localMessage(live, event)
+                                        Destination.ALERT -> service?.receive(live, event)
+                                        Destination.CONTROL -> client?.handle(event, live, session)
+                                        null -> Unit
+                                    }
+                                }
+                            } finally {
+                                watch.cancel()
+                            }
                         }
                     }
                 } catch (e: CancellationException) {
@@ -98,10 +149,10 @@ internal object Delivery {
                 } finally {
                     if (isActive) {
                         connected = false
-                        alerts?.state(false)
+                        service?.state(false)
                     }
                 }
-                delay(15_000)
+                delay(5_000)
             }
         }
     }

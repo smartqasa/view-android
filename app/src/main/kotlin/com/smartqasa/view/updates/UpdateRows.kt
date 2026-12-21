@@ -11,7 +11,7 @@ import com.smartqasa.view.kiosk.note
 import com.smartqasa.view.mobile.Outcome
 
 internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configuration,
-    eligible: (Configuration) -> Boolean, save: (Configuration) -> Unit) {
+    withAccess: ((Configuration) -> Unit) -> Unit, save: (Configuration) -> Unit) {
     val log = UpdateLog(host)
     val state = log.report(config)
     fun label(id: Int) = host.getString(id)
@@ -25,8 +25,8 @@ internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configur
         val hint = when {
             !config.beta && report.latest == "No release" -> R.string.update_no_stable
             config.remoteUpdates -> R.string.update_ready
-            config.localMessagesOnly || config.webhook.isNullOrBlank() || config.credential.isNullOrBlank() ->
-                R.string.update_secure
+            !config.registered -> R.string.maintenance_register
+            !config.deliveryEnabled -> R.string.update_local
             else -> null
         }
         buildString {
@@ -62,9 +62,9 @@ internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configur
     }
     toggleRow(R.string.update_remote, config.remoteUpdates, R.id.remoteUpdates, R.string.remote_updates_summary) {
         if (config.remoteUpdates) save(config.copy(remoteUpdates = false))
-        else if (eligible(config)) {
+        else withAccess { home ->
             host.confirm(R.string.update_remote, R.string.update_remote_detail, R.string.remote_enable) {
-                save(config.copy(remoteUpdates = true))
+                save(home.copy(remoteUpdates = true))
             }
         }
     }

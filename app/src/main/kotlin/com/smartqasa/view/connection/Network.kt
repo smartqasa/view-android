@@ -17,7 +17,7 @@ import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.discovery.canReachLocalHomes
 import java.net.Inet4Address
 
-/** Background Wi-Fi checks are limited to an explicitly enabled location job with Android permission. */
+/** Background Wi-Fi checks require background permission, including for a local alert connection. */
 internal class HomeRoutes(
     context: Context,
     lifecycle: Lifecycle? = null,
@@ -40,6 +40,7 @@ internal class HomeRoutes(
         HomeNetwork.isWired(policy) -> app.networkIdentifier(readWifi = false, wiredDetails = true)
         policy == HomeNetwork.ETHERNET || policy == HomeNetwork.VPN -> network(false)
         policy?.startsWith(HomeNetwork.WIFI) == true && (visible || backgroundLocation &&
+            app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
             com.smartqasa.view.mobile.LocationSharing.background(app)) -> network(true)
         else -> null
     }
@@ -57,7 +58,7 @@ internal class HomeRoutes(
     fun resolve(saved: Configuration?, push: Boolean = false): Dashboard? {
         if (saved == null) return null
         val current = currentFor(saved.network)
-        return if (push) saved.controlRoute(current) else saved.route(current)
+        return if (push) saved.deliveryRoute(current) else saved.route(current)
     }
 }
 

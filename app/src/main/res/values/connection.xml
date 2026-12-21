@@ -51,7 +51,7 @@
     <string name="wifi_warning">Only add networks you trust. A public network with the same name could expose your Home Assistant account.</string>
     <string name="wifi_invalid">Enter your home Wi-Fi name.</string>
     <string name="notifications_title">Allow notifications?</string>
-    <string name="local_notifications">Receive messages from Home Assistant while your local dashboard is open. Your HTTP connection is unencrypted. Someone on this network could read or change messages. Background notifications need HTTPS.</string>
+    <string name="local_notifications">Receive messages while your local dashboard is open. HTTP is unencrypted. Someone on this network could read or change messages. For background alerts, review Local HTTP access in Notifications.</string>
     <string name="allow_notifications">Allow notifications</string>
     <string name="skip_notifications">Do not allow</string>
     <string name="link_title">Connect away from home?</string>
@@ -71,9 +71,9 @@
     <string name="no_internal">No usable internal URL</string>
     <string name="no_internal_help">Your Home Assistant server didn’t provide a usable internal URL. Enter it manually or check the local network URL in Home Assistant settings. Your saved connection is unchanged.</string>
     <string name="internal_detail">Confirm this is the same Home Assistant server. View will use your existing sign-in and registration at this address on your chosen home network. Elsewhere it will use %1$s.</string>
-    <string name="internal_controls">Alerts and remote controls will continue over HTTPS.</string>
+    <string name="internal_controls">Alerts and remote controls use HTTPS unless you turn on Local HTTP access for this home.</string>
     <string name="review_internal">Review internal URL</string>
-    <string name="link_info">Check this Home Assistant Link address before approving it. With automatic switching, View uses it when your home network is unavailable or unrecognized. If the local dashboard uses HTTP, alerts and remote controls also need this HTTPS address and internet access.\n\n%1$s</string>
+    <string name="link_info">Check this Home Assistant Link address before approving it. With automatic switching, View uses it when your home network is unavailable or unrecognized. On your selected home network you can also allow local HTTP for alerts and remote controls in settings.\n\n%1$s</string>
     <string name="use_link">Use remote access everywhere</string>
     <string name="auto_link">Use local at home and remote away</string>
     <string name="only_local">Keep my current address</string>

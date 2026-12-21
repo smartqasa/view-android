@@ -10,7 +10,7 @@
     <string name="update_manual">On this tablet</string>
     <string name="update_permissions">Automatic and remote installation</string>
     <string name="update_no_stable">No stable APK is published. Choose Beta to receive test releases.</string>
-    <string name="update_secure">To enable remote updates, register View and configure an HTTPS connection. Local installation works independently.</string>
+    <string name="update_local">Allow local HTTP access to receive update requests from this home. Downloads require internet access.</string>
     <string name="update_ready">Return to the dashboard so Home Assistant can request an update. View downloads the signed APK from GitHub.</string>
     <string name="update_channel">Release channel</string>
     <string name="update_stable">Stable</string>

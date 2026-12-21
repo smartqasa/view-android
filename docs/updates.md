@@ -13,15 +13,15 @@ View 0.1.0-beta.2 introduces in-place updates for Android 12+ tablets enrolled w
 
 With either option enabled View checks for new releases periodically while open, typically every six hours. The automatic option also requests a persistent hourly network job from Android. Force-stop, sleep restrictions, power loss or lack of connectivity may delay checks. Use a test tablet on Beta before approving a release for other tablets.
 
-## Use a local dashboard and secure commands
+## Choose how this tablet receives commands
 
-Already signed in through HTTPS? Open **Back → Connection security** on a registered Kiosk, choose a home network and [set the internal URL](../README.md#find-a-registered-homes-local-address). The original HTTPS address can carry secure commands without another Link address or device registration.
+Already signed in through HTTPS? Open **Connection security** on a registered Kiosk, choose a home network and [set the internal URL](../README.md#find-a-registered-homes-local-address). The original HTTPS address can carry secure commands without another Link address or device registration.
 
-For a new local HTTP sign-in, check and opt in to the offered Home Assistant Link address on **Local by default** if you want secure commands. Choose **Most secure**, then confirm the home Wi-Fi, Ethernet or VPN. Android needs precise location permission to recognize Wi-Fi. Location sharing for automations is optional.
+For an HTTP home, open **View updates → Local HTTP access**. If prompted, use **Connection security → Most secure**, choose the trusted home network and tap **Next**. Check the displayed address and network before approving unencrypted access. Enable **Remote updates** separately, then close settings. This works independently of home notifications and location sharing. Android requires precise location access to read the Wi-Fi name.
 
-The dashboard and Assist can stay local, including during an internet outage. Anyone able to intercept local HTTP traffic could read or change it. Commands and background notifications use an approved HTTPS connection. If using Link, remote access must be active on that home.
+The same local grant covers the home’s enabled controls, finder and alerts. Anyone intercepting HTTP traffic could read your session or alter commands. Use HTTPS whenever possible. Changing the home network rule or internal address requires new local approval. **Less secure** alone cannot authorize local commands.
 
-An internet outage can leave a reachable local dashboard working while Link requests and GitHub downloads are unavailable. View retries its secure subscription. Send missed commands again after reconnection. There is no queue that silently installs a missed manual update later. An HTTPS dashboard on the LAN can also receive commands locally.
+While internet is down, an approved local connection can still receive update commands, including channel and schedule changes. Version checks and APK downloads still need GitHub over HTTPS. Send a missed or failed manual request again after connectivity returns. View never accepts an APK or download address from a command.
 
 ## Set up the Home Assistant controls
 

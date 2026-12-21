@@ -86,6 +86,41 @@ class TrustedNetworkTest {
         if (notify) shadowOf(manager).networkCallbacks.toList().forEach { it.onCapabilitiesChanged(active, caps) }
     }
 
+    @Test fun existingKioskCanChooseWifiFromRemoteAdministrationThenApproveEachFeature() {
+        wifi("Home")
+        store.save(Configuration(local, DisplayMode(kiosk = true), "sealed", HomeNetwork.LESS_SECURE,
+            webhook = "sealed-hook"))
+        val screen = launch()
+        screen.unlockSettings()
+        chooseSetting(R.id.remoteSettings, R.id.localNetwork)
+        screen.tap(R.id.mostSecure)
+        screen.tap(R.id.next)
+        screen.tap(R.id.homeWifi)
+        assertEquals(home, store.read()?.network)
+        assertFalse(checkNotNull(store.read()).localAccess)
+        fun answer(button: Int) {
+            val prompt = ShadowDialog.getLatestDialog() as AlertDialog
+            prompt.getButton(button).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val page = settingsPage()
+        fun tapRow(id: Int) = checkNotNull(page.findViewById<View>(id)).performClick()
+        tapRow(R.id.remoteDisplay)
+        answer(DialogInterface.BUTTON_NEGATIVE)
+        assertFalse(checkNotNull(store.read()).localAccess)
+        tapRow(R.id.remoteDisplay)
+        answer(DialogInterface.BUTTON_POSITIVE)
+        assertTrue(checkNotNull(store.read()).localAccess)
+        assertFalse(checkNotNull(store.read()).controlsEnabled)
+        answer(DialogInterface.BUTTON_POSITIVE)
+        val approved = checkNotNull(store.read())
+        assertTrue(approved.remoteDisplay && approved.controlsEnabled)
+        assertFalse(approved.commands || approved.remoteAudio || approved.remoteUpdates || approved.shareLocation)
+        tapRow(R.id.localAccess)
+        answer(DialogInterface.BUTTON_POSITIVE)
+        assertFalse(checkNotNull(store.read()).controlsEnabled)
+    }
+
     @Test fun lookupUsesOnlyTheSignedInServerAndDoesNotMoveTheSessionBeforeConfirmation() {
         wifi("Home")
         val saved = registeredHome()

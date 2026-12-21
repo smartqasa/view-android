@@ -86,7 +86,8 @@ internal object Updates {
                 work.ensureActive()
                 val live = SettingsStore(app).read() ?: return false
                 return supported(app, live) && saved.beta == live.beta && saved.webhook == live.webhook &&
-                    saved.dashboard.origin == live.dashboard.origin && (!remote || live.remoteUpdates) &&
+                    saved.dashboard.origin == live.dashboard.origin &&
+                    (!remote || live.remoteUpdates && saved.sameDelivery(live)) &&
                     (!automatic || live.overnight && ZonedDateTime.now().hour in 2..4) &&
                     (trigger != Trigger.PERIODIC || live.remoteUpdates || live.overnight)
             }

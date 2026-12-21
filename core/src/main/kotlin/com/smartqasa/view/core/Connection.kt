@@ -69,7 +69,7 @@ object HomeNetwork {
 
     fun route(home: Dashboard, policy: String?, network: String?, link: String?): Dashboard? {
         // Less secure applies only to the local HTTP dashboard the user approved.
-        // controlRoute still requires HTTPS, including when Link is used only for alerts.
+        // This is never a trusted network for local commands or background delivery.
         if (home.usesHttp && home.local && policy == LESS_SECURE) return home
         val atHome = network == policy && trusted(policy)
         if (link != null && !atHome) {

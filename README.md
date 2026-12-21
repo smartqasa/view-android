@@ -34,7 +34,7 @@ For a device registered through **one HTTPS address**, including a custom domain
 2. Enter **Internal URL**, for example `http://homeassistant.local:8123`, and tap **Review internal URL**. Or tap **Find this home’s local address** to ask the signed-in server once. If it has no usable suggestion, enter the URL manually.
 3. Confirm that the address is the same Home Assistant installation. For HTTP, review the warning and tap **Continue with HTTP**. Allow nearby access if Android asks. Cancel to leave the saved connection unchanged.
 
-View uses this address on the chosen network and the original HTTPS address elsewhere, or the Link you previously approved. The dashboard path, installation ID, registration, sign-in and preferences stay with the same home. **Remove internal URL** returns to the external address. Alerts and remote controls for a paired connection continue over HTTPS.
+View uses this address on the chosen network and the original HTTPS address elsewhere, or the Link you previously approved. The dashboard path, installation ID, registration, sign-in and preferences stay with the same home. **Remove internal URL** returns to the external address. Alerts and remote controls for a paired connection use HTTPS unless you also approve **Local HTTP access**.
 
 ## Use View
 
@@ -65,15 +65,17 @@ The default kiosk screensaver starts after five idle minutes. It uses your home'
 
 Choose **Device settings** for volume and optional location sharing, **Notifications** for alerts and **Remote administration** for Home Assistant controls. On a wall tablet, **Display and power**, **Screensaver** and **Kiosk mode** cover brightness, the idle clock, motion wake, PIN and recovery. See the [full list and offline recovery steps](docs/tablets.md).
 
-**Remote controls, home notifications and Find my phone are off by default.** Choose them separately on the device. The [optional Home Assistant scripts and dashboard buttons](home-assistant/README.md) adjust sound and display settings, ring a phone, restart View, clear the web cache or request an authorized Android reboot. They use the existing Mobile App registration over HTTPS. No extra integration is required.
+**Remote controls, home notifications and Find my phone are off by default.** Choose them separately on the device. The [optional Home Assistant scripts and dashboard buttons](home-assistant/README.md) adjust sound and display settings, ring a phone, restart View, clear the web cache or request an authorized Android reboot. They use the existing Mobile App registration. No extra integration is required.
 
-Settings commands require a connected dashboard in the foreground. With HTTPS, opting into notifications or Find my phone starts a visible connection service. With only a local HTTP connection, ordinary messages work while the dashboard is open. Find my phone and remote commands require HTTPS. Sleep and lost connectivity may interrupt delivery. Find my phone can leave the alarm volume at maximum.
+On a local HTTP home, swipe left from the right edge, unlock Kiosk and open **Remote administration**. If asked, choose **Connection security → Most secure**, confirm your trusted home network and tap **Next**. Turn on **Local HTTP access**, check the server and network, then enable each feature you want. This setting also appears under **Notifications** and, on supported managed tablets, **View updates**. It applies to features already enabled for this home. HTTP is unencrypted. Someone on the network could read credentials or change commands. A Wi-Fi name can be copied. Only choose Ethernet or VPN if you trust every connection of that kind.
+
+Settings commands need View’s dashboard in the foreground. Notifications and Find my phone use a visible background service with Android notification permission. For local Wi-Fi delivery while View is in the background, Android must let View read the exact network name. See [notification setup](home-assistant/README.md#text-notifications-and-find-my-phone). With only HTTP and no local grant, ordinary messages work while the dashboard is open. Find my phone can leave alarm volume at maximum.
 
 ### Update managed tablets
 
 On an enrolled Android 12+ Kiosk, open **View settings → View updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
 
-For secure commands with a local HTTP dashboard, start with HTTPS and [add an internal URL](#find-a-registered-homes-local-address), or approve the offered Home Assistant Link address during local setup. The local dashboard can keep working during an internet outage. Remote commands through Link and GitHub downloads need internet.
+Local commands and alerts can work without internet or Link. Away from home View uses only an approved HTTPS route for these features, or pauses them. You can start with HTTPS and [add an internal URL](#find-a-registered-homes-local-address), or approve a Link during setup. An HTTPS failure never causes a switch to HTTP. GitHub release checks and downloads still need internet.
 
 ### Make View the Home app
 

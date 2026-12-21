@@ -6,6 +6,7 @@ import android.app.WallpaperManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.net.Uri
 import android.provider.Settings
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -21,6 +22,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.smartqasa.view.databinding.NotificationOfferBinding
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.core.HomeNetwork
+import com.smartqasa.view.connection.HomeRoutes
+import com.smartqasa.view.discovery.canReachLocalHomes
 import com.smartqasa.view.SetupForm
 import com.smartqasa.view.showPrivacyPolicy
 import com.smartqasa.view.signInHelp
@@ -57,7 +61,7 @@ internal fun <T : Dialog> T.inControls(host: AppCompatActivity, onClose: () -> U
 internal fun AppCompatActivity.note(label: Int) = Toast.makeText(this, label, Toast.LENGTH_LONG).show()
 
 private fun messageDetail(saved: Configuration) =
-    if (saved.localMessagesOnly) R.string.local_notifications else R.string.alerts_allow
+    if (saved.foregroundTextOnly) R.string.local_notifications else R.string.alerts_allow
 
 internal fun AppCompatActivity.notificationOffer(saved: Configuration, allow: () -> Unit) {
     if (!AlertOptions(this).takeOffer(saved)) return
@@ -92,11 +96,12 @@ internal class Controls(
     private val maintenance: () -> Unit,
     private val dashboard: () -> Unit,
     private val changeServer: () -> Unit,
-    private val connection: () -> Unit,
+    private val connection: (Int?) -> Unit,
     private val location: () -> Unit,
     private val saveAndOpen: (Configuration) -> Unit,
 ) {
     val levels = Levels(activity)
+    private val routes = HomeRoutes(activity, activity.lifecycle)
     private val options = AlertOptions(activity)
     private val prefs get() = screen.prefs
     private fun label(id: Int) = activity.getString(id)
@@ -168,7 +173,7 @@ internal class Controls(
             if (saved.canEditConnection) link(R.string.connection_security, R.string.connection_summary,
                 R.drawable.ic_connection, R.id.editNetwork) {
                 close()
-                connection()
+                connection(null)
             }
             if (kiosk) {
                 category(R.string.power_settings, R.string.power_summary, R.drawable.ic_power, R.id.powerSettings) {
@@ -244,6 +249,12 @@ internal class Controls(
                 }
             }
             category(R.string.messages_section, R.string.notifications_summary, R.drawable.ic_bell, R.id.messageSettings) {
+                localRows(saved, R.id.messageSettings)
+                if (saved.localAccess && saved.network?.startsWith(HomeNetwork.WIFI) == true &&
+                    (!LocationSharing.background(activity) ||
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)) {
+                    row(R.string.background_wifi, detail = R.string.background_wifi_detail) { permissions() }
+                }
                 toggleRow(R.string.notifications, options.enabled(saved, "messages"), detail = R.string.notice_summary) {
                     toggle(saved, "messages")
                 }
@@ -252,15 +263,19 @@ internal class Controls(
                 }
             }
             category(R.string.remote_settings, R.string.remote_summary, R.drawable.ic_remote, R.id.remoteSettings) {
+                localRows(saved, R.id.remoteSettings)
                 section(R.string.remote_section)
-                if (kiosk) toggleRow(R.string.remote_display, saved.remoteDisplay, detail = R.string.remote_display_summary) { remote(saved, false) }
-                toggleRow(R.string.remote_audio, saved.remoteAudio, detail = R.string.remote_audio_summary) { remote(saved, true) }
+                if (kiosk) toggleRow(R.string.remote_display, saved.remoteDisplay, R.id.remoteDisplay, R.string.remote_display_summary) { remote(saved, false) }
+                toggleRow(R.string.remote_audio, saved.remoteAudio, R.id.remoteAudio, R.string.remote_audio_summary) { remote(saved, true) }
                 row(R.string.maintenance, label(if (saved.commands) R.string.option_on else R.string.option_off),
-                    R.id.maintenance, R.string.maintenance_summary, maintenance)
+                    R.id.maintenance, R.string.maintenance_summary) {
+                    if (saved.commands) maintenance() else withAccess(saved, R.id.remoteSettings) { maintenance() }
+                }
             }
             if (Updates.supported(activity, saved)) category(R.string.update_title, R.string.updates_summary,
                 R.drawable.ic_update, R.id.viewUpdates) {
-                updateRows(activity, saved, ::eligible) {
+                localRows(saved, R.id.viewUpdates)
+                updateRows(activity, saved, { next -> withAccess(saved, R.id.viewUpdates, next) }) {
                     save(it)
                     refresh()
                 }
@@ -344,23 +359,93 @@ internal class Controls(
             .setPositiveButton(R.string.apply_value) { _, _ -> apply(slider.progress) }.show().inControls(activity)
     }
 
-    private fun eligible(saved: Configuration): Boolean {
-        if (saved.webhook != null && !saved.credential.isNullOrEmpty() &&
-            (!saved.dashboard.usesHttp || saved.remote != null)) return true
-        activity.note(R.string.maintenance_secure)
-        return false
+    private fun permissions() {
+        if (protection.locked) return activity.note(R.string.stop_first)
+        runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:" + activity.packageName))) }.onFailure { activity.note(R.string.not_supported) }
+    }
+
+    private fun DeviceSettings.localRows(saved: Configuration, category: Int) {
+        if (!saved.registered || saved.localHttp == null) return
+        val trusted = HomeNetwork.trusted(saved.network)
+        val matches = trusted && routes.currentFor(saved.network) == saved.network
+        section(R.string.delivery_section)
+        toggleRow(R.string.local_access, saved.localAccess, R.id.localAccess, when {
+            !trusted -> R.string.local_needs_network
+            !matches -> R.string.local_away
+            saved.localAccess -> R.string.local_access_on
+            else -> R.string.local_access_off
+        }) {
+            if (saved.localAccess) {
+                if (!saved.httpOnly) save(saved.copy(localAccess = false))
+                else activity.confirm(R.string.local_access, R.string.local_stop, R.string.local_disable) {
+                    options.set(saved, "find", false)
+                    save(saved.copy(localAccess = false, commands = false, remoteAudio = false,
+                        remoteDisplay = false, remoteUpdates = false))
+                    page?.refresh()
+                }
+                page?.refresh()
+            } else allowLocal(saved, category) {}
+        }
+        if (!matches) row(R.string.connection_security, id = R.id.localNetwork) { close(); connection(category) }
+        if (!activity.canReachLocalHomes()) row(R.string.local_permission, detail = R.string.local_permission_detail) {
+            permissions()
+        }
+    }
+
+    private fun withAccess(saved: Configuration, category: Int, action: (Configuration) -> Unit) {
+        when {
+            !saved.registered -> activity.note(R.string.maintenance_register)
+            saved.deliveryEnabled -> action(saved)
+            else -> allowLocal(saved, category, action)
+        }
+    }
+
+    private fun allowLocal(saved: Configuration, category: Int, action: (Configuration) -> Unit) {
+        val endpoint = saved.localHttp ?: return
+        fun matches() = HomeNetwork.trusted(saved.network) && routes.currentFor(saved.network) == saved.network
+        if (!matches()) {
+            activity.confirm(R.string.choose_home_network, R.string.local_trust_detail, R.string.connection_security) {
+                close()
+                connection(category)
+            }
+            return
+        }
+        if (!activity.canReachLocalHomes()) return activity.note(R.string.local_permission_detail)
+        val network = when (saved.network) {
+            HomeNetwork.VPN -> label(R.string.home_vpn)
+            HomeNetwork.ETHERNET -> label(R.string.home_ethernet)
+            else -> if (HomeNetwork.isWired(saved.network)) label(R.string.home_wired)
+                else saved.network.orEmpty().removePrefix(HomeNetwork.WIFI)
+        }
+        MaterialAlertDialogBuilder(activity).setTitle(R.string.local_ask)
+            .setMessage(activity.getString(R.string.local_risk, endpoint.origin, network))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.local_allow) { _, _ ->
+                val current = read() ?: return@setPositiveButton
+                if (!saved.sameDelivery(current) || !matches() || !activity.canReachLocalHomes()) {
+                    activity.note(R.string.local_away)
+                    return@setPositiveButton
+                }
+                val approved = current.copy(localAccess = true)
+                save(approved)
+                page?.refresh()
+                action(approved)
+            }.show().inControls(activity)
     }
 
     private fun remote(saved: Configuration, audio: Boolean) {
         val active = if (audio) saved.remoteAudio else saved.remoteDisplay
-        val change: () -> Unit = {
-            save(if (audio) saved.copy(remoteAudio = !active) else saved.copy(remoteDisplay = !active))
+        fun change(home: Configuration) {
+            save(if (audio) home.copy(remoteAudio = !active) else home.copy(remoteDisplay = !active))
             page?.refresh()
         }
-        if (active) change()
-        else if (eligible(saved)) activity.confirm(
-            if (audio) R.string.remote_audio else R.string.remote_display,
-            if (audio) R.string.remote_audio_detail else R.string.remote_display_detail, R.string.remote_enable, change)
+        if (active) change(saved)
+        else withAccess(saved, R.id.remoteSettings) { home ->
+            activity.confirm(if (audio) R.string.remote_audio else R.string.remote_display,
+                if (audio) R.string.remote_audio_detail else R.string.remote_display_detail,
+                R.string.remote_enable) { change(home) }
+        }
     }
 
     fun offerNotifications(saved: Configuration) = activity.notificationOffer(saved) {
@@ -370,12 +455,13 @@ internal class Controls(
     private fun toggle(saved: Configuration, key: String) {
         if (options.enabled(saved, key)) return alerts(saved, key, false)
         val finder = key == "find"
-        if ((finder || !saved.localMessagesOnly || saved.webhook == null || saved.credential.isNullOrEmpty()) &&
-            !eligible(saved)) return
-        confirm(if (finder) R.string.find_phone else R.string.notifications,
-            if (finder) R.string.find_allow else messageDetail(saved)) {
-            requestNotifications(saved, key, fromSetup = false)
+        fun offer(home: Configuration) {
+            confirm(if (finder) R.string.find_phone else R.string.notifications,
+                if (finder) R.string.find_allow else messageDetail(home)) {
+                requestNotifications(home, key, fromSetup = false)
+            }
         }
+        if (!finder && saved.foregroundTextOnly) offer(saved) else withAccess(saved, R.id.messageSettings, ::offer)
     }
 
     private fun requestNotifications(saved: Configuration, key: String, fromSetup: Boolean) {

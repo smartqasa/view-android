@@ -432,7 +432,7 @@ internal class Onboarding(
         val destination = draft.remote?.takeIf { draft.auto || draft.locationEdit } ?: site.origin
         copy(activity.getString(R.string.share_destination, destination))
         if (site.usesHttp) copy(text(R.string.share_http), R.color.warning)
-        if (draft.locationEdit && draft.saved?.let { it.localMessagesOnly && !HomeNetwork.trusted(it.network) } == true)
+        if (draft.locationEdit && draft.saved?.let { it.httpOnly && !HomeNetwork.trusted(it.network) } == true)
             copy(text(R.string.location_paused), R.color.warning)
         action(R.id.shareLocation, R.string.share_location, true) {
             when {

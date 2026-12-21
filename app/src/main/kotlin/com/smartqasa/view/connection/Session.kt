@@ -24,6 +24,12 @@ internal class Session private constructor(val config: Configuration, val site: 
         this(config, site, { routes.check(config, site, push) })
 
     companion object {
+        fun forDelivery(routes: HomeRoutes, config: Configuration, site: Dashboard, guard: () -> Unit) =
+            Session(config, site) {
+                guard()
+                routes.check(config, site, push = !config.foregroundTextOnly)
+            }
+
         /** Lookup stays on the original signed-in HTTPS server even when replacing an internal URL. */
         fun forLookup(routes: HomeRoutes, config: Configuration) =
             Session(config, config.dashboard) { routes.checkLookup(config) }
