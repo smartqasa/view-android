@@ -122,6 +122,6 @@ On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`. The debug APK
 1. Validate more routers, private HTTPS hostnames, IPv6 discovery, local permissions and real Home Assistant/Dash login and recovery flows.
 2. Handle Home Assistant Link URL rotation, additional trusted networks and optional migration between alternate addresses for the same home.
 3. Test Home behavior across tablet manufacturers and validate managed lock task, offline recovery, wallpaper and motion on dedicated test hardware.
-4. Test voice hardware, long sessions and interrupted connections on a wider set of Android versions. Validate alert delivery across vendor battery policies. Cloud push relays, wake words, location automation, file handling and concurrent profiles are outside this preview.
+4. Test voice hardware, long sessions and interrupted connections on a wider set of Android versions. Validate alert delivery and optional background location updates across vendor battery policies. Cloud push relays, wake words, file handling and concurrent profiles are outside this preview.
 
 View is an independent Android shell. It does not bundle Home Assistant Companion or proprietary kiosk software. No project license has been selected. Third-party components retain their own terms.

@@ -46,7 +46,7 @@ data:
 
 ## Verification and recovery
 
-On an Android 17 emulator, the published Beta 5 kept its launch logo over a signed-in dashboard after a Beta 4 upgrade. If the logo stays on screen, tap it once to reveal the dashboard. Check the tablet after a trial upgrade before updating a group. The fix in this branch waits for Android to start the splash exit before adding the logo.
+On an Android 17 emulator, Beta 5 could leave the launch logo over the dashboard after an update or when selected as the Home app. Tap the logo once to reveal the dashboard on that version. Starting with Beta 6, View starts its animation on the first draw and removes it within two seconds even if Android skips the splash exit callback. Check the tablet after a trial upgrade before updating a group.
 
 The [release index](../updates/channels.json) contains version, increasing Android version code, byte size and SHA-256 for each channel. View constructs a tagged GitHub URL for this repository. It accepts a single HTTPS redirect to this repository's release assets, checks length and checksum, and compares the APK package name, version and signing certificate with the release record and installed app. A Home Assistant command cannot supply a URL, APK or hash.
 
