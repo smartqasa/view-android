@@ -52,7 +52,7 @@ internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configur
         ))
     }
     row(R.string.update_check, id = R.id.checkUpdate) { check(Trigger.CHECK) }
-    row(R.string.update_install, id = R.id.installUpdate) {
+    row(R.string.update_now, id = R.id.installUpdate) {
         host.confirm(R.string.update_install, R.string.update_confirm, R.string.update_now) { check(Trigger.INSTALL) }
     }
     section(R.string.update_permissions)
