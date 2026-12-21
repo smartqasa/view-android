@@ -16,7 +16,6 @@ import android.webkit.CookieManager
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
-import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -204,13 +203,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
         ui.options.setOnClickListener { controls() }
+        ui.root.openSettings = ::controls
 
-        onBackPressedDispatcher.addCallback(this) {
+        ui.root.handleBack(this, { inKiosk }) { openDrawer ->
             val current = web
             when {
                 screen.covered -> screen.wake()
                 setup.active -> setup.back()
-                inKiosk -> controls()
+                openDrawer -> controls()
+                inKiosk -> Unit
                 !showingOffline && current != null && current.canGoBack() -> current.goBack()
                 else -> finish()
             }
@@ -355,9 +356,13 @@ class MainActivity : AppCompatActivity() {
             home, inKiosk, ::offline,
             loading = { started ->
                 if (web === view) {
+                    ui.root.dash = !started && DashPower.onDash(home, view.url)
                     loading(started)
                     if (!started) observeDashboard(view, saved, home)
                 }
+            },
+            routeChanged = { url ->
+                if (web === view) ui.root.dash = DashPower.onDash(home, url)
             },
             problem = { reason ->
                 if (web === view) {
@@ -824,6 +829,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun disposeBrowser() {
+        ui.root.dash = false
         ui.root.removeCallbacks(delayedOffline)
         capture.invalidate()
         forgetSurface()

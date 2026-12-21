@@ -67,7 +67,7 @@ The installation profile is separate from home preferences. New installs start i
 
 ### Local settings entry
 
-View advertises `hasSettingsScreen`, `smartqasaView` and the product flag `smartqasaViewKiosk` on the [Home Assistant external bus](https://contributors.home-assistant.io/frontend/reference/external-bus/). These are display hints. Only a no-argument `config_screen/show` from the authenticated current top frame can request local settings. All Kiosk routes still pass through local PIN checks. View reserves no Android edge gestures.
+View advertises `hasSettingsScreen`, `smartqasaView` and the product flag `smartqasaViewKiosk` on the [Home Assistant external bus](https://contributors.home-assistant.io/frontend/reference/external-bus/). These are display hints. Only a no-argument `config_screen/show` from the authenticated current top frame can request local settings. All Kiosk routes still pass through local PIN checks. View handles a leftward drag at the physical right edge and a completed right-edge Android Back gesture. Dash keeps the left-side Area handle. Its touch region is excluded from Android Back on the Dash route so the WebView receives the entire drag.
 
 The stock frontend controls its own labels. `res/raw/view_settings.js` targets the known 20261125.7 sidebar structure inside View. It retains the stock regular-user control and adds one admin shortcut beside the regular Settings item. It leaves missing or unrecognized sidebars alone. Check visible label, accessibility name, collapsed tooltip, reload and Settings → Companion app when changing WebView or the frontend. Keep a non-admin test with the separate Dash More route and native offline recovery.
 

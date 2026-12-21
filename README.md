@@ -24,13 +24,13 @@ Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the 
 - **Most secure (recommended)** limits HTTP to the home network you choose. Confirm the prefilled Wi-Fi name or enter its exact spelling. You can also choose Ethernet or VPN when connected. Android needs precise location access while View is open to identify Wi-Fi. Choosing Ethernet trusts any wired connection. Choosing VPN trusts any active VPN. Away from home, View opens the same dashboard path through your approved HTTPS Link or waits for the selected network. A matching network name cannot verify the server’s identity.
 - **Less secure** tries your local HTTP address on any network without checking the Wi-Fi name. Another network could have a different server at that same address. Only select **Allow HTTP on any network** if you accept that risk. This choice does not make a local address reachable from the internet.
 
-Change your choice in **View settings → Settings → Connection security** on a phone or **Back → Settings → Connection security** in View Kiosk or View Managed. Upgrading a saved HTTP connection may prompt you to choose a level once, especially if you previously allowed any network. Your sign-in, device registration and reporting choice stay saved.
+Change your choice in **View settings → Settings → Connection security** on any device. Upgrading a saved HTTP connection may prompt you to choose a level once, especially if you previously allowed any network. Your sign-in, device registration and reporting choice stay saved.
 
 ### Find a registered home’s local address
 
 For a device registered through **one HTTPS address**, including a custom domain or a Link URL, you can add a separate internal URL. If you started on your LAN and already see your local dashboard, you can skip these steps.
 
-1. Open **View settings → Settings → Connection security** on a phone or **Back → Settings → Connection security** in Kiosk mode. Choose the home Wi-Fi, Ethernet or VPN if needed.
+1. Open **View settings → Settings → Connection security** on any device. Choose the home Wi-Fi, Ethernet or VPN if needed.
 2. Enter **Internal URL**, for example `http://homeassistant.local:8123`, and tap **Review internal URL**. Or tap **Find this home’s local address** to ask the signed-in server once. If it has no usable suggestion, enter the URL manually.
 3. Confirm that the address is the same Home Assistant installation. For HTTP, review the warning and tap **Continue with HTTP**. Allow nearby access if Android asks. Cancel to leave the saved connection unchanged.
 
@@ -42,10 +42,10 @@ The [bundled privacy policy](app/src/main/res/raw/privacy_policy.html) describes
 
 View follows your device’s light or dark setting and uses SmartQasa Dash’s default colors. Your Home Assistant dashboard keeps its own theme.
 
-Open the Home Assistant sidebar and tap **View settings**. On administrator accounts **Settings → Companion app** also works. This uses the Home Assistant app interface and works on a standard dashboard without SmartQasa components. When Dash hides the sidebar, use **More → View settings** if the site allows More. View respects a hidden sidebar. Earlier or changed frontends may show the original **App settings** label.
+Swipe left from the right edge to open **View settings**. Aim for the middle of the edge on older Android devices. In Dash, drag the Area handle on the left edge to the right to choose an area. You can also open the Home Assistant sidebar and tap **View settings**. On administrator accounts **Settings → Companion app** also works. This uses the Home Assistant app interface and works on a standard dashboard without SmartQasa components. When Dash hides the sidebar, use **More → View settings** if the site allows More. View respects a hidden sidebar. Earlier or changed frontends may show the original **App settings** label.
 
 - **View** keeps Android navigation visible. If the dashboard hides both menus, press and hold the app icon on a launcher that supports shortcuts, then choose **View settings**.
-- **View Kiosk** and **View Managed** fill the screen. Press Android **Back** to enter settings locally. When protected you can also tap the top-left corner five times. Set a 4–10 digit PIN and keep the recovery code private. A PIN protects access to settings. The separate **Kiosk protection** switch in View Managed restricts Android itself. See [tablet setup](docs/tablets.md).
+- **View Kiosk** and **View Managed** fill the screen. On tablets with button navigation, the Android **Back** button also opens settings. When protected you can also tap the top-left corner five times. Set a 4–10 digit PIN and keep the recovery code private. A PIN protects access to settings. The separate **Kiosk protection** switch in View Managed restricts Android itself. See [tablet setup](docs/tablets.md).
 - **Offline**, use the local settings button or **Retry now**. View reconnects automatically. Screen Off and the idle screen keep priority over the reconnect screen.
 
 At the bottom of the settings drawer, **Device IP** shows the address on the device’s current network when available. **Exit View** closes the dashboard and keeps your sign-in and device registration. If View is your Home app, it opens another Android launcher for this exit, or Android’s Home settings if none is available. The Home button still returns to View. On a protected tablet, exiting from unlocked settings pauses protection until View opens again.

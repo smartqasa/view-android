@@ -219,6 +219,25 @@ class ViewTest {
         }
     }
 
+    @Test fun areaHandleFollowsDashRouteIncludingSameDocumentNavigation() {
+        store.save(Configuration(home, DisplayMode()))
+        val host = launch()
+        val root = host.findViewById<SettingsSwipeLayout>(R.id.dashboardRoot)
+        val web = host.web()
+        val client = web.webViewClient
+        fun visit(url: String) = client.doUpdateVisitedHistory(web, url, false)
+        visit("${home.origin}/smartqasa-dash/kitchen?test=1")
+        assertTrue(root.dash)
+        visit("${home.origin}/lovelace/0")
+        assertFalse(root.dash)
+        visit("${home.origin}/smartqasa-dash")
+        assertTrue(root.dash)
+        visit("${home.origin}/smartqasa-dash-test")
+        assertFalse(root.dash)
+        visit("https://other.example.org/smartqasa-dash")
+        assertFalse(root.dash)
+    }
+
     @Test fun phoneBackUsesHistoryAndSettingsCanBeCancelled() {
         store.save(Configuration(home, DisplayMode()))
         val screen = launch()

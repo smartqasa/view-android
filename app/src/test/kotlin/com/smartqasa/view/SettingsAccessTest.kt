@@ -18,6 +18,7 @@ import android.text.method.PasswordTransformationMethod
 import android.widget.EditText
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.activity.BackEventCompat
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.children
 import com.google.android.material.textfield.TextInputLayout
@@ -46,6 +47,8 @@ class SettingsAccessTest {
     private val store get() = SettingsStore(app)
     private val site = checkNotNull(Dashboard.forSetup("https://example.org/dash"))
     private fun screen(kiosk: Boolean, owner: Boolean = false): MainActivity {
+        if (android.os.Build.VERSION.SDK_INT < 33)
+            shadowOf(app).grantPermissions(app.packageName + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         if (owner) {
             val admin = ComponentName(app, "com.smartqasa.view.mobile.ViewAdmin")
@@ -118,17 +121,19 @@ class SettingsAccessTest {
         assertNotNull(drawer.findViewById<View>(R.id.messageSettings))
     }
 
-    @Test fun edgeSwipesStayWithAndroidAndDashboard() {
+    @Test @Config(sdk = [31, 37])
+    fun onlyLeftwardSwipeFromPhysicalRightEdgeOpensPhoneDrawer() {
         val phone = screen(false)
-        phone.swipe()
         phone.swipe(start = 550f)
         phone.swipe(start = 1f, dx = -300f)
+        phone.swipe(start = 766f)
+        phone.swipe(dx = -220f)
         phone.swipe(dx = 36f)
         phone.swipe(dy = 410f)
         phone.swipe(finish = MotionEvent.ACTION_CANCEL)
         phone.swipe(finish = MotionEvent.ACTION_POINTER_DOWN)
         assertNull(ShadowDialog.getLatestDialog())
-        phone.controls()
+        phone.swipe()
         val page = settingsPage()
         chooseSetting(R.id.openSettings)
         assertNotNull(page.findViewById<View>(R.id.dashboardSettings))
@@ -145,6 +150,80 @@ class SettingsAccessTest {
         assertEquals(site.url, store.read()?.dashboard?.url)
     }
 
+    @Test @Config(sdk = [31, 37])
+    fun dashAreaHandleKeepsLeftEdgeDragWithoutViewInterception() {
+        val host = screen(Product.kiosk)
+        val root = host.findViewById<SettingsSwipeLayout>(R.id.dashboardRoot)
+        root.layout(0, 0, 822, 1830)
+        assertFalse(root.systemGestureExclusionRects.any { it.contains(1, 915) })
+        root.dash = true
+        assertTrue(root.systemGestureExclusionRects.any { it.contains(1, 915) })
+        assertTrue(root.systemGestureExclusionRects.any { it.contains(818, 915) })
+        assertFalse(root.systemGestureExclusionRects.any { it.contains(1, 80) })
+        val events = mutableListOf<Int>()
+        // A WebView child that captures its pointer like the Area drawer's handle.
+        val handle = object : View(host) {
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                events += event.actionMasked
+                parent.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
+        }
+        val content = root.getChildAt(0) as ViewGroup
+        content.addView(handle)
+        content.layout(0, 0, 822, 1830)
+        handle.layout(0, 0, 822, 1830)
+        host.swipe(start = 1f, dx = -340f)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), events)
+        assertNull(ShadowDialog.getLatestDialog())
+        events.clear()
+        host.swipe(dy = 490f)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), events)
+        assertNull(ShadowDialog.getLatestDialog())
+        root.dash = false
+        assertFalse(root.systemGestureExclusionRects.any { it.contains(1, 915) })
+        events.clear()
+        host.swipe()
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL), events)
+        assertTrue(ShadowDialog.getLatestDialog().isShowing)
+    }
+
+    @Test fun predictiveBackOnlyOpensSettingsFromTheRightAndCancellationClearsItsEdge() {
+        val host = screen(true)
+        host.testPin()
+        val back = host.onBackPressedDispatcher
+        val right = BackEventCompat(820f, 120f, 0f, BackEventCompat.EDGE_RIGHT)
+        val left = BackEventCompat(1f, 120f, 0f, BackEventCompat.EDGE_LEFT)
+        back.dispatchOnBackStarted(right)
+        back.dispatchOnBackCancelled()
+        assertNull(ShadowDialog.getLatestDialog())
+        back.dispatchOnBackStarted(left)
+        back.onBackPressed()
+        assertNull(ShadowDialog.getLatestDialog())
+        assertFalse(host.isFinishing)
+        back.dispatchOnBackStarted(right)
+        back.onBackPressed()
+        assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
+        submitPin()
+        settleDrawer()
+        assertTrue(settingsPage().isShowing)
+    }
+
+    @Test fun phoneSystemRightBackOpensSettingsAndLeftBackNavigatesNormally() {
+        val host = screen(false)
+        val back = host.onBackPressedDispatcher
+        back.dispatchOnBackStarted(BackEventCompat(820f, 120f, 0f, BackEventCompat.EDGE_RIGHT))
+        back.onBackPressed()
+        val drawer = settingsPage()
+        drawer.dismiss()
+        settleDrawer()
+        assertFalse(host.isFinishing)
+        back.dispatchOnBackStarted(BackEventCompat(1f, 120f, 0f, BackEventCompat.EDGE_LEFT))
+        back.onBackPressed()
+        assertTrue(host.isFinishing)
+        assertFalse(drawer.isShowing)
+    }
+
     @Test fun protectedKioskRequiresPinForSettingsBackAndOfflineOptions() {
         Verifier(app.getSharedPreferences("control_pin", 0)) { code, _ -> code }.set("1234", "0000000000000000")
         val kiosk = screen(true)
@@ -157,8 +236,10 @@ class SettingsAccessTest {
             dialog.cancel()
             shadowOf(Looper.getMainLooper()).idle()
         }
-        kiosk.swipe()
+        kiosk.swipe(start = 1f, dx = -300f)
         assertNull(ShadowDialog.getLatestDialog())
+        kiosk.swipe()
+        cancel()
         kiosk.controls()
         cancel()
         kiosk.onBackPressedDispatcher.onBackPressed()

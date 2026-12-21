@@ -27,7 +27,7 @@ Updates, reconnections, home changes and re-registration do not reapply the init
 
 ## View settings
 
-Choose **View settings** on the Home Assistant sidebar. An administrator can also use **Settings → Companion app**. If the site hides the sidebar, check **More → View settings** in Dash or press Android **Back** on the tablet. Use the native settings button while offline. Wake a sleeping display first.
+Swipe left from the right edge to open **View settings**. On older Android devices, start halfway down the right edge. Drag right from the left-side Area handle to open the Area drawer in Dash. You can also choose **View settings** on the Home Assistant sidebar. An administrator can also use **Settings → Companion app**. If the site hides the sidebar, check **More → View settings** in Dash or press the Android **Back** button on tablets using button navigation. Use the native settings button while offline. Wake a sleeping display first.
 
 Choose **Settings** to open the full list, **Reload Dashboard** to refresh the current page, or **Exit View** to leave the app. The drawer footer shows the version and the current device IP when available. Back returns from a category to the list, then to the drawer. Swipe it right, tap outside it or press Back to close it. The next kiosk session requires a fresh unlock. A focused kiosk settings page closes after five minutes of inactivity.
 
@@ -112,7 +112,7 @@ If an older View installation started a permitted session and recorded it, **End
 
 - For a temporary exit, open **View settings**, enter the PIN if prompted and choose **Exit View** in the drawer. This pauses View Managed’s own Kiosk protection until View reopens. If View is the default Home app, it opens another installed launcher for this visit or opens Android’s Home settings. Your sign-in, PIN and default Home app stay in place. Pressing Home may reopen View.
 - To leave protection off after View reopens, turn off **Kiosk protection** before exiting.
-- Open **View settings** or press Android **Back**. When protected, you can also tap the top-left corner five times. Enter the PIN or recovery code, turn **Kiosk protection** off, confirm and authenticate again. This restores the previous policy and keeps the dashboard and PIN. An outside administrator must release externally managed sessions.
+- Swipe left from the right edge to open **View settings**. When protected, you can also tap the top-left corner five times. Enter the PIN or recovery code, turn **Kiosk protection** off, confirm and authenticate again. This restores the previous policy and keeps the dashboard and PIN. An outside administrator must release externally managed sessions.
 - Choose **Change Home app** and pick the previous launcher. This leaves the display configured as Kiosk.
 - If the role dialog is unavailable, View tries Android Home or default-app settings. If neither can open, View offers to withdraw the Home entry. Verify another launcher is installed first. You can also use **Android Settings → Apps → Default apps → Home app**.
 - Keep access to the tablet's physical controls and a recovery method outside View. If both PIN and recovery code are lost, there is no remote PIN reset. Consult the administrator before clearing data or removing a launcher. Test offline access, power loss, expired sessions and broken updates on spare hardware before mounting a device.

@@ -91,7 +91,7 @@
     <string name="lock_task">Kiosk protection</string>
     <string name="turn_protection_on">Turn on Kiosk protection?</string>
     <string name="turn_protection_off">Turn off Kiosk protection?</string>
-    <string name="lock_confirm">This restricts the tablet to View Managed and blocks notifications, Quick Settings and Android navigation. Other allowed apps will be unavailable until you turn protection off.\n\nKeep your recovery code in a safe place. To turn protection off, press Back or tap the top left corner five times, enter your PIN and open Kiosk protection. This works offline.</string>
+    <string name="lock_confirm">This restricts the tablet to View Managed and blocks notifications, Quick Settings and Android navigation. Other allowed apps will be unavailable until you turn protection off.\n\nKeep your recovery code in a safe place. To turn protection off, swipe left from the right edge or tap the top left corner five times, enter your PIN and open Kiosk protection. This works offline.</string>
     <string name="protection_stop_info">Restore Android controls and the previous app policy. Your Kiosk dashboard and PIN will stay in place.</string>
     <string name="lock_required">Set a PIN before turning on protection.</string>
     <string name="previous_session">End previous session</string>

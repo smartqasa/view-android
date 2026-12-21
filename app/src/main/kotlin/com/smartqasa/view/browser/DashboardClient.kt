@@ -28,6 +28,7 @@ class DashboardClient(
     private val blocked: () -> Unit,
     private val returned: ((String) -> Unit)? = null,
     private val openApp: ((String) -> Unit)? = null,
+    private val routeChanged: (String) -> Unit = {},
     private val permitted: () -> Boolean = { true },
 ) : WebViewClient() {
 
@@ -99,6 +100,9 @@ class DashboardClient(
     }
 
     override fun onPageFinished(view: WebView, url: String) = loading(false)
+
+    // HA also moves between panels with history.pushState, without a page load.
+    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = routeChanged(url)
 
     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
         handler.cancel()
