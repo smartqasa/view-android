@@ -64,7 +64,7 @@ internal class Session private constructor(val config: Configuration, val site: 
 internal interface ChannelIO : Closeable {
     fun send(message: JSONObject)
     suspend fun read(): JSONObject
-    fun audio(data: ByteArray)
+    fun binary(data: ByteArray)
 }
 
 internal class Wire(private val session: Session) : WebSocketListener(), ChannelIO {
@@ -91,7 +91,7 @@ internal class Wire(private val session: Session) : WebSocketListener(), Channel
         session.checkRoute()
         check(socket.send(message.toString()))
     }
-    override fun audio(data: ByteArray) {
+    override fun binary(data: ByteArray) {
         session.checkRoute()
         check(socket.send(data.toByteString()))
     }

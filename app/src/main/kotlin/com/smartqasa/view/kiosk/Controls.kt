@@ -262,11 +262,34 @@ internal class Controls(
                     toggle(saved, "find")
                 }
             }
-            category(R.string.remote_settings, R.string.remote_summary, R.drawable.ic_remote, R.id.remoteSettings) {
+            if (kiosk) category(R.string.remote_settings, R.string.remote_summary, R.drawable.ic_remote, R.id.remoteSettings) {
                 localRows(saved, R.id.remoteSettings)
                 section(R.string.remote_section)
-                if (kiosk) toggleRow(R.string.remote_display, saved.remoteDisplay, R.id.remoteDisplay, R.string.remote_display_summary) { remote(saved, false) }
+                toggleRow(R.string.remote_display, saved.remoteDisplay, R.id.remoteDisplay, R.string.remote_display_summary) { remote(saved, false) }
                 toggleRow(R.string.remote_audio, saved.remoteAudio, R.id.remoteAudio, R.string.remote_audio_summary) { remote(saved, true) }
+                toggleRow(R.string.dashboard_capture, saved.capture, R.id.dashboardCapture, R.string.capture_summary) {
+                    if (saved.capture) {
+                        save(saved.copy(capture = false))
+                        refresh()
+                    } else withAccess(saved, R.id.remoteSettings) { current ->
+                        fun authorize(home: Configuration) {
+                            activity.confirm(R.string.dashboard_capture, R.string.capture_explain,
+                                R.string.capture_allow) {
+                                val live = read() ?: return@confirm
+                                if (home.sameDelivery(live) && live.display.kiosk && live.reports && live.dashboard.url == home.dashboard.url)
+                                    save(live.copy(capture = true))
+                                page?.refresh()
+                            }
+                        }
+                        if (current.reports) authorize(current)
+                        else confirm(R.string.capture_reports, R.string.report_detail) {
+                            val updated = current.copy(reports = true)
+                            save(updated)
+                            page?.refresh()
+                            authorize(updated)
+                        }
+                    }
+                }
                 row(R.string.maintenance, label(if (saved.commands) R.string.option_on else R.string.option_off),
                     R.id.maintenance, R.string.maintenance_summary) {
                     if (saved.commands) maintenance() else withAccess(saved, R.id.remoteSettings) { maintenance() }

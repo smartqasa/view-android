@@ -23,6 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /** Foreground only. New sessions cancel the old subscription and pending updates. */
@@ -30,6 +31,7 @@ internal class MobileApp(
     private val activity: AppCompatActivity,
     val routes: HomeRoutes,
     private val execute: (Request, Dashboard) -> Outcome,
+    private val dashboard: DashboardCapture,
     private val displayState: () -> String,
 ) {
     private val device = ManagedDevice(activity)
@@ -85,6 +87,31 @@ internal class MobileApp(
         }
         AlertService.sync(activity, saved)
         Delivery.attach(this)
+    }
+
+    suspend fun capture(event: JSONObject, saved: Configuration, session: Session, push: PushChannel) {
+        val request = CaptureRequest.parse(event, Instant.now().epochSecond) ?: return
+        fun authorized(): Boolean {
+            session.checkRoute()
+            val live = SettingsStore(activity).read() ?: return false
+            return saved.display.kiosk && live.display.kiosk && live.capture &&
+                saved.sameDelivery(live) && live.dashboard.url == saved.dashboard.url &&
+                request.fresh(Instant.now().epochSecond) && connected
+        }
+        if (!authorized()) return
+        val target = dashboard.visible()
+        val handler = push.claim(request) ?: return
+        val image = if (target == null) null else try {
+            withTimeoutOrNull(6_000) { dashboard.render(target, ::authorized) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: RuntimeException) {
+            // A disappearing renderer declines this one claim without breaking other commands.
+            null
+        }
+        val pixels = image?.takeIf { authorized() && dashboard.visible() == target }
+        push.reply(request, handler, pixels)
+        if (pixels != null) dashboard.sent()
     }
 
     suspend fun handle(event: JSONObject, saved: Configuration, session: Session) {

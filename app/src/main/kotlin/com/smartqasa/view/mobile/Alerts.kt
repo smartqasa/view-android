@@ -33,7 +33,7 @@ internal enum class Notice { MESSAGE, RING, STOP, MAX_ALARM }
 internal fun notice(event: JSONObject, messages: Boolean, finder: Boolean): Notice? {
     val message = event.opt("message") as? String ?: return null
     val data = event.optJSONObject("data")
-    if (message == "view_maintenance" || message.isBlank()) return null
+    if (message == "view_maintenance" || message == CaptureRequest.MESSAGE || message.isBlank()) return null
     if (message == "command_volume_level") {
         // Support the existing two-message Android locator automation without general volume access.
         return Notice.MAX_ALARM.takeIf { finder && data?.optString("media_stream") == "alarm_stream" &&

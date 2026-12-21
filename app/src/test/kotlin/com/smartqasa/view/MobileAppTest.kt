@@ -115,11 +115,18 @@ class MobileAppTest {
         mock.report(sample.copy(kiosk = true))
         entities.getJSONObject("charging").put("disabled", false)
         mock.report(sample.copy(interactive = false))
-        assertEquals(5, registrations.size)
-        assertEquals(setOf("battery_level", "charging", "interactive", "last_check_in", "display_mode"), batches[0])
+        assertEquals(7, registrations.size)
+        assertEquals(setOf("battery_level", "charging", "interactive", "last_check_in", "display_mode",
+            "dashboard_capture", "view_remote_maintenance"), batches[0])
         assertEquals(batches[0] - "charging", batches[1])
         assertEquals(batches[0], batches[2])
-        assertEquals(3, sample.copy(battery = null, charging = null).sensors().size)
+        assertEquals(5, sample.copy(battery = null, charging = null).sensors().size)
+        for (kiosk in listOf(false, true)) for (permission in listOf(false, true)) {
+            val sensor = sample.copy(kiosk = kiosk, maintenance = permission).sensors()
+                .single { it.getString("unique_id") == "view_remote_maintenance" }
+            assertEquals("binary_sensor", sensor.getString("type"))
+            assertEquals(kiosk && permission, sensor.getBoolean("state"))
+        }
     }
 
     @Test fun onlyExplicitFreshCommandsCanPassThePersistentGate() {

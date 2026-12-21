@@ -49,6 +49,8 @@ internal data class Status(
     val display: DisplayReport? = null,
     val updates: UpdateReport? = null,
     val installed: String? = null,
+    val capture: Boolean = false,
+    val maintenance: Boolean = false,
 ) {
     data class DisplayReport(val brightness: Int, val awake: Boolean, val minutes: Int,
         val recovery: Boolean, val state: String)
@@ -68,6 +70,8 @@ internal data class Status(
         addSensor("interactive", "Screen interactive", interactive)
         addSensor("display_mode", "Display mode", if (kiosk) "Kiosk" else "Phone")
         addSensor("last_check_in", "Last check-in", Instant.now().toString(), "timestamp")
+        addSensor("dashboard_capture", "Dashboard capture", kiosk && capture)
+        addSensor("view_remote_maintenance", "View remote maintenance", kiosk && maintenance)
         installed?.let { addSensor("view_installed", "View installed version", it) }
         updates?.let {
             addSensor("view_latest", "View latest version", it.latest)
@@ -99,7 +103,7 @@ internal data class Status(
             val mode = saved.display
             val prefs = context.getSharedPreferences("tablet", Context.MODE_PRIVATE)
             val levels = Levels(context)
-            val audio = if (saved.remoteAudio) Sound.entries.mapNotNull { sound ->
+            val audio = if (mode.kiosk && saved.remoteAudio) Sound.entries.mapNotNull { sound ->
                 levels.read(sound)?.let { sound to it.percent }
             }.toMap() else emptyMap()
             val screen = if (mode.kiosk && saved.remoteDisplay) DisplayReport(mode.brightness,
@@ -107,7 +111,7 @@ internal data class Status(
             return Status(level, level?.let { runCatching { battery.isCharging }.getOrNull() },
                 context.getSystemService(PowerManager::class.java).isInteractive, mode.kiosk, audio, screen,
                 if (Updates.supported(context, saved)) UpdateLog(context).report(saved) else null,
-                BuildConfig.VERSION_NAME)
+                BuildConfig.VERSION_NAME, saved.capture, saved.commands && saved.deliveryEnabled)
         }
     }
 }

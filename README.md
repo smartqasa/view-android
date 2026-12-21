@@ -63,11 +63,13 @@ Swipe left from the middle of the right edge to open the **View settings** drawe
 
 The default kiosk screensaver starts after five idle minutes. It uses your home's SmartQasa Essentials clock when available and a built-in clock offline. Tap to wake. Motion wake needs your consent and front camera permission.
 
-Choose **Device settings** for volume and optional location sharing, **Notifications** for alerts and **Remote administration** for Home Assistant controls. On a wall tablet, **Display and power**, **Screensaver** and **Kiosk mode** cover brightness, the idle clock, motion wake, PIN and recovery. See the [full list and offline recovery steps](docs/tablets.md).
+Choose **Device settings** for volume and optional location sharing, **Notifications** for alerts and Find my phone. In Kiosk, use **Remote administration** for Home Assistant controls. On a wall tablet, **Display and power**, **Screensaver** and **Kiosk mode** cover brightness, the idle clock, motion wake, PIN and recovery. See the [full list and offline recovery steps](docs/tablets.md).
 
 **Remote controls, home notifications and Find my phone are off by default.** Choose them separately on the device. The [optional Home Assistant scripts and dashboard buttons](home-assistant/README.md) adjust sound and display settings, ring a phone, restart View, clear the web cache or request an authorized Android reboot. They use the existing Mobile App registration. No extra integration is required.
 
 On a local HTTP home, swipe left from the right edge, unlock Kiosk and open **Remote administration**. If asked, choose **Connection security → Most secure**, confirm your trusted home network and tap **Next**. Turn on **Local HTTP access**, check the server and network, then enable each feature you want. This setting also appears under **Notifications** and, on supported managed tablets, **View updates**. It applies to features already enabled for this home. HTTP is unencrypted. Someone on the network could read credentials or change commands. A Wi-Fi name can be copied. Only choose Ethernet or VPN if you trust every connection of that kind.
+
+Remote volume, display, maintenance, [dashboard capture](docs/mobile-app.md#optional-kiosk-dashboard-capture) and managed updates are Kiosk-only. Leaving Kiosk clears those permissions. Each needs a new opt-in if you return. Capture requires a compatible SmartQasa View integration and device status sharing.
 
 Settings commands need View’s dashboard in the foreground. Notifications and Find my phone use a visible background service with Android notification permission. For local Wi-Fi delivery while View is in the background, Android must let View read the exact network name. See [notification setup](home-assistant/README.md#text-notifications-and-find-my-phone). With only HTTP and no local grant, ordinary messages work while the dashboard is open. Find my phone can leave alarm volume at maximum.
 

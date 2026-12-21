@@ -26,6 +26,7 @@ class Configuration(
     val internalOrigin: String? = null,
     val shareLocation: Boolean = false,
     localAccess: Boolean = false,
+    capture: Boolean = false,
 ) {
     fun copy(
         dashboard: Dashboard = this.dashboard,
@@ -43,9 +44,14 @@ class Configuration(
         internalOrigin: String? = this.internalOrigin,
         shareLocation: Boolean = this.shareLocation,
         localAccess: Boolean = this.localAccess,
-    ) = Configuration(dashboard, display, credential, network, remote, webhook, reports, commands, remoteDisplay,
-        remoteAudio, display.kiosk && remoteUpdates, beta, display.kiosk && overnight, internalOrigin, shareLocation,
+        capture: Boolean = this.capture,
+    ) = Configuration(dashboard, display, credential, network, remote, webhook, reports,
+        this.display.kiosk && commands, this.display.kiosk && remoteDisplay,
+        this.display.kiosk && remoteAudio, this.display.kiosk && remoteUpdates,
+        beta, display.kiosk && overnight, internalOrigin, shareLocation,
         localAccess && network == this.network && dashboard.origin == this.dashboard.origin &&
+            internalOrigin == this.internalOrigin && webhook == this.webhook && credential == this.credential,
+        capture && this.display.kiosk && display.kiosk && network == this.network && dashboard.url == this.dashboard.url &&
             internalOrigin == this.internalOrigin && webhook == this.webhook && credential == this.credential)
 
     val needsSecurityChoice get() = dashboard.usesHttp && !HomeNetwork.hasSecurityChoice(network) && linkOrigin(remote) == null
@@ -63,14 +69,17 @@ class Configuration(
     val foregroundTextOnly get() = registered && httpOnly && !localAccess
     // A change of Wi-Fi policy (or removing Link) must not carry enabled controls into
     // the foreground-text path and silently re-enable them on the next approval.
-    val commands = commands && !foregroundTextOnly
-    val remoteDisplay = remoteDisplay && !foregroundTextOnly
-    val remoteAudio = remoteAudio && !foregroundTextOnly
-    val remoteUpdates = remoteUpdates && !foregroundTextOnly
-    val controlsEnabled get() = deliveryEnabled && (commands || remoteAudio ||
-        display.kiosk && (remoteDisplay || remoteUpdates))
+    private val administrative = display.kiosk && !foregroundTextOnly
+    val commands = commands && administrative
+    val remoteDisplay = remoteDisplay && administrative
+    val remoteAudio = remoteAudio && administrative
+    val remoteUpdates = remoteUpdates && administrative
+    val capture = capture && display.kiosk && reports && deliveryEnabled
+    val controlsEnabled get() = display.kiosk && deliveryEnabled &&
+        (commands || remoteAudio || capture || remoteDisplay || remoteUpdates)
 
     fun sameDelivery(other: Configuration) = dashboard.origin == other.dashboard.origin &&
+        display.kiosk == other.display.kiosk && capture == other.capture &&
         internalOrigin == other.internalOrigin && remote == other.remote && network == other.network &&
         credential == other.credential && webhook == other.webhook && localAccess == other.localAccess
 
@@ -111,7 +120,8 @@ class SettingsStore(context: Context) {
             prefs.getBoolean("remoteDisplay", false), prefs.getBoolean("remoteAudio", false),
             prefs.getBoolean("remoteUpdates", false), prefs.getBoolean("beta", false),
             prefs.getBoolean("overnight", false), internalUrl(prefs.getString("internalOrigin", null))?.origin,
-            prefs.getBoolean("shareLocation", false), prefs.getBoolean("localAccess", false))
+            prefs.getBoolean("shareLocation", false), prefs.getBoolean("localAccess", false),
+            prefs.getBoolean("dashboardCapture", false))
     }
 
     fun installationId(origin: String): String {
@@ -126,6 +136,7 @@ class SettingsStore(context: Context) {
         putString("internalOrigin", config.internalOrigin)
         putBoolean("shareLocation", config.shareLocation)
         putBoolean("localAccess", config.localAccess)
+        putBoolean("dashboardCapture", config.capture)
         putBoolean("kiosk", config.display.kiosk)
         putBoolean("awake", config.display.keepAwake)
         putInt("brightness", config.display.brightness)

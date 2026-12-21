@@ -25,13 +25,14 @@ internal fun Configuration.wantsDelivery(inFront: Boolean, service: Boolean, mes
     inFront && (controlsEnabled || foregroundTextOnly && messages) ||
         service && deliveryEnabled && (messages || find)
 
-internal enum class Destination { TEXT, ALERT, CONTROL }
+internal enum class Destination { TEXT, ALERT, CONTROL, CAPTURE }
 
 internal fun Configuration.destination(event: JSONObject, inFront: Boolean, messages: Boolean, find: Boolean): Destination? {
     val message = event.opt("message") as? String ?: return null
     val kind = notice(event, messages, find)
     if (foregroundTextOnly) return Destination.TEXT.takeIf { inFront && kind == Notice.MESSAGE }
     if (!deliveryEnabled) return null
+    if (message == CaptureRequest.MESSAGE) return Destination.CAPTURE.takeIf { inFront && display.kiosk && capture }
     if (kind != null) return Destination.ALERT
     // The alarm prelude is part of Find my phone, even when ordinary volume control is enabled.
     if (notice(event, false, true) == Notice.MAX_ALARM) return null
@@ -134,6 +135,7 @@ internal object Delivery {
                                         Destination.TEXT -> options.localMessage(live, event)
                                         Destination.ALERT -> service?.receive(live, event)
                                         Destination.CONTROL -> client?.handle(event, live, session)
+                                        Destination.CAPTURE -> client?.capture(event, live, session, push)
                                         null -> Unit
                                     }
                                 }

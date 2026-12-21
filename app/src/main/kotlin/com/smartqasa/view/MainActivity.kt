@@ -30,6 +30,7 @@ import com.smartqasa.view.connection.SetupState
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.assist.Assist
 import com.smartqasa.view.mobile.AlertOptions
+import com.smartqasa.view.mobile.DashboardCapture
 import com.smartqasa.view.mobile.LocationSharing
 import com.smartqasa.view.mobile.AlertService
 import com.smartqasa.view.mobile.Command
@@ -84,7 +85,15 @@ class MainActivity : AppCompatActivity() {
     private var attemptedOrigin: String? = null
     private val assist = Assist(this)
     private val routes by lazy { HomeRoutes(this, lifecycle) }
-    private val mobile by lazy { MobileApp(this, routes, ::maintenance) { screen.state } }
+    private val capture = DashboardCapture(this) {
+        val saved = config
+        val site = selected
+        web?.takeIf { inKiosk && saved?.capture == true && site != null &&
+            routes.resolve(saved)?.origin == site.origin && !ui.loading.isVisible && issue == null &&
+            !screen.covered && !setup.active && !device.showing && !protection.pin.showing &&
+            Dashboard.parse(it.url.orEmpty())?.origin == site.origin }
+    }
+    private val mobile by lazy { MobileApp(this, routes, ::maintenance, capture) { screen.state } }
     private val watcher = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = recheck()
         override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = recheck()
@@ -222,6 +231,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveAndOpen(saved: Configuration) {
+        capture.invalidate()
         val back = returnToSettings.takeIf { returnAfterNetwork }
         returnAfterNetwork = false
         returnToSettings = null
@@ -354,6 +364,7 @@ class MainActivity : AppCompatActivity() {
             !previous.overnight && updated.overnight) Updates.request(this, updated, Trigger.CHECK)
         if (previous.dashboard != updated.dashboard) loadHome()
         else if (previous.localAccess != updated.localAccess || previous.commands != updated.commands ||
+            previous.capture != updated.capture ||
             previous.reports != updated.reports || previous.remoteAudio != updated.remoteAudio ||
             previous.remoteDisplay != updated.remoteDisplay ||
             previous.remoteUpdates != updated.remoteUpdates) {
@@ -365,7 +376,7 @@ class MainActivity : AppCompatActivity() {
         val current = web ?: return Outcome.BUSY
         val saved = config ?: return Outcome.DENIED
         val network = routes.currentFor(saved.network)
-        if (!saved.controlsEnabled || !request.allowed(saved) ||
+        if (!inKiosk || !saved.controlsEnabled || !request.allowed(saved) ||
             saved.deliveryRoute(network)?.origin != source.origin ||
             source.local && !canReachLocalHomes() ||
             setup.active || device.showing || protection.pin.showing ||
@@ -434,6 +445,7 @@ class MainActivity : AppCompatActivity() {
     private fun offline() = getSystemService(ConnectivityManager::class.java).activeNetwork == null
 
     private fun loading(active: Boolean) {
+        if (active) capture.invalidate()
         ui.loading.isVisible = active
         ui.root.removeCallbacks(timeout)
         if (active) ui.root.postDelayed(timeout, 30_000)
@@ -473,13 +485,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun exitToPhone() {
         val current = config ?: return
-        val phone = current.copy(display = current.display.copy(kiosk = false))
+        capture.invalidate()
+        val phone = current.copy(display = current.display.copy(kiosk = false), capture = false)
         store.save(phone)
         open(phone)
     }
 
     override fun onUserInteraction() {
         super.onUserInteraction()
+        capture.invalidate()
         if (::screen.isInitialized && inKiosk) screen.reset()
     }
 
@@ -504,6 +518,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) capture.invalidate()
         if (hasFocus && inKiosk) kiosk.hideBars()
         if (hasFocus && ::screen.isInitialized) screen.touch(false)
         if (hasFocus && ::setup.isInitialized) offerDashboardOptions()
@@ -545,6 +560,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        capture.invalidate()
         RecoveryReceiver.watch(this, false)
         recovery.stop()
         screen.pause()

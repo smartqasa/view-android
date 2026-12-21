@@ -70,6 +70,16 @@ class SettingsAccessTest {
         touch(finish, 1f)
     }
 
+    @Test fun phoneHasPersonalFeaturesAndLocalSettingsWithoutAdministration() {
+        val phone = screen(false, owner = true)
+        phone.swipe()
+        val drawer = settingsPage()
+        assertNull(drawer.findViewById<View>(R.id.remoteSettings))
+        assertNull(drawer.findViewById<View>(R.id.viewUpdates))
+        assertNotNull(drawer.findViewById<View>(R.id.deviceControls))
+        assertNotNull(drawer.findViewById<View>(R.id.messageSettings))
+    }
+
     @Test fun onlyDeliberateInwardSwipesOpenSettingsWithoutChangingPhoneOrHistory() {
         val phone = screen(false)
         phone.swipe(start = 550f)

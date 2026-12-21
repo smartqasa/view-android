@@ -21,7 +21,9 @@ New connections require successful Mobile App registration. If the integration i
 | Screen interactive | Binary sensor | Android’s interactive state |
 | Display mode | Sensor | Phone or Kiosk |
 | Last check-in | Sensor | Time of the report in UTC |
-| Volume per available channel | Sensor | Android percentage when Remote volume is also on |
+| Dashboard capture | Binary sensor | `dashboard_capture` is on only for an opted-in Kiosk |
+| View remote maintenance | Binary sensor | `view_remote_maintenance` is on only for an opted-in Kiosk |
+| Volume per available channel | Sensor | Android percentage when Kiosk Remote volume is also on |
 | View brightness | Sensor | Kiosk window percentage, 0 follows Android |
 | Keep awake | Binary sensor | Kiosk keep-awake setting |
 | Screensaver delay | Sensor | Idle minutes, 0 turns the timer off |
@@ -54,6 +56,18 @@ View sends typed questions over the authenticated [Assist WebSocket pipeline](ht
 **Tap to talk** requests microphone access in context. After the server indicates readiness, View sends 16 kHz mono PCM to that same server. Press **Stop listening** to end the input, or **Cancel** to stop the request. Recording stops on a speech endpoint, cancellation, closing, backgrounding or the 30-second recording limit. Cancelling cannot undo an action already taken by Home Assistant. Spoken requests display the transcription and reply. Configured speech output plays from the same home’s TTS proxy. No wake word, background recorder, external transcription service or Android assistant role is added.
 
 ## Notifications and controls
+
+### Optional Kiosk dashboard capture
+
+This feature is available only in Kiosk mode and starts off. Leaving Kiosk revokes permission and cancels pending captures. Returning to Kiosk requires a new opt-in. On Phone, View reports capture as off and omits the switch. Use SmartQasa View integration 0.2.1 or later.
+
+In **Remote administration**, enable **Dashboard capture** on this device. This requires device status reporting, which includes an on/off diagnostic named `dashboard_capture`. In a compatible SmartQasa View integration, configure this device to expose the capture button and last image. An administrator can press **Capture dashboard** while the authenticated dashboard is visible. View displays a notice when sending the picture. No additional Android permission is needed.
+
+The dashboard may show personal details and camera feeds. Prefer HTTPS. If you enable **Local HTTP access**, people on the trusted network could read or alter images or commands. The server keeps the last image in memory and people with access can save copies. Disable the feature on the device to stop new captures.
+
+View accepts only a fresh confirmed Mobile App request with a successful single-use claim on the same registration and socket. A notification alone cannot request pixels. The reply is a single bounded JPEG (up to 1600 pixels on the long side and 512 KiB) or a decline. No file, polling, arbitrary destination, full-device screenshot or screen recording is involved. A sleeping, covered or background dashboard, PIN, settings, sign-in, unsupported page or interrupted connection can prevent a capture.
+
+### Alerts
 
 [Remote controls, notifications and Find my phone](../home-assistant/README.md) use the same registered device. Each has a separate local opt-in. The only incoming path is a confirmed event on the authenticated Home Assistant Mobile App WebSocket for this registration. No notification payload is evaluated as code. No background status tracking, public listener, vendor relay or cloud push token is added.
 

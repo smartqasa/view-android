@@ -39,7 +39,7 @@ class TabletTest {
 
     @Test fun maintenanceDoesNotImplySoundDisplayOrFind() {
         val old = app.getSharedPreferences("view", 0)
-        old.edit().putString("address", site.url).putBoolean("commands", true).apply()
+        old.edit().putString("address", site.url).putBoolean("kiosk", true).putBoolean("commands", true).apply()
         val original = checkNotNull(SettingsStore(app).read())
         assertTrue(original.commands)
         assertFalse(original.remoteDisplay || original.remoteAudio || AlertOptions(app).any(original))

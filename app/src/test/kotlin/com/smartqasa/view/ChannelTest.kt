@@ -12,6 +12,10 @@ import com.smartqasa.view.connection.Session
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.mobile.PushChannel
+import com.smartqasa.view.mobile.CaptureRequest
+import com.smartqasa.view.mobile.Destination
+import com.smartqasa.view.mobile.Status
+import com.smartqasa.view.mobile.destination
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.json.JSONObject
@@ -40,7 +44,7 @@ class ChannelTest {
             return replies.removeFirst()
         }
         override fun send(message: JSONObject) { sent.add(message) }
-        override fun audio(data: ByteArray) { audio.add(data) }
+        override fun binary(data: ByteArray) { audio.add(data) }
         override fun close() = Unit
     }
 
@@ -70,6 +74,105 @@ class ChannelTest {
     }
 
     private val site = checkNotNull(Dashboard.forSetup("https://test.example.org"))
+    private val rid = "1234567890abcdef".repeat(2)
+    private val receipt = "b".repeat(32)
+    private val issued = 1_800_000_000L
+    private fun capture() = JSONObject().put("message", CaptureRequest.MESSAGE).put("hass_confirm_id", receipt)
+        .put("data", JSONObject().put("request_id", rid).put("issued_at", issued))
+
+    @Test fun screenshotsRequireFreshStrictInputAndIndependentCurrentConsent() {
+        val message = capture()
+        val config = Configuration(site, DisplayMode(kiosk = true), "sealed", "wifi:Home",
+            webhook = "hook", reports = true, commands = true)
+        assertNull(config.destination(message, true, true, true))
+        val enabled = config.copy(capture = true)
+        assertEquals(Destination.CAPTURE, enabled.destination(message, true, false, false))
+        assertNull(enabled.destination(message, false, true, true))
+        for (off in listOf(enabled.copy(webhook = "other"), enabled.copy(dashboard = site.withPath("/admin")!!),
+            enabled.copy(credential = ""), enabled.copy(network = null), enabled.copy(reports = false),
+            enabled.copy(capture = false))) assertNull(off.destination(message, true, true, true))
+        val http = Configuration(checkNotNull(Dashboard.forSetup("http://10.0.0.5")), DisplayMode(kiosk = true),
+            "sealed", "wifi:Home", webhook = "hook", reports = true, capture = true)
+        assertNull(http.destination(message, true, true, true))
+        assertEquals(Destination.CAPTURE, http.copy(localAccess = true, capture = true)
+            .destination(message, true, false, false))
+        assertNull(CaptureRequest.parse(message, issued + 31))
+        assertNull(CaptureRequest.parse(message, issued - 11))
+        assertNull(CaptureRequest.parse(capture().put("hass_confirm_id", "bad"), issued))
+        for ((key, value) in listOf("request_id" to rid.uppercase(), "issued_at" to issued.toString(),
+            "url" to "https://outside.example", "handler_id" to 1, "webhook_id" to "wrong")) {
+            val invalid = capture()
+            invalid.getJSONObject("data").put(key, value)
+            assertNull(CaptureRequest.parse(invalid, issued))
+        }
+        for (active in listOf(true, false)) {
+            val sensor = Status(null, null, true, true, capture = active).sensors()
+                .single { it.getString("unique_id") == "dashboard_capture" }
+            assertEquals("binary_sensor", sensor.getString("type"))
+            assertEquals(active, sensor.getBoolean("state"))
+        }
+    }
+
+    @Test fun leavingKioskRevokesCaptureAndInvalidatesPendingRequestsEvenWithStalePrefs() {
+        val kiosk = DisplayMode(kiosk = true)
+        val saved = Configuration(site, kiosk, "session", "wifi:home", webhook = "hook",
+            reports = true, commands = true, capture = true)
+        val phone = saved.copy(display = DisplayMode())
+        assertTrue(saved.capture)
+        assertTrue(!phone.controlsEnabled)
+        assertTrue(!phone.capture && !phone.sameDelivery(saved))
+        assertNull(phone.destination(capture(), true, true, true))
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val store = SettingsStore(app)
+        store.save(phone)
+        val prefs = app.getSharedPreferences("view", 0)
+        assertTrue(!prefs.getBoolean("dashboardCapture", true))
+        prefs.edit().putBoolean("dashboardCapture", true).apply()
+        val stale = checkNotNull(store.read())
+        assertTrue(!stale.capture && !stale.copy(display = kiosk, capture = true).capture)
+        assertTrue(!Status.read(app, stale, "Dashboard").capture)
+        val again = stale.copy(display = kiosk)
+        assertNull(again.destination(capture(), true, true, false))
+        assertEquals(Destination.CAPTURE, again.copy(capture = true).destination(capture(), true, false, false))
+    }
+
+    @Test fun captureClaimCorrelatesResultAndPreservesInterleavedMessages() = runBlocking {
+        val wire = Fixture(
+            """{"type":"result","id":1,"success":true}""",
+            """{"type":"event","id":1,"event":${capture()}}""",
+            """{"type":"result","id":2,"success":true}""",
+            """{"type":"event","id":1,"event":{"message":"other","hass_confirm_id":"${"c".repeat(32)}"}}""",
+            """{"type":"result","id":4,"success":true}""",
+            """{"type":"result","id":9,"success":true,"result":{"handler_id":4,"request_id":"$rid"}}""",
+            """{"type":"result","id":3,"success":true,"result":{"handler_id":255,"request_id":"$rid"}}""")
+        val push = PushChannel(wire, "own")
+        push.subscribe()
+        val request = checkNotNull(CaptureRequest.parse(push.nextConfirmed(), issued))
+        val handler = checkNotNull(push.claim(request))
+        assertEquals(255, handler)
+        assertEquals("smartqasa_view/capture_claim", wire.sent[2].getString("type"))
+        assertEquals(receipt, wire.sent[2].getString("confirm_id"))
+        assertEquals("own", wire.sent[2].getString("webhook_id"))
+        assertEquals(listOf(1, 2, 3, 4), wire.sent.map { it.getInt("id") })
+        assertNull(push.claim(request))
+        assertEquals("other", push.nextConfirmed().getString("message"))
+        val header = byteArrayOf(255.toByte()) + rid.toByteArray()
+        push.reply(request, handler, null)
+        assertContentEquals(header, wire.audio.single())
+        assertContentEquals(header + byteArrayOf(1, 2), request.frame(handler, byteArrayOf(1, 2)))
+        assertFailsWith<IllegalArgumentException> { request.frame(handler, ByteArray(524289)) }
+        Unit
+    }
+
+    @Test fun unknownClaimsMismatchedIdsAndOutOfRangeHandlersAreRejected() = runBlocking {
+        for (answer in listOf("""{"handler_id":1,"request_id":"other"}""",
+            """{"handler_id":256,"request_id":"$rid"}""", """{"handler_id":0,"request_id":"$rid"}""",
+            """{"handler_id":"1","request_id":"$rid"}""", "null")) {
+            val wire = Fixture("""{"type":"result","id":2,"success":${answer != "null"},"result":$answer}""")
+            assertNull(PushChannel(wire, "own").claim(checkNotNull(CaptureRequest.parse(capture(), issued))))
+            assertTrue(wire.audio.isEmpty())
+        }
+    }
 
     private fun openAssist(): Pair<MainActivity, Assist> {
         val controller = Robolectric.buildActivity(MainActivity::class.java)
@@ -107,7 +210,7 @@ class ChannelTest {
         val dialog = ShadowDialog.getLatestDialog()
         val url = assist.run(wire, null, site) { transport, id ->
             assertEquals(screen.getString(R.string.listening), dialog.findViewById<TextView>(R.id.status).text)
-            transport.audio(Pipeline.audio(id, byteArrayOf(0, 0, 1, 0)))
+            transport.binary(Pipeline.audio(id, byteArrayOf(0, 0, 1, 0)))
         }
         assertContentEquals(byteArrayOf(6, 0, 0, 1, 0), wire.audio.first())
         assertContentEquals(byteArrayOf(6), wire.audio.last())

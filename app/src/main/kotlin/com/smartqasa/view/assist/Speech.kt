@@ -35,7 +35,7 @@ internal class Speech {
             while (currentCoroutineContext().isActive) {
                 val n = mic.read(chunk, 0, chunk.size)
                 check(n > 0)
-                if (currentCoroutineContext().isActive) wire.audio(Pipeline.audio(handler, chunk.copyOf(n)))
+                if (currentCoroutineContext().isActive) wire.binary(Pipeline.audio(handler, chunk.copyOf(n)))
             }
         } finally {
             runCatching { mic.stop() }

@@ -40,12 +40,12 @@ internal enum class Command {
 internal enum class Outcome { REQUESTED, CLEARED, APPLIED, UNSUPPORTED, DENIED, BUSY, FAILED }
 internal data class Request(val command: Command, val id: String, val value: Int? = null,
     val channel: Sound? = null, val steps: Boolean = false) {
-    fun allowed(config: Configuration) = when (command) {
+    fun allowed(config: Configuration) = config.display.kiosk && when (command) {
         Command.RESTART, Command.CLEAR_CACHE, Command.REBOOT -> config.commands
         Command.CHECK_UPDATE, Command.UPDATE_VIEW, Command.CHANNEL_STABLE, Command.CHANNEL_BETA,
-        Command.OVERNIGHT_ON, Command.OVERNIGHT_OFF -> config.display.kiosk && config.remoteUpdates
+        Command.OVERNIGHT_ON, Command.OVERNIGHT_OFF -> config.remoteUpdates
         Command.VOLUME -> config.remoteAudio
-        else -> config.display.kiosk && config.remoteDisplay
+        else -> config.remoteDisplay
     }
 }
 

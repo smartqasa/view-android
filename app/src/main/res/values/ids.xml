@@ -73,4 +73,5 @@
     <item type="id" name="clear" />
     <item type="id" name="maintenance" />
     <item type="id" name="updateStatus" />
+    <item type="id" name="dashboardCapture" />
 </resources>

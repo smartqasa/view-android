@@ -153,7 +153,7 @@ internal class Assist(private val activity: AppCompatActivity) {
                         timer?.cancel()
                         stop = null
                         controls(true, R.string.processing)
-                        runCatching { wire.audio(Pipeline.audio(handler)) }.onFailure { wire.close() }
+                        runCatching { wire.binary(Pipeline.audio(handler)) }.onFailure { wire.close() }
                     }
                     controls(true, R.string.listening)
                     timer = launch { delay(30_000); stop?.invoke() }

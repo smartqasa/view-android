@@ -113,6 +113,40 @@ class LocalDeliveryTest {
         assertFalse(approved.copy(remoteUpdates = true, remoteDisplay = true, display = DisplayMode()).controlsEnabled)
     }
 
+    @Test fun phoneRejectsOldAndPendingAdminGrantsAndKeepsPersonalAlertsAndFinder() {
+        val store = SettingsStore(app)
+        val saved = approved.copy(reports = true, shareLocation = true, commands = true, remoteAudio = true,
+            remoteDisplay = true, remoteUpdates = true, capture = true)
+        store.save(saved)
+        val prefs = app.getSharedPreferences("view", 0)
+        prefs.edit().putBoolean("kiosk", false).apply() // stale grants from a previous client
+        val phone = checkNotNull(store.read())
+        assertFalse(phone.controlsEnabled || phone.commands || phone.remoteDisplay || phone.remoteAudio ||
+            phone.remoteUpdates || phone.capture || saved.sameDelivery(phone))
+        assertTrue(phone.localAccess && phone.reports && phone.shareLocation)
+        val report = Status.read(app, phone, "Dashboard")
+        assertTrue(report.levels.isEmpty() && report.display == null && !report.capture)
+        assertTrue(Command.entries.none { Request(it, "pending").allowed(phone) })
+        val volume = event("command_volume_level").put("hass_confirm_id", "a".repeat(32))
+            .put("data", JSONObject().put("command", 4).put("media_stream", "music_stream"))
+        assertNull(phone.destination(volume, true, true, true))
+        assertNull(Gate(app.getSharedPreferences("old-gate", 0)).accept(volume, 2000, phone))
+        assertNull(phone.destination(event("view_maintenance"), true, true, true))
+        assertNull(phone.destination(event(CaptureRequest.MESSAGE), true, true, true))
+        val alarm = event("command_volume_level").put("data", JSONObject()
+            .put("priority", "high").put("ttl", 0).put("media_stream", "alarm_stream").put("command", 100))
+        assertEquals(Destination.ALERT, phone.destination(alarm, false, false, true))
+        assertNull(phone.destination(alarm, true, true, false))
+        for (msg in listOf("view_find_phone", "view_stop_ring", "hello"))
+            assertEquals(Destination.ALERT, phone.destination(event(msg), false, true, true))
+        val again = phone.copy(display = saved.display)
+        assertFalse(again.controlsEnabled)
+        store.save(again)
+        for (key in listOf("dashboardCapture", "remoteDisplay", "remoteAudio", "commands", "remoteUpdates"))
+            assertFalse(prefs.getBoolean(key, true))
+        assertTrue(again.copy(remoteAudio = true).controlsEnabled)
+    }
+
     @Test fun backgroundSessionsRecheckSsidPermissionAndSavedConsentBeforeEveryOperation() {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK, Manifest.permission.ACCESS_FINE_LOCATION)
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
