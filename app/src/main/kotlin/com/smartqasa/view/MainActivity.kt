@@ -429,20 +429,27 @@ class MainActivity : AppCompatActivity() {
                 DashPower.approved(live, home, routes.currentFor(live.network)) &&
                 (!home.local || canReachLocalHomes())
         }
+        fun visiblePanel() = trustedPanel() && !screen.covered && !device.showing && !protection.pin.showing &&
+            !ui.loading.isVisible && issue == null && hasWindowFocus() && view.isShown &&
+            view.hasWindowFocus() && getSystemService(PowerManager::class.java).isInteractive &&
+            !getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val page = DashboardSurface(view, lifecycleScope, home,
             current = {
                 web === view && !setup.active && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                     routes.resolve(saved)?.origin == home.origin && (!home.local || canReachLocalHomes())
             },
-            motionAllowed = {
-                trustedPanel() && !screen.covered && !device.showing && !protection.pin.showing &&
-                    !ui.loading.isVisible && issue == null && hasWindowFocus() && view.isShown &&
-                    view.hasWindowFocus() && screen.motionApproved &&
-                    getSystemService(PowerManager::class.java).isInteractive &&
-                    !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+            motionAllowed = { visiblePanel() && screen.motionApproved },
+            dashboardAllowed = {
+                visiblePanel() && config?.remoteDisplay == true && config?.installId == saved.installId &&
+                    !isFinishing && !isDestroyed && !isChangingConfigurations &&
+                    !isInMultiWindowMode && !isInPictureInPictureMode &&
+                    !getSystemService(KeyguardManager::class.java).isDeviceLocked
             },
             monitor = screen::monitor,
-            overlayChanged = capture::invalidate,
+            overlayChanged = {
+                capture.invalidate()
+                if (config?.remoteDisplay == true) client.refreshStatus()
+            },
             ready = {
                 hideOffline()
                 offerDashboardOptions()
@@ -548,7 +555,11 @@ class MainActivity : AppCompatActivity() {
             Command.CHECK_UPDATE, Command.UPDATE_VIEW, Command.CHANNEL_STABLE, Command.CHANNEL_BETA,
             Command.OVERNIGHT_ON, Command.OVERNIGHT_OFF ->
                 Distribution.command(this, saved, request.command, ::updateControls)
-            Command.SCREEN_ON -> { screen.wake(); Outcome.APPLIED }
+            Command.SCREEN_ON -> {
+                screen.wake()
+                surface?.requestDashboard()
+                Outcome.APPLIED
+            }
             Command.SCREEN_OFF -> {
                 screen.blank()
                 if (screen.covered) Outcome.APPLIED else Outcome.BUSY

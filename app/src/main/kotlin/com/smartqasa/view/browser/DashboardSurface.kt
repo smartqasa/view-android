@@ -27,6 +27,7 @@ internal class DashboardSurface(
     private val motionAllowed: () -> Boolean = { false },
     private val monitor: (Motion.Sensitivity?, () -> Unit) -> Unit = { _, _ -> },
     private val overlayChanged: () -> Unit = {},
+    private val dashboardAllowed: () -> Boolean = { false },
 ) {
     var dashboardVisible = false
         private set(value) {
@@ -51,15 +52,22 @@ internal class DashboardSurface(
     fun stop() {
         power?.stop()
         cancelWatch()
+        engaged = false
     }
 
     fun powerChanged() { power?.changed() }
+
+    /** An authorized display request is independent of motion detection and camera consent. */
+    fun requestDashboard() {
+        if (!current() || !DashPower.onDash(site, view.url) || !dashboardAllowed()) return
+        view.evaluateJavascript(dashboardEvent(site.origin), null)
+        refresh()
+    }
 
     private fun cancelWatch() {
         watch?.cancel()
         watch = null
         stopMotion()
-        engaged = false
         disconnected = null
     }
 
@@ -101,7 +109,12 @@ internal class DashboardSurface(
 
     fun refresh() {
         cancelWatch()
-        if (!current()) power?.stop()
+        if (!current()) {
+            engaged = false
+            power?.stop()
+            return
+        }
+        if (!DashPower.onDash(site, view.url)) engaged = false
         watch = scope.launch {
             val start = startedAt ?: now().also { startedAt = it }
             while (isActive && current()) {
@@ -129,8 +142,12 @@ internal class DashboardSurface(
                 }
                 val state = result?.removeSurrounding("\"")?.removePrefix("+")
                 val sensitivity = Motion.Sensitivity.entries.firstOrNull { state == it.name.lowercase() }
-                engaged = (state == "active" || sensitivity != null) && DashPower.onDash(site, url)
-                val panel = state == "ready" || engaged || state == "community"
+                // Removing View's blank cover or sending the event does not prove Dash
+                // has dismissed its overlay. Wait for the renderer on this same page.
+                val onDash = DashPower.onDash(site, url)
+                val active = (state == "active" || sensitivity != null) && onDash
+                val panel = state == "ready" || active || state == "community"
+                if (panel || !onDash) engaged = active
                 power?.panel(panel, result?.startsWith("\"+") == true)
                 if (ticket == generation) listen(url, sensitivity)
                 val time = now()
@@ -206,6 +223,22 @@ internal class DashboardSurface(
             if (location.origin !== ${JSONObject.quote(origin)}) return;
             if (($STATUS).replace(/^\+/, '') === '${sensitivity.name.lowercase()}')
                 window.dispatchEvent(new Event('smartqasa-view-motion-v1'));
+        })()"""
+
+        fun dashboardEvent(origin: String) = """(() => {
+            if (window !== window.top || location.origin !== ${JSONObject.quote(origin)} ||
+                location.pathname.split('/')[1] !== 'smartqasa-dash' ||
+                document.visibilityState !== 'visible') return;
+            const hass = document.querySelector('home-assistant')?.hass;
+            const app = hass?.auth?.external?.config;
+            if (!hass?.user || hass.connected !== true || hass.connection?.connected !== true ||
+                app?.smartqasaView !== true || app.smartqasaViewKiosk !== true ||
+                app.smartqasaDashMotion !== true) return;
+            try {
+                const state = window.smartqasaDashSaverV1?.status?.();
+                if (state?.version === 1 && state.connected === true)
+                    window.dispatchEvent(new Event('smartqasa-view-dashboard-v1'));
+            } catch (_) {}
         })()"""
     }
 }

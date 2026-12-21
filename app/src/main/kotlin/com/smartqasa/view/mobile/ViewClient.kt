@@ -94,6 +94,7 @@ internal class ViewClient(
             val live = current()
             // A setting can change while a status report is being sampled on IO.
             if (!home.sameDelivery(live) || home.display != live.display ||
+                home.remoteDisplay && content != displayState() ||
                 home.overnight != live.overnight || home.beta != live.beta ||
                 home.reports != live.reports || home.commands != live.commands ||
                 home.remoteAudio != live.remoteAudio || home.remoteDisplay != live.remoteDisplay ||
