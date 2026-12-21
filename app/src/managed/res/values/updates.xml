@@ -1,4 +1,9 @@
 <resources>
+    <string name="updates_summary">Check, install or allow remote updates</string>
+    <string name="local_risk">%1$s\n%2$s\n\nOn this network, View will use unencrypted HTTP for enabled controls, dashboard captures, update requests, phone finder and background alerts. Someone on the network could read credentials or images and change commands or messages.\n\nOnly continue on a network you trust. Each feature has its own switch. APK downloads still use HTTPS.</string>
+    <string name="local_stop">Turn off local controls, remote updates, Find my phone and background alerts? Home messages can still appear while View is open. Your dashboard and overnight update choice stay the same.</string>
+    <string name="overnight_summary">Install updates between 2 and 5 AM.</string>
+    <string name="remote_updates_summary">Let Home Assistant install signed View updates.</string>
     <string name="update_title">View updates</string>
     <string name="update_check">Check for updates</string>
     <string name="update_install">Update View</string>

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">View</string>
+    <string name="app_name">SmartQasa View</string>
     <string name="brand">SmartQasa View</string>
     <string name="intro">Connect to Home Assistant</string>
     <string name="address">Home Assistant address</string>
@@ -28,8 +28,6 @@
     <string name="use_home">Use View as Home app</string>
     <string name="change_home">Change Home app</string>
     <string name="choose_home_app">Choose Home app</string>
-    <string name="home_exit_help">Choose your usual launcher in Android first. Return to View to finish switching to phone mode. Cancel to keep View as Home.</string>
-    <string name="home_unchanged">View is still your Home app. Choose a different launcher before switching to phone mode.</string>
     <string name="home_unavailable">Android couldn’t open the Home app chooser. Check your device or administrator settings.</string>
     <string name="home_fallback">The Home app chooser is unavailable. Make sure another launcher is installed before removing View as Home. Android may ask which launcher to use next.</string>
     <string name="stop_home">Remove View as Home</string>
@@ -45,7 +43,6 @@
     <string name="reload">Reload</string>
     <string name="settings">View settings</string>
     <string name="controls">Kiosk controls</string>
-    <string name="exit_kiosk">Exit to phone mode</string>
     <string name="connect_failed">Can’t reach your home</string>
     <string name="connect_help">Check that Home Assistant is running and the address is correct. Away from home? Use your remote address.</string>
     <string name="offline">You’re offline</string>
@@ -66,4 +63,7 @@
     <string name="browser_message">Continue to %1$s using another app?</string>
     <string name="continue_link">Continue</string>
     <string name="browser_missing">No app can open this link.</string>
+    <string name="previous_configuration">Previous installation</string>
+    <string name="legacy_display">Your dashboard and PIN are preserved. This edition cannot manage the tablet. Install SmartQasa View Kiosk separately and sign in there before removing this app.</string>
+    <string name="legacy_personal">Your personal setup is preserved. For personal devices use SmartQasa View from Google Play on a clean installation. Keep this app until you have confirmed your sign-in and any device management requirements.</string>
 </resources>

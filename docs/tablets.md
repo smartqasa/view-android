@@ -1,12 +1,12 @@
 # Set up a dedicated display
 
-Choose **Kiosk** and confirm **Use Kiosk**. Declining keeps your previous choice. Use a separate, non-admin Home Assistant account for a shared screen. Both display modes share the same signed-in session. View's PIN protects local controls. Home Assistant still determines what the dashboard user can do.
+Install **SmartQasa View Kiosk**. Use a separate, non-admin Home Assistant account on a shared screen. A standard Play installation supports the dedicated layout, screensaver and PIN without enrollment. Only the managed Kiosk distribution can enforce Android restrictions. Neither the launcher choice nor the protection switch changes the installed product.
 
 If View needs device-owner privileges for remote reboot or managed-device recovery, read the [QR enrollment guide](provisioning.md) before initial Android setup. Existing tablets may already have an owner.
 
 ## Device settings
 
-Swipe left from the middle of the right edge of the dashboard. On Android with gesture navigation, the rest of that edge remains available for Back. In Kiosk you can also press Android **Back**. Choose Kiosk during initial setup. Phone settings omit the dedicated display controls. In Kiosk, enter the PIN or recovery code before the drawer appears. On a tablet without a PIN, [set one first](#protect-the-controls). Settings work offline.
+Choose **View settings** on the Home Assistant sidebar. An administrator can also use **Settings → Companion app**. If the site hides the sidebar, check **More → View settings** in Dash or press Android **Back** on the tablet. Use the native settings button while offline. Wake a sleeping display first.
 
 Select a category in the right drawer to open its full-screen settings. Back returns to the drawer. Swipe it right, tap outside it or press Back to close it. The next kiosk session requires a fresh unlock. A focused kiosk settings page closes after one minute of inactivity.
 
@@ -45,14 +45,22 @@ Only **Accessibility speech** offers to open Android Accessibility settings. Ena
 
 ## Protect the controls
 
-1. Swipe left from the right edge before handing over the tablet. If no PIN exists, confirm the Android screen lock when configured, enter the same 4–10 digits twice, and privately save the 16-digit recovery code. Confirm you saved it, then enter the PIN to unlock settings. Without a screen lock, anyone holding the tablet can complete first setup. There is no default PIN. In **Kiosk protection**, changing the PIN replaces the recovery code. Removing the PIN closes settings and requires fresh setup on the next visit. To recover access, enter the recovery code without spaces in the PIN prompt. Five failed attempts impose a 30-second pause, increasing to five minutes after ten. View stores local verifiers protected by Android Keystore.
+1. Open **View settings** before handing over the tablet. If no PIN exists, confirm the Android screen lock when configured, enter the same 4–10 digits twice, and privately save the 16-digit recovery code. Confirm you saved it, then enter the PIN to unlock settings. Without a screen lock, anyone holding the tablet can complete first setup. There is no default PIN. In **Kiosk protection**, changing the PIN replaces the recovery code. Removing the PIN closes settings and requires fresh setup on the next visit. To recover access, enter the recovery code without spaces in the PIN prompt. Five failed attempts impose a 30-second pause, increasing to five minutes after ten. View stores local verifiers protected by Android Keystore.
 2. **View settings → Kiosk protection → Use View as Home app** is optional. Confirm in Android. Repeated Home requests reopen the saved dashboard in the existing activity. Android normally starts the selected launcher after unlock. Keep the original launcher installed. Installing View, enabling Kiosk or setting a PIN leaves the launcher unchanged.
 3. Open **Kiosk protection**. The PIN secures View settings. Turning on the switch separately restricts the tablet to View using [Android lock task](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode). Confirm the warning, enter the PIN and verify **On** before handing over the tablet. Test both top corners, Home and Recents. Keep an independent recovery method.
 4. View must already be the Device Owner on Android 9 or newer. Other allowed apps are temporarily excluded. View disables notification shade, Quick Settings and Android navigation during the session. Screen pinning and externally controlled sessions do not qualify. On restart or update, View rechecks its own protection when the Kiosk dashboard resumes. Use the optional Home role or restart recovery for automatic launch.
 
+## Allow an administrator to change protection
+
+On a managed tablet with a PIN and status sharing, open **View settings → Remote administration → Remote Kiosk protection**. Review and confirm this permission only for a trusted home. On a local HTTP network, first complete **Connection security → Most secure** and allow local delivery. HTTP traffic is unencrypted. Use SmartQasa View 0.3.1 or later in Home Assistant. An administrator can then use **Kiosk Mode** for that device. It changes only the protection switch. The home must receive a fresh report on the connected tablet session to know whether protection actually changed. It never receives the PIN.
+
+Turning off remote permission, losing the network or removing the registration cannot release an existing Android restriction. The PIN and recovery code remain usable offline. To allow a different home to change protection, review permission again. A pinned screen or a lock held by someone else cannot be adopted by View.
+
+If an older View installation started a permitted session and recorded it, **End previous session** allows a local PIN exit even after an upgrade to an edition without device administration. If Android reports a lock without a matching View record, View cannot safely claim that session. Ask the device administrator to release it. Keep the app and data intact.
+
 ## Return to the normal launcher offline
 
-- Swipe left from the right edge or press Android **Back**. When protected, you can also tap the top-left corner five times. Enter the PIN or recovery code, turn **Kiosk protection** off, confirm and authenticate again. This restores the previous policy and keeps the dashboard and PIN. An outside administrator must release externally managed sessions.
-- Choose **Change Home app** and pick the previous launcher. **Exit to phone mode** also guides you through this. Canceling while View remains Home keeps Kiosk active.
+- Open **View settings** or press Android **Back**. When protected, you can also tap the top-left corner five times. Enter the PIN or recovery code, turn **Kiosk protection** off, confirm and authenticate again. This restores the previous policy and keeps the dashboard and PIN. An outside administrator must release externally managed sessions.
+- Choose **Change Home app** and pick the previous launcher. This leaves the display configured as Kiosk.
 - If the role dialog is unavailable, View tries Android Home or default-app settings. If neither can open, View offers to withdraw the Home entry. Verify another launcher is installed first. You can also use **Android Settings → Apps → Default apps → Home app**.
 - Keep access to the tablet's physical controls and a recovery method outside View. If both PIN and recovery code are lost, there is no remote PIN reset. Consult the administrator before clearing data or removing a launcher. Test offline access, power loss, expired sessions and broken updates on spare hardware before mounting a device.

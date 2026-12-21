@@ -17,10 +17,8 @@ import com.smartqasa.view.R
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.browser.DashboardClient
 import com.smartqasa.view.browser.Problem
-import com.smartqasa.view.confirmKiosk
 import com.smartqasa.view.core.Authorization
 import com.smartqasa.view.core.Dashboard
-import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.core.NearbyHome
 import com.smartqasa.view.core.linkOrigin
@@ -87,7 +85,7 @@ internal class Onboarding(
 
     fun start(saved: Configuration? = null, networkOnly: Boolean = false, signInAgain: Boolean = false,
         locationOnly: Boolean = false) {
-        draft.start(saved, networkOnly, signInAgain, locationOnly)
+        draft.start(saved, networkOnly, signInAgain, locationOnly, store.profile())
     }
 
     fun pair(saved: Configuration) = draft.pair(saved)
@@ -95,7 +93,6 @@ internal class Onboarding(
     fun render() {
         release()
         when (draft.step) {
-            Step.MODE -> modes()
             Step.WELCOME -> welcome()
             Step.SEARCH -> if (activity.canReachLocalHomes()) discover() else {
                 page(R.string.search_title).progress()
@@ -105,6 +102,13 @@ internal class Onboarding(
             Step.LOGIN -> signIn()
             Step.CHECKING -> page(R.string.checking).progress()
             Step.ERROR -> failure()
+            Step.DASHBOARD -> page(R.string.dashboard_only).apply {
+                copy(text(R.string.dashboard_only_info))
+                action(R.id.next, R.string.open_dashboard, true) {
+                    draft.reports = false
+                    draft.afterLocation(false, ::finish)
+                }
+            }
             Step.NAME -> nameDevice()
             Step.LOCAL -> page(R.string.local_title).apply {
                 copy(text(R.string.local_info))
@@ -131,20 +135,6 @@ internal class Onboarding(
             }
             null -> Unit
         }
-    }
-
-    private fun modes() = page(R.string.pick_mode).apply {
-        choice(R.id.phone, R.drawable.ic_phone, R.string.phone, R.string.phone_summary, draft.mode?.kiosk == false) {
-            draft.mode = DisplayMode()
-            go(Step.WELCOME)
-        }
-        choice(R.id.kiosk, R.drawable.ic_display, R.string.kiosk, R.string.kiosk_summary, kiosk) {
-            activity.confirmKiosk {
-                draft.mode = DisplayMode(kiosk = true)
-                go(Step.WELCOME)
-            }
-        }
-        privacy()
     }
 
     private fun welcome() = page(R.string.welcome).apply {
@@ -318,6 +308,7 @@ internal class Onboarding(
         if (home.local && !activity.canReachLocalHomes()) return draft.fail(Problem.PERMISSION)
         draft.authOrigin = home.origin
         draft.grant = null
+        draft.dashboardOnly = false
         draft.installId = null
         val request = Authorization(home)
         val ui = SignInBinding.inflate(activity.layoutInflater)
@@ -364,7 +355,10 @@ internal class Onboarding(
             if (target.resolve()?.origin != site.origin) return@run draft.fail(Problem.NETWORK)
             draft.grant = grant
             if (draft.reauth) finish(draft.saved?.network, draft.saved?.remote)
-            else draft.go(Step.NAME)
+            else {
+                draft.dashboardOnly = grant.dashboardOnly
+                draft.go(if (grant.dashboardOnly) Step.DASHBOARD else Step.NAME)
+            }
         }
     }
 
@@ -658,7 +652,7 @@ internal class Onboarding(
         }
         if (draft.pairing || draft.networkEdit || draft.installId != null) return
         when (draft.step) {
-            Step.LOGIN, Step.CHECKING, Step.NAME -> Unit
+            Step.LOGIN, Step.CHECKING, Step.NAME, Step.DASHBOARD -> Unit
             else -> return
         }
         val origin = draft.authOrigin ?: return
@@ -678,7 +672,8 @@ internal class Onboarding(
         val shareLocation = draft.shareLocation
         val newConnection = !edit && !draft.reauth
         val internal = saved?.internalOrigin?.takeIf { draft.reauth && saved.dashboard.origin == home.origin }
-        if (newConnection && registration.isNullOrBlank()) {
+        if (newConnection && registration.isNullOrBlank() && !(draft.dashboardOnly && grant?.dashboardOnly == true &&
+                draft.authOrigin == home.origin && !draft.reports && !shareLocation)) {
             draft.fail(Problem.REGISTRATION, Step.LOGIN)
             return
         }
@@ -719,7 +714,7 @@ internal class Onboarding(
                 edit && saved?.remoteDisplay == true, edit && saved?.remoteAudio == true,
                 edit && saved?.remoteUpdates == true, saved?.beta == true, saved?.overnight == true, internal, shareLocation)
         }) {
-            if (newConnection) AlertOptions(routes.app).offerAfterLoad(it)
+            if (newConnection && it.registered) AlertOptions(routes.app).offerAfterLoad(it)
             draft.result = it
             draft.go(Step.DONE)
         }
@@ -736,12 +731,11 @@ internal class Onboarding(
             else go(if (draft.fromManual) Step.MANUAL else Step.SEARCH)
         }
         when (draft.step) {
-            Step.MODE -> exit()
-            Step.WELCOME -> if (draft.saved == null) go(Step.MODE) else exit()
+            Step.WELCOME -> exit()
             Step.SEARCH -> go(Step.WELCOME)
             Step.MANUAL -> go(if (draft.directEntry || draft.denied) Step.WELCOME else Step.SEARCH)
-            Step.LOGIN, Step.NAME, Step.LOCAL -> previousServer()
-            Step.SECURITY -> if (draft.networkEdit) exit() else go(Step.LOCATION)
+            Step.LOGIN, Step.NAME, Step.LOCAL, Step.DASHBOARD -> previousServer()
+            Step.SECURITY -> if (draft.networkEdit) exit() else go(if (draft.dashboardOnly) Step.DASHBOARD else Step.LOCATION)
             Step.BACKGROUND -> go(Step.LOCATION)
             Step.LOCATION -> if (draft.locationEdit || draft.site?.local != true) exit() else go(Step.LOCAL)
             Step.ERROR, Step.CHECKING -> if (draft.editingAddresses) go(Step.ADDRESSES) else previousServer()

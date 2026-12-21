@@ -43,6 +43,12 @@ internal class DashboardSurface(
         disconnected = null
     }
 
+    // Android can resume behind a system dialog before the lifecycle and window are
+    // current again. Reattach a stopped watcher without disturbing a live saver.
+    fun resume() {
+        if (watch?.isActive != true && current()) refresh()
+    }
+
     // Wakes, route changes and page replacements cancel pending script and visual callbacks.
     fun refresh() {
         stop()

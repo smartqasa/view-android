@@ -35,9 +35,9 @@
     <string name="local_access_off">Use this home’s network for controls and alerts, even without internet.</string>
     <string name="local_trust_detail">In Connection security, choose Most secure and select your home network. Allow HTTP only on a network you trust. Return here to turn on local access.</string>
     <string name="local_ask">Allow local HTTP access?</string>
-    <string name="local_risk">%1$s\n%2$s\n\nOn this network, View will use unencrypted HTTP for enabled controls, dashboard captures, update requests, phone finder and background alerts. Someone on the network could read credentials or images and change commands or messages.\n\nOnly continue on a network you trust. Each feature has its own switch. APK downloads still use HTTPS.</string>
+    <string name="local_risk">%1$s\n%2$s\n\nOn this network, View will use unencrypted HTTP for enabled controls, dashboard captures, phone finder and background alerts. Someone on the network could read credentials or images and change commands or messages.\n\nOnly continue on a network you trust. Each feature has its own switch.</string>
     <string name="local_allow">Allow local HTTP</string>
-    <string name="local_stop">Turn off local controls, remote updates, Find my phone and background alerts? Home messages can still appear while View is open. Your dashboard and overnight update choice stay the same.</string>
+    <string name="local_stop">Turn off local controls, Find my phone and background alerts? Home messages can still appear while View is open. Your dashboard stays the same.</string>
     <string name="local_disable">Turn off</string>
     <string name="local_permission">Nearby devices</string>
     <string name="local_permission_detail">Allow local network access in Android app permissions.</string>

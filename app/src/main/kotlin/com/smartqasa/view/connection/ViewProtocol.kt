@@ -88,6 +88,8 @@ internal class DeviceIdentity(private val pair: KeyPair) {
 /** One authenticated socket, one device, one sequence. Only setup supplies enrollment metadata. */
 internal class ViewProtocol(val wire: ChannelIO) {
     private var sequence = 0
+    var supportsProtection = false
+        private set
     var subscription = 0
         private set
 
@@ -115,8 +117,14 @@ internal class ViewProtocol(val wire: ChannelIO) {
                 .put("os_version", Build.VERSION.RELEASE.deviceField())
                 .put("app_version", BuildConfig.VERSION_NAME.deviceField())
         }
-        if (request("open", fields).opt("install_id") != identity.id) throw ViewFailure(ViewError.AUTHORIZATION)
-        if (subscribe) subscription = sequence
+        val result = request("open", fields)
+        if (result.opt("install_id") != identity.id) throw ViewFailure(ViewError.AUTHORIZATION)
+        if (subscribe) {
+            subscription = sequence
+            result.optJSONArray("features")?.let { features ->
+                supportsProtection = (0 until features.length()).any { features.opt(it) == "kiosk_protection" }
+            }
+        }
     }
 
     suspend fun report(fields: JSONObject) {

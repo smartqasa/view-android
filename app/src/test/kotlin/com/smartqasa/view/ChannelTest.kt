@@ -22,6 +22,9 @@ import com.smartqasa.view.mobile.Status
 import com.smartqasa.view.mobile.destination
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
+import com.smartqasa.view.mobile.ProtectionCommand
 import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -52,18 +55,20 @@ class ChannelTest {
         override fun close() = Unit
     }
 
-    private suspend fun subscribed(wire: Fixture): PushChannel {
+    private suspend fun subscribed(wire: Fixture, protection: Boolean = false,
+        eligible: () -> Boolean = { false }): PushChannel {
         val pair = java.security.KeyPairGenerator.getInstance("EC").apply {
             initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
         }.generateKeyPair()
         val key = DeviceIdentity(pair)
         wire.replies.addFirst(JSONObject("""{"id":2,"type":"result","success":true,"result":{"install_id":"${key.id}"}}"""))
         wire.replies.addFirst(JSONObject("""{"id":1,"type":"result","success":true,"result":{"nonce":"${"a".repeat(64)}"}}"""))
+        if (protection) wire.replies[1].getJSONObject("result").put("features", org.json.JSONArray().put("kiosk_protection"))
         val protocol = ViewProtocol(wire)
         protocol.open(key, true)
         assertTrue(wire.sent[1].getBoolean("subscribe"))
         assertTrue(!wire.sent[1].getBoolean("enroll"))
-        return PushChannel(protocol)
+        return PushChannel(protocol, eligible)
     }
 
     @Test fun subscriptionIsDeviceSpecificAndWaitsForMatchedPositiveConfirmation() = runBlocking {
@@ -108,7 +113,7 @@ class ChannelTest {
             installId = "hook", reports = true, commands = true)
         assertNull(config.destination(message, true, true, true))
         val enabled = config.copy(capture = true)
-        assertEquals(Destination.CAPTURE, enabled.destination(message, true, false, false))
+        assertEquals(Destination.CAPTURE.takeIf { Product.kiosk }, enabled.destination(message, true, false, false))
         assertNull(enabled.destination(message, false, true, true))
         for (off in listOf(enabled.copy(installId = "other"), enabled.copy(dashboard = site.withPath("/admin")!!),
             enabled.copy(credential = ""), enabled.copy(network = null), enabled.copy(reports = false),
@@ -116,7 +121,7 @@ class ChannelTest {
         val http = Configuration(checkNotNull(Dashboard.forSetup("http://10.0.0.5")), DisplayMode(kiosk = true),
             "sealed", "wifi:Home", installId = "hook", reports = true, capture = true)
         assertNull(http.destination(message, true, true, true))
-        assertEquals(Destination.CAPTURE, http.copy(localAccess = true, capture = true)
+        assertEquals(Destination.CAPTURE.takeIf { Product.kiosk }, http.copy(localAccess = true, capture = true)
             .destination(message, true, false, false))
         assertNull(CaptureRequest.parse(message, issued + 31))
         assertNull(CaptureRequest.parse(message, issued - 11))
@@ -138,7 +143,7 @@ class ChannelTest {
         val saved = Configuration(site, kiosk, "session", "wifi:home", installId = "hook",
             reports = true, commands = true, capture = true)
         val phone = saved.copy(display = DisplayMode())
-        assertTrue(saved.capture)
+        assertEquals(Product.kiosk, saved.capture)
         assertTrue(!phone.controlsEnabled)
         assertTrue(!phone.capture && !phone.sameDelivery(saved))
         assertNull(phone.destination(capture(), true, true, true))
@@ -153,7 +158,79 @@ class ChannelTest {
         assertTrue(!Status.read(app, stale, "Dashboard").capture)
         val again = stale.copy(display = kiosk)
         assertNull(again.destination(capture(), true, true, false))
-        assertEquals(Destination.CAPTURE, again.copy(capture = true).destination(capture(), true, false, false))
+        assertEquals(Destination.CAPTURE.takeIf { Product.kiosk }, again.copy(capture = true).destination(capture(), true, false, false))
+    }
+
+    private fun protectionRequest() = JSONObject().put("kind", "command").put("message", "view_maintenance")
+        .put("hass_confirm_id", receipt).put("data", JSONObject()
+            .put("command", "kiosk_protection").put("issued_at", java.time.Instant.now().epochSecond)
+            .put("request_id", rid).put("value", 1))
+
+    @Test fun protectionIsSeparateFromNotificationsAndGenericMaintenance() {
+        val prefs = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("remote-checks", 0)
+        val action = checkNotNull(ProtectionCommand.parse(protectionRequest()))
+        assertTrue(action.consume(prefs))
+        assertTrue(!action.consume(prefs))
+        for (invalid in listOf("1", true, -1, 2, 1.01))
+            assertNull(ProtectionCommand.parse(protectionRequest().also { it.getJSONObject("data").put("value", invalid) }))
+        for ((key, value) in listOf("pin" to "0", "issued_at" to action.issued - 11, "issued_at" to action.issued + 30,
+            "request_id" to "wrong")) assertNull(ProtectionCommand.parse(protectionRequest().also {
+                it.getJSONObject("data").put(key, value)
+            }))
+        assertNull(ProtectionCommand.parse(protectionRequest().put("kind", "notification")))
+        assertNull(com.smartqasa.view.mobile.Gate(prefs).accept(protectionRequest(), action.issued))
+    }
+
+    @Test fun onlyNegotiatedSubscriptionWithFreshGrantMayConfirmAndApplyOnce() = runBlocking {
+        val protect = protectionRequest()
+        val wire = Fixture(
+            """{"id":3,"type":"result","success":true}""",
+            """{"id":1,"type":"event","event":$protect}""",
+            """{"id":2,"type":"event","event":$protect}""",
+            """{"id":91,"type":"result","success":true}""",
+            """{"id":4,"type":"result","success":true}""")
+        var eligible = true
+        val push = subscribed(wire, true) { eligible }
+        val granted = Status(null, null, true, true, protection = false, remoteProtection = true).fields()
+        val report = launch(start = CoroutineStart.UNDISPATCHED) { push.report(JSONObject().put("status", granted)) }
+        val event = push.nextConfirmed()
+        report.join()
+        assertEquals(4, wire.sent.size)
+        assertEquals("smartqasa_view/v1/report", wire.sent[2].getString("type"))
+        val confirm = wire.sent.last()
+        assertEquals(receipt, confirm.getString("confirm_id"))
+        assertEquals(rid, confirm.getString("request_id"))
+        assertEquals(1, confirm.getInt("value"))
+        assertTrue(push.changing && push.authorized(event))
+        assertTrue(!push.authorized(JSONObject(event.toString())))
+        eligible = false
+        assertTrue(!push.authorized(event))
+        eligible = true
+        assertTrue(!subscribed(Fixture(), true) { true }.authorized(event))
+        push.finished()
+        assertTrue(!push.changing && !push.authorized(event))
+    }
+
+    @Test fun noLegacyOrUnsolicitedProtectionAndDeniedConfirmCannotUnlock() = runBlocking {
+        for (mode in listOf("legacy", "denied", "withdrawn", "unreported", "wrong-device")) {
+            val protect = protectionRequest()
+            val wire = Fixture()
+            val push = subscribed(wire, mode != "legacy") { mode != "withdrawn" }
+            if (mode != "unreported") {
+                wire.replies.add(JSONObject("""{"id":3,"type":"result","success":true}"""))
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    push.report(JSONObject().put("status", Status(null, null, true, true,
+                        protection = false, remoteProtection = true).fields()))
+                }
+            }
+            val socket = if (mode == "wrong-device") 8 else 2
+            wire.replies.add(JSONObject("""{"id":$socket,"type":"event","event":$protect}"""))
+            wire.replies.add(JSONObject("""{"id":4,"type":"result","success":false}"""))
+            wire.replies.add(JSONObject("""{"id":2,"type":"event","event":{"kind":"revoked"}}"""))
+            assertEquals(ViewError.REVOKED, assertFailsWith<ViewFailure> { push.nextConfirmed() }.reason)
+            assertEquals(mode == "denied", wire.sent.any { it.has("confirm_id") })
+            assertTrue(!push.changing && !push.authorized(protect))
+        }
     }
 
     @Test fun captureClaimCorrelatesResultAndPreservesInterleavedMessages() = runBlocking {

@@ -53,13 +53,7 @@ import com.smartqasa.view.kiosk.KioskScreen
 import com.smartqasa.view.kiosk.Controls
 import com.smartqasa.view.kiosk.Protection
 import com.smartqasa.view.kiosk.RecoveryReceiver
-import com.smartqasa.view.updates.Trigger
-import com.smartqasa.view.updates.UpdateLog
-import com.smartqasa.view.updates.Updates
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import com.smartqasa.view.updates.Distribution
 
 class MainActivity : AppCompatActivity() {
     private lateinit var ui: ActivityMainBinding
@@ -128,7 +122,7 @@ class MainActivity : AppCompatActivity() {
             !screen.covered && !setup.active && !device.showing && !protection.pin.showing &&
             Dashboard.parse(it.url.orEmpty())?.origin == site.origin }
     }
-    private val client by lazy { ViewClient(this, routes, ::maintenance, capture) { screen.state } }
+    private val client by lazy { ViewClient(this, routes, ::maintenance, capture, { protection.lock }) { screen.state } }
     private val watcher = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = recheck()
         override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = recheck()
@@ -140,7 +134,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-    private val homeApp = HomeApp(this, ::exitToPhone)
+    private val homeApp = HomeApp(this)
 
     override fun onCreate(state: Bundle?) {
         installSplashScreen()
@@ -156,7 +150,9 @@ class MainActivity : AppCompatActivity() {
             capture.invalidate()
             surface?.refresh()
         }, dashEngaged = { surface?.engaged == true })
-        protection = Protection(this) { watchBrowser(); client.refreshStatus() }
+        protection = Protection(this, revokeRemote = {
+            config?.takeIf { it.remoteProtection }?.let { updateControls(it.copy(remoteProtection = false)) }
+        }) { watchBrowser(); client.refreshStatus() }
         device = Controls(this, screen, { config }, ::updateControls, protection, homeApp,
             maintenance = ::maintenanceSettings,
             dashboard = ::loadHome,
@@ -170,7 +166,6 @@ class MainActivity : AppCompatActivity() {
             retryRegistration = { startClient() },
             signIn = ::reauthenticate,
             reload = { web?.reload() ?: loadHome() })
-        ui.root.openSettings = ::controls
 
         androidx.core.view.ViewCompat.addAccessibilityAction(ui.root, getString(R.string.settings)) { _, _ ->
             controls()
@@ -202,17 +197,8 @@ class MainActivity : AppCompatActivity() {
 
         store.observe(registrationChanged)
         config = store.read()
-        UpdateLog(this).reconcile(System.currentTimeMillis())
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (isActive) {
-                    config?.takeIf { (it.overnight || it.remoteUpdates) && !setup.active }?.let {
-                        Updates.request(this@MainActivity, it, Trigger.PERIODIC)
-                    }
-                    delay(900_000L)
-                }
-            }
-        }
+        if (state == null) launcherSettings(intent)
+        Distribution.observe(this) { config?.takeUnless { setup.active } }
         homeApp.restore(state, inKiosk)
         setup = Onboarding(this, draft, routes, cancel = {
             if (config == null) finish() else {
@@ -256,8 +242,17 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    // Some homes hide both HA navigation and Dash More. The personal launcher
+    // shortcut has no arguments and cannot address any page, profile or action.
+    private var pendingSettings = false
+    private fun launcherSettings(intent: Intent?) {
+        pendingSettings = BuildConfig.FLAVOR == "personal" && !inKiosk && config != null &&
+            intent?.action == Intent.ACTION_APPLICATION_PREFERENCES
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        launcherSettings(intent)
         if (inKiosk && intent.action == Intent.ACTION_MAIN &&
             intent.hasCategory(Intent.CATEGORY_HOME)) {
             dismissLaunchBrand()
@@ -295,7 +290,7 @@ class MainActivity : AppCompatActivity() {
         fitScreen(ui.root)
         config = saved
         LocationSharing.schedule(this, saved)
-        Updates.schedule(this, saved)
+        Distribution.schedule(this, saved)
         AlertService.sync(this, saved)
         ui.options.setText(if (inKiosk) R.string.controls else R.string.settings)
         screen.configure(saved.display)
@@ -354,6 +349,12 @@ class MainActivity : AppCompatActivity() {
                 current = { web === view && routes.resolve(saved)?.origin == home.origin },
                 problem = ::showProblem,
                 showAssist = ::openHomeAssist,
+                showSettings = {
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && hasWindowFocus() &&
+                        !showingOffline && !screen.covered && !protection.pin.showing &&
+                        config?.credential == saved.credential && config?.installId == saved.installId &&
+                        Dashboard.parse(view.url.orEmpty())?.origin == home.origin) controls()
+                },
                 signedOut = {
                     val ended = (config ?: saved).copy(credential = "")
                     config = ended
@@ -417,12 +418,10 @@ class MainActivity : AppCompatActivity() {
         config = updated
         store.save(updated)
         if (previous.display != updated.display) screen.configure(updated.display)
-        if (previous.overnight != updated.overnight) Updates.schedule(this, updated)
-        if (previous.beta != updated.beta || !previous.remoteUpdates && updated.remoteUpdates ||
-            !previous.overnight && updated.overnight) Updates.request(this, updated, Trigger.CHECK)
+        Distribution.changed(this, previous, updated)
         if (previous.dashboard != updated.dashboard) loadHome()
         else if (previous.localAccess != updated.localAccess || previous.commands != updated.commands ||
-            previous.capture != updated.capture ||
+            previous.capture != updated.capture || previous.remoteProtection != updated.remoteProtection ||
             previous.reports != updated.reports || previous.remoteAudio != updated.remoteAudio ||
             previous.remoteDisplay != updated.remoteDisplay ||
             previous.remoteUpdates != updated.remoteUpdates) {
@@ -452,18 +451,9 @@ class MainActivity : AppCompatActivity() {
                 Outcome.CLEARED
             }
             Command.REBOOT -> ManagedDevice(this).requestReboot()
-            Command.CHECK_UPDATE, Command.UPDATE_VIEW -> Updates.request(this, saved,
-                if (request.command == Command.CHECK_UPDATE) Trigger.CHECK else Trigger.INSTALL, remote = true)
-            Command.CHANNEL_STABLE, Command.CHANNEL_BETA, Command.OVERNIGHT_ON, Command.OVERNIGHT_OFF -> {
-                if (!Updates.supported(this, saved)) return Outcome.UNSUPPORTED
-                val updated = when (request.command) {
-                    Command.CHANNEL_STABLE, Command.CHANNEL_BETA ->
-                        saved.copy(beta = request.command == Command.CHANNEL_BETA)
-                    else -> saved.copy(overnight = request.command == Command.OVERNIGHT_ON)
-                }
-                updateControls(updated)
-                Outcome.APPLIED
-            }
+            Command.CHECK_UPDATE, Command.UPDATE_VIEW, Command.CHANNEL_STABLE, Command.CHANNEL_BETA,
+            Command.OVERNIGHT_ON, Command.OVERNIGHT_OFF ->
+                Distribution.command(this, saved, request.command, ::updateControls)
             Command.SCREEN_ON -> { screen.wake(); Outcome.APPLIED }
             Command.SCREEN_OFF, Command.SCREENSAVER -> {
                 screen.show(request.command == Command.SCREEN_OFF)
@@ -579,21 +569,13 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun controls() {
+    internal fun controls() {
         if (config == null || setup.active || screen.covered || device.showing) return
         if (!inKiosk) device.show()
         else protection.pin.authorize {
             if (inKiosk && !setup.active && !screen.covered &&
                 lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) device.show()
         }
-    }
-
-    private fun exitToPhone() {
-        val current = config ?: return
-        capture.invalidate()
-        val phone = current.copy(display = current.display.copy(kiosk = false), capture = false)
-        store.save(phone)
-        open(phone)
     }
 
     override fun onUserInteraction() {
@@ -633,8 +615,12 @@ class MainActivity : AppCompatActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) capture.invalidate()
         if (hasFocus && inKiosk) kiosk.hideBars()
+        if (config?.remoteProtection == true && ::protection.isInitialized) client.refreshStatus()
         if (hasFocus && ::screen.isInitialized) screen.touch(false)
-        if (hasFocus && ::setup.isInitialized) offerDashboardOptions()
+        if (hasFocus && ::setup.isInitialized) {
+            surface?.resume()
+            offerDashboardOptions()
+        }
     }
 
     private fun offerDashboardOptions() {
@@ -657,8 +643,18 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
-        watchBrowser()
-        surface?.refresh()
+        if (pendingSettings) {
+            pendingSettings = false
+            if (!inKiosk) controls()
+        }
+        // ComponentActivity may still report STARTED here, especially after
+        // Android temporarily takes focus without stopping this activity.
+        ui.root.post {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                watchBrowser()
+                surface?.resume()
+            }
+        }
     }
 
     private fun watchBrowser() {

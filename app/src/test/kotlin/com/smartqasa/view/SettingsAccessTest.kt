@@ -20,7 +20,6 @@ import com.google.android.material.textfield.TextInputLayout
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.kiosk.Verifier
-import com.smartqasa.view.mobile.ViewAdmin
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -45,7 +44,7 @@ class SettingsAccessTest {
     private fun screen(kiosk: Boolean, owner: Boolean = false): MainActivity {
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         if (owner) {
-            val admin = ComponentName(app, ViewAdmin::class.java)
+            val admin = ComponentName(app, "com.smartqasa.view.mobile.ViewAdmin")
             shadowOf(app.getSystemService(DevicePolicyManager::class.java)).apply {
                 setActiveAdmin(admin)
                 setDeviceOwner(admin)
@@ -57,7 +56,7 @@ class SettingsAccessTest {
 
     private fun MainActivity.swipe(start: Float = 818f, dx: Float = 260f, dy: Float = 0f,
         finish: Int = MotionEvent.ACTION_UP) {
-        val view = findViewById<View>(R.id.swipeDashboard)
+        val view = findViewById<View>(R.id.dashboardRoot)
         view.layout(0, 0, 822, 1830)
         fun touch(action: Int, fraction: Float) {
             val event = MotionEvent.obtain(100, 100 + (fraction * 250).toLong(), action,
@@ -72,7 +71,7 @@ class SettingsAccessTest {
 
     @Test fun phoneHasPersonalFeaturesAndLocalSettingsWithoutAdministration() {
         val phone = screen(false, owner = true)
-        phone.swipe()
+        phone.controls()
         val drawer = settingsPage()
         assertNull(drawer.findViewById<View>(R.id.remoteSettings))
         assertNull(drawer.findViewById<View>(R.id.viewUpdates))
@@ -80,8 +79,9 @@ class SettingsAccessTest {
         assertNotNull(drawer.findViewById<View>(R.id.messageSettings))
     }
 
-    @Test fun onlyDeliberateInwardSwipesOpenSettingsWithoutChangingPhoneOrHistory() {
+    @Test fun edgeSwipesStayWithAndroidAndDashboard() {
         val phone = screen(false)
+        phone.swipe()
         phone.swipe(start = 550f)
         phone.swipe(start = 1f, dx = -300f)
         phone.swipe(dx = 36f)
@@ -89,7 +89,7 @@ class SettingsAccessTest {
         phone.swipe(finish = MotionEvent.ACTION_CANCEL)
         phone.swipe(finish = MotionEvent.ACTION_POINTER_DOWN)
         assertNull(ShadowDialog.getLatestDialog())
-        phone.swipe()
+        phone.controls()
         val page = settingsPage()
         assertNotNull(page.findViewById<View>(R.id.dashboardSettings))
         assertNull(page.findViewById<View>(R.id.viewUpdates))
@@ -103,7 +103,7 @@ class SettingsAccessTest {
         assertEquals(site.url, store.read()?.dashboard?.url)
     }
 
-    @Test fun protectedKioskRequiresPinForSwipeBackAndOfflineOptions() {
+    @Test fun protectedKioskRequiresPinForSettingsBackAndOfflineOptions() {
         Verifier(app.getSharedPreferences("control_pin", 0)) { code, _ -> code }.set("1234", "0000000000000000")
         val kiosk = screen(true)
         fun cancel() {
@@ -116,6 +116,8 @@ class SettingsAccessTest {
             shadowOf(Looper.getMainLooper()).idle()
         }
         kiosk.swipe()
+        assertNull(ShadowDialog.getLatestDialog())
+        kiosk.controls()
         cancel()
         kiosk.onBackPressedDispatcher.onBackPressed()
         cancel()
@@ -153,7 +155,7 @@ class SettingsAccessTest {
             setIsKeyguardSecure(true)
             setIsDeviceSecure(true)
         }
-        kiosk.swipe()
+        kiosk.controls()
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(verifier.enabled)
         assertNull(ShadowDialog.getLatestDialog())
@@ -162,7 +164,7 @@ class SettingsAccessTest {
     @Test fun firstKioskEntryProtectsBothFieldsAndRequiresConfirmationAndARealUnlock() {
         val kiosk = screen(true)
         val verifier = kiosk.testPin(enroll = false)
-        kiosk.swipe()
+        kiosk.controls()
         val dialog = prompt()
         val pin = dialog.findViewById<EditText>(R.id.kiosk_pin)!!
         val confirmation = dialog.findViewById<EditText>(R.id.confirmPin)!!
@@ -194,7 +196,7 @@ class SettingsAccessTest {
         chooseSetting(R.id.settings_scrim)
         settleDrawer()
         assertFalse(drawer.isShowing)
-        kiosk.swipe()
+        kiosk.controls()
         prompt().cancel()
         assertFalse(drawer.isShowing)
     }
@@ -202,7 +204,7 @@ class SettingsAccessTest {
     @Test fun invalidLengthAndMismatchAreCorrectableAndCancelledRecoveryDoesNotReplaceAPin() {
         val kiosk = screen(true)
         val verifier = kiosk.testPin()
-        kiosk.swipe()
+        kiosk.controls()
         submitPin()
         chooseSetting(R.id.kioskMode, R.id.pinSettings)
         val setup = prompt()
@@ -227,15 +229,15 @@ class SettingsAccessTest {
     @Test fun cooldownBlocksAValidPinAndRecoveryUntilItExpiresThenBackRelocksTheDrawer() {
         val kiosk = screen(true)
         kiosk.testPin()
-        kiosk.swipe()
+        kiosk.controls()
         val attempted = prompt()
         repeat(5) { submitPin("8888") }
         assertFalse(attempted.isShowing)
-        kiosk.swipe()
+        kiosk.controls()
         kiosk.findViewById<View>(R.id.options).performClick()
         assertFalse(ShadowDialog.getLatestDialog().isShowing)
         app.getSharedPreferences("control_pin", 0).edit().putLong("until", System.currentTimeMillis() / 1000 - 1).apply()
-        kiosk.swipe()
+        kiosk.controls()
         submitPin("1234567890123456")
         settleDrawer()
         val page = settingsPage()
@@ -257,7 +259,7 @@ class SettingsAccessTest {
         controller.pause().stop()
         assertFalse(drawer.isShowing || editPin.isShowing)
         controller.restart().start().resume()
-        kiosk.swipe()
+        kiosk.controls()
         assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
         controller.pause().stop().destroy()
     }
@@ -273,18 +275,19 @@ class SettingsAccessTest {
         controller.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(drawer.isShowing || timer.isShowing)
-        kiosk.swipe()
+        kiosk.controls()
         assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
         controller.pause().stop().destroy()
     }
 
     @Test fun cancellingNestedSetupReturnsToThePreviousPageOnlyDuringAnActiveSession() {
         val phone = screen(false)
-        phone.swipe()
+        phone.controls()
         chooseSetting(R.id.dashboardSettings, R.id.changeServer)
         phone.onBackPressedDispatcher.onBackPressed()
         assertNotNull(settingsPage().findViewById<View>(R.id.dashboardPath))
         settingsPage().dismiss()
+        app.getSharedPreferences("installation", 0).edit().clear().commit() // separate installation
         store.save(Configuration(site, DisplayMode(kiosk = true), "sealed", installId = "fixture"))
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val kiosk = controller.get()
@@ -295,18 +298,22 @@ class SettingsAccessTest {
         chooseSetting(R.id.locationSettings)
         controller.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
         shadowOf(Looper.getMainLooper()).idle()
-        assertNotNull(kiosk.findViewById<View>(R.id.swipeDashboard))
-        kiosk.swipe()
+        assertNotNull(kiosk.findViewById<View>(R.id.dashboardRoot))
+        kiosk.controls()
         assertNotNull(prompt().findViewById<View>(R.id.kiosk_pin))
     }
 
     @Test fun managedKioskHasItsOwnUpdatePageAndRequiresSeparateConsent() {
         val kiosk = screen(true, owner = true)
         kiosk.testPin()
-        kiosk.swipe()
+        kiosk.controls()
         submitPin()
         val page = settingsPage()
-        assertNull(page.findViewById<View>(R.id.dashboardSettings))
+        assertNotNull(page.findViewById<View>(R.id.dashboardSettings))
+        if (!Product.managed) {
+            assertNull(page.findViewById<View>(R.id.viewUpdates))
+            return
+        }
         chooseSetting(R.id.viewUpdates)
         assertTrue(page.findViewById<TextView>(R.id.updateStatus)!!.text.contains(BuildConfig.VERSION_NAME))
         assertNotNull(page.findViewById<View>(R.id.checkUpdate))

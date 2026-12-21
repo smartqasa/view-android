@@ -1,13 +1,7 @@
 <resources>
-    <string name="pick_mode">How will you use View?</string>
-    <string name="phone_summary">Browse your home with normal navigation and settings.</string>
-    <string name="kiosk_summary">Keep a dashboard full screen on a dedicated display.</string>
-    <string name="confirm_kiosk">Use Kiosk?</string>
-    <string name="confirm_detail">View hides the navigation bars and keeps the display awake. Your Home app stays the same.\n\nSwipe left from the right edge or press Android Back to open settings. Set your kiosk PIN before leaving this screen unattended.</string>
-    <string name="confirm_yes">Use Kiosk</string>
     <string name="go_back">Go back</string>
     <string name="welcome">SmartQasa View</string>
-    <string name="welcome_info">Connect to your Home Assistant dashboard from your phone or a dedicated display. View can find your server on the home network, or you can enter its address.</string>
+    <string name="welcome_info">Connect to your Home Assistant dashboard on this device. View can find your server on the home network, or you can enter its address.</string>
     <string name="connect_server">Connect to my Home Assistant server</string>
     <string name="learn_more">Learn more</string>
     <string name="learn_detail">View can find your home on this network. You can also enter an address from anywhere with remote access. Only sign in to a server you recognize.</string>
@@ -29,7 +23,7 @@
     <string name="device_label">Device name</string>
     <string name="device_info">Register with SmartQasa View on your Home Assistant server. View sends the name below, manufacturer, model, Android and app versions, and a public key unique to this installation and home.</string>
     <string name="register_failed">Couldn’t register this device</string>
-    <string name="register_failed_help">Registration is required for a new connection. Check that SmartQasa View 0.3.0 or later is set up in Home Assistant and try again. Any previous connection stays saved.</string>
+    <string name="register_failed_help">Check that SmartQasa View 0.3.0 or later is set up in Home Assistant and try again. Any previous connection stays saved.</string>
     <string name="local_title">Local by default</string>
     <string name="local_info">You’re connected to Home Assistant on your home network. You can set up remote access later in View settings.</string>
     <string name="got_it">Got it</string>
@@ -110,4 +104,7 @@
     <string name="dashboard_path">Dashboard path</string>
     <string name="path_hint">Use / for your default dashboard or paste a path such as /lovelace.</string>
     <string name="path_invalid">Start with / and leave out the server name, sign-in details and tokens.</string>
+    <string name="dashboard_only">Your dashboard is ready</string>
+    <string name="dashboard_only_info">You can use this home without registering a device. To add notifications, status sharing or remote features later, set up the SmartQasa View integration in Home Assistant and choose Register device in View settings.</string>
+    <string name="open_dashboard">Continue to dashboard</string>
 </resources>

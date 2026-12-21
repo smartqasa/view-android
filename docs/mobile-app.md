@@ -2,10 +2,10 @@
 
 ## Registration
 
-This development client requires **SmartQasa View 0.3.0 or later** in Home Assistant. Ask your administrator to install it and add **SmartQasa View** under **Settings → Devices & services**. A normal Home Assistant user can sign in on the tablet. There is no need for a separate administrator login on that device.
+Standard dashboards and **View settings** work without registration on a home without the View integration. Device features require **SmartQasa View 0.3.0 or later** in Home Assistant. Ask your administrator to install it and add **SmartQasa View** under **Settings → Devices & services**. A normal Home Assistant user can sign in on the tablet. There is no need for a separate administrator login on that device.
 
 - For a new connection, sign in on your Home Assistant page. Name the device, review the status option and tap **Register and share status** or **Register device**. Finish the connection steps.
-- Already using a previous View release? Keep View installed. Swipe left from the right edge of the dashboard, unlock with your PIN in Kiosk and choose **Register device**. Review the name and status choice. This uses your saved sign-in. If your session expired, sign in again. Your dashboard, Android Home app, device ownership and PIN can stay in place. Review local permissions again before using remote features.
+- Already using a previous View release? Keep View installed. Select **View settings** from the Home Assistant sidebar, unlock with your PIN in Kiosk and choose **Register device**. Review the name and status choice. This uses your saved sign-in. If your session expired, sign in again. Your dashboard, Android Home app, device ownership and PIN can stay in place. Review local permissions again before using remote features.
 - If setup cannot find the integration, check the version and that the integration is configured on this home. Try again once it is available. An interrupted enrollment may have created a row already. Retrying from the same installation uses the same key.
 
 The new registration appears under **SmartQasa View** only. Home Assistant identifies each installation by its public key, so two tablets with the same name and account remain separate. A private key stays in Android Keystore for this installation and saved home. Each connection proves possession of the key over the authenticated Home Assistant WebSocket.
@@ -18,7 +18,7 @@ To disconnect a device, remove its entry in the SmartQasa View integration. It w
 
 Device status is optional. Review **Share device status with this home** at setup or change the sharing switch in View settings. While the dashboard is active, the app reports changes and refreshes status about every four minutes. This includes app version, battery and charging state where available, screen activity, display mode and last check-in. Enabled Kiosk features can add display and audio values, administration permissions and managed update progress. The server can retain unavailable entities so automations keep their IDs.
 
-Enable only the controls you need on the device. In Home Assistant, use the configuration gear on the matching View device to enable its supported controls. Administration needs a fresh status report from an opted-in Kiosk and a visible, active app. Leaving Kiosk revokes these grants. Turning off status sharing withdraws current status and prevents new administration requests. Historical data follows the home's retention settings. Home notifications, Find my phone and location are independent choices.
+Enable only the controls you need on the device. In Home Assistant, use the configuration gear on the matching View device to enable its supported controls. Administration needs a fresh status report from an opted-in Kiosk and a visible, active app. Changing registrations clears local administration grants. Turning off status sharing withdraws current status and prevents new administration requests. Historical data follows the home's retention settings. Home notifications, Find my phone and location are independent choices.
 
 ## Location for automations
 
@@ -38,9 +38,13 @@ View sends typed questions over the authenticated [Assist WebSocket pipeline](ht
 
 ## Notifications and controls
 
+### Managed Kiosk protection
+
+**Remote Kiosk protection** requires a separate local grant. See [tablet setup](tablets.md#allow-an-administrator-to-change-protection). The home must advertise `kiosk_protection` on the View 0.3.1 or later connection. View sends actual protection and effective permission in the complete status on the current subscribed socket. Only a fresh, one-time administrator command confirmed on that connection can request On or Off. The next status reports the Android result. A new socket must send its own status before a request can succeed. This feature never changes configuration, PIN, Home role or management enrollment.
+
 ### Optional Kiosk dashboard capture
 
-This feature is available only in Kiosk mode and starts off. Leaving Kiosk revokes permission and cancels pending captures. Returning to Kiosk requires a new opt-in. On Phone, View reports capture as off and omits the switch. Use SmartQasa View integration 0.3.0 or later.
+This feature is available only in View Kiosk and starts off. Revoking capture cancels pending requests. On Phone, View reports capture as off and omits the switch. Use SmartQasa View integration 0.3.0 or later.
 
 In **Remote administration**, enable **Dashboard capture** on this device. This requires device status reporting, which includes an on/off diagnostic named `dashboard_capture`. In a compatible SmartQasa View integration, configure this device to expose the capture button and last image. An administrator can press **Capture dashboard** while the authenticated dashboard is visible. View displays a notice when sending the picture. No additional Android permission is needed.
 

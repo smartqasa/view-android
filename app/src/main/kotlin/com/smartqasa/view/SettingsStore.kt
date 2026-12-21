@@ -21,12 +21,13 @@ class Configuration(
     remoteDisplay: Boolean = false,
     remoteAudio: Boolean = false,
     remoteUpdates: Boolean = false,
-    val beta: Boolean = false,
-    val overnight: Boolean = false,
+    beta: Boolean = false,
+    overnight: Boolean = false,
     val internalOrigin: String? = null,
     val shareLocation: Boolean = false,
     localAccess: Boolean = false,
     capture: Boolean = false,
+    remoteProtection: Boolean = false,
 ) {
     fun copy(
         dashboard: Dashboard = this.dashboard,
@@ -45,6 +46,7 @@ class Configuration(
         shareLocation: Boolean = this.shareLocation,
         localAccess: Boolean = this.localAccess,
         capture: Boolean = this.capture,
+        remoteProtection: Boolean = this.remoteProtection,
     ) = Configuration(dashboard, display, credential, network, remote, installId, reports,
         this.display.kiosk && commands, this.display.kiosk && remoteDisplay,
         this.display.kiosk && remoteAudio, this.display.kiosk && remoteUpdates,
@@ -52,7 +54,10 @@ class Configuration(
         localAccess && network == this.network && dashboard.origin == this.dashboard.origin &&
             internalOrigin == this.internalOrigin && installId == this.installId && credential == this.credential,
         capture && this.display.kiosk && display.kiosk && network == this.network && dashboard.url == this.dashboard.url &&
-            internalOrigin == this.internalOrigin && installId == this.installId && credential == this.credential)
+            internalOrigin == this.internalOrigin && installId == this.installId && credential == this.credential,
+        remoteProtection && this.display.kiosk && network == this.network && dashboard.origin == this.dashboard.origin &&
+            internalOrigin == this.internalOrigin && installId == this.installId && credential == this.credential &&
+            this.localAccess == localAccess)
 
     val needsSecurityChoice get() = dashboard.usesHttp && !HomeNetwork.hasSecurityChoice(network) && linkOrigin(remote) == null
 
@@ -69,17 +74,20 @@ class Configuration(
     val foregroundTextOnly get() = registered && httpOnly && !localAccess
     // A change of Wi-Fi policy (or removing Link) must not carry enabled controls into
     // the foreground-text path and silently re-enable them on the next approval.
-    private val administrative = display.kiosk && !foregroundTextOnly
+    private val administrative = Product.kiosk && display.kiosk && !foregroundTextOnly
     val commands = commands && administrative
     val remoteDisplay = remoteDisplay && administrative
     val remoteAudio = remoteAudio && administrative
-    val remoteUpdates = remoteUpdates && administrative
-    val capture = capture && display.kiosk && reports && deliveryEnabled
+    val remoteUpdates = Product.managed && remoteUpdates && administrative
+    val beta = Product.managed && beta
+    val overnight = Product.managed && display.kiosk && overnight
+    val capture = capture && administrative && reports && deliveryEnabled
+    val remoteProtection = Product.managed && remoteProtection && administrative && reports && deliveryEnabled
     val controlsEnabled get() = display.kiosk && deliveryEnabled &&
-        (commands || remoteAudio || capture || remoteDisplay || remoteUpdates)
+        (commands || remoteAudio || capture || remoteDisplay || remoteUpdates || remoteProtection)
 
     fun sameDelivery(other: Configuration) = dashboard.origin == other.dashboard.origin &&
-        display.kiosk == other.display.kiosk && capture == other.capture &&
+        display.kiosk == other.display.kiosk && capture == other.capture && remoteProtection == other.remoteProtection &&
         internalOrigin == other.internalOrigin && remote == other.remote && network == other.network &&
         credential == other.credential && installId == other.installId && localAccess == other.localAccess
 
@@ -112,12 +120,23 @@ class Configuration(
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("view", Context.MODE_PRIVATE)
 
+    // This file survives HA logout, removal and new-home setup. Neither backup nor a
+    // server response can create a new product. Only an existing installation can differ.
+    private val installation = context.getSharedPreferences("installation", Context.MODE_PRIVATE)
+    internal fun profile(): Boolean {
+        if (!installation.contains("kiosk")) {
+            val inherited = if (prefs.contains("address")) prefs.getBoolean("kiosk", false) else Product.kiosk
+            installation.edit(commit = true) { putBoolean("kiosk", inherited) }
+        }
+        return installation.getBoolean("kiosk", Product.kiosk)
+    }
+
     fun read(): Configuration? {
         val home = Dashboard.forSetup(prefs.getString("address", null) ?: return null) ?: return null
         val brightness = prefs.getInt("brightness", 0).takeIf { it in 0..100 } ?: 0
         val id = prefs.getString("installId", null)?.takeUnless(::revoked)
         return Configuration(home, DisplayMode(
-            kiosk = prefs.getBoolean("kiosk", false),
+            kiosk = profile(),
             keepAwake = prefs.getBoolean("awake", true),
             brightness = brightness,
         ), prefs.getString("credential", null), prefs.getString("network", null),
@@ -127,7 +146,8 @@ class SettingsStore(context: Context) {
             id != null && prefs.getBoolean("remoteUpdates", false), prefs.getBoolean("beta", false),
             prefs.getBoolean("overnight", false), internalUrl(prefs.getString("internalOrigin", null))?.origin,
             id != null && prefs.getBoolean("shareLocation", false), id != null && prefs.getBoolean("localAccess", false),
-            id != null && prefs.getBoolean("dashboardCapture", false))
+            id != null && prefs.getBoolean("dashboardCapture", false),
+            id != null && prefs.getBoolean("remoteProtection", false))
     }
 
     internal fun revoked(id: String) = prefs.getBoolean("removed:$id", false)
@@ -154,7 +174,8 @@ class SettingsStore(context: Context) {
         putBoolean("shareLocation", config.shareLocation)
         putBoolean("localAccess", config.localAccess)
         putBoolean("dashboardCapture", config.capture)
-        putBoolean("kiosk", config.display.kiosk)
+        putBoolean("remoteProtection", config.remoteProtection)
+        putBoolean("kiosk", installation.getBoolean("kiosk", config.display.kiosk))
         putBoolean("awake", config.display.keepAwake)
         putInt("brightness", config.display.brightness)
         putString("credential", config.credential)

@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 class ConnectionFailure(val problem: Problem) : IOException()
 
-class Grant(val access: String, val refresh: String, val expiresIn: Int)
+class Grant(val access: String, val refresh: String, val expiresIn: Int, val dashboardOnly: Boolean = false)
 
 /** Run on a worker. All endpoints are relative to the selected origin, never a form or discovery path. */
 class HomeAssistant(private val site: Dashboard, private val checkRoute: () -> Unit) {
@@ -79,7 +79,13 @@ class HomeAssistant(private val site: Dashboard, private val checkRoute: () -> U
         check(access.isNotBlank() && refresh.isNotBlank() && lifetime > 0)
         val config = call("/api/config", access = access)
         check(config.getString("version").isNotBlank())
-        return Grant(access, refresh, lifetime)
+        // Use the signed-in server's own component inventory. A failed registration,
+        // timeout, malformed response or old installed integration is not a plain home.
+        val components = config.optJSONArray("components")
+        val plain = components != null && (0 until components.length()).all {
+            components.opt(it) is String && components.opt(it) != "smartqasa_view"
+        }
+        return Grant(access, refresh, lifetime, dashboardOnly = plain)
     }
 
     fun refresh(secret: String): JSONObject {

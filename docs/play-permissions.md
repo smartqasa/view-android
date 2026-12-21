@@ -1,14 +1,14 @@
 # SmartQasa View · Android permissions and Google Play review
 
-SmartQasa LLC · December 20, 2026 · `com.smartqasa.view` · target API 37
+SmartQasa LLC · December 20, 2026 · `com.smartqasa.view` and proposed `com.smartqasa.view.kiosk` · target API 37
 
-This review covers the changes after 0.1.0-beta.6. Enabling control and alert delivery on trusted HTTP networks uses existing permissions. Recheck the final distribution build and declarations before submission.
+Review each [product](development.md#android-products) separately. Personal View excludes CameraX, camera and wallpaper permissions, Home, device administration, enrollment and managed updates. Ordinary Play Kiosk includes optional local motion wake, wallpaper and Home, with no Device Owner enrollment or APK updater. The boot permission supports persisted optional location work. Only managed Kiosk includes the recovery receiver. Enabling control and alert delivery on trusted HTTP networks uses existing permissions. Recheck the final distribution build and declarations before submission.
 
 ## Privacy policy and app behavior
 
 Play Console saved the [public privacy policy](https://www.smartqasa.com/view-privacy) as a draft change on December 20, 2026. The [bundled policy](../app/src/main/res/raw/privacy_policy.html) now covers the new location and notification features. The public copy predates these changes. Review, approve and synchronize both versions before distributing the new flow.
 
-New connections require successful registration with SmartQasa View 0.3.0 or later. Earlier connections require explicit registration with the new integration. For a new home, the status option starts checked. The action reads **Register and share status** until the user unchecks reporting, then **Register device**. No status report should be sent just because the box is checked. Confirm the disclosure and affirmative action before transmission on the final build. See [Google Play’s consent requirements](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en).
+Device features require successful registration with SmartQasa View 0.3.0 or later. A home without the integration can open its dashboard without registration or status transmission. Earlier connections require explicit registration with the new integration. For a new home, the status option starts checked. The action reads **Register and share status** until the user unchecks reporting, then **Register device**. No status report should be sent just because the box is checked. Confirm the disclosure and affirmative action before transmission on the final build. See [Google Play’s consent requirements](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en).
 
 ## Keep the two update paths separate
 
@@ -27,7 +27,7 @@ The original review covered 14 Android permissions. The integrated beta.2 build 
 
 ## Android permissions
 
-The merged local release manifest requests **16 Android permissions** plus the AndroidX-generated private signature permission for non-exported receivers. Retain each permission only while its feature ships.
+The local release manifests request **13 Android permissions for personal View**, **15 for Play Kiosk** and **16 for managed Kiosk**. Each also has its AndroidX-generated private signature permission for non-exported receivers. Retain each permission only while its feature ships.
 
 | Permission | When View uses it | Review and user control |
 | --- | --- | --- |
@@ -39,10 +39,10 @@ The merged local release manifest requests **16 Android permissions** plus the A
 | `ACCESS_FINE_LOCATION` | Optional precise coordinates for automations or reading the current Wi-Fi name | A Wi-Fi choice does not enable sharing. A missing name never counts as a match. [Android Wi-Fi information](https://developer.android.com/reference/android/net/wifi/WifiInfo) |
 | `ACCESS_BACKGROUND_LOCATION` | Periodic location updates for an opted-in home while View is closed | Separate request after foreground permission. With only foreground access the dashboard still works. Recheck eligibility and the [incremental Android request](https://developer.android.com/develop/sensors-and-location/location/permissions/background). |
 | `RECORD_AUDIO` | Send speech to the chosen Home Assistant Assist pipeline | Tap to talk and runtime approval. Recording stops on cancellation, leaving the app, speech endpoint or a 30-second limit. Typing remains available. The configured speech provider may be remote. |
-| `CAMERA` | Optional kiosk motion wake | Consent then runtime permission. Front camera frames are sampled in memory only during the visible screensaver. Blanking, pausing and waking stop analysis. |
+| `CAMERA` | Optional motion wake on either Kiosk product | Consent then runtime permission. Front camera frames are sampled in memory only during the visible screensaver. Blanking, pausing and waking stop analysis. |
 | `MODIFY_AUDIO_SETTINGS` | System volume controls, approved remote volume and Find my phone | Changes affect Android audio. Find my phone can leave alarm volume at maximum. No access to call content or call logs. |
-| `SET_WALLPAPER` | Apply the selected picture to Android wallpaper | Confirm the target. The picker grants access to the selected image only. Reset wallpaper separately. |
-| `RECEIVE_BOOT_COMPLETED` | Optional recovery on a fully managed kiosk | Checks local opt-in, Device Owner and kiosk mode. No ordinary boot enrollment or alarm subscription. |
+| `SET_WALLPAPER` | In either Kiosk product, apply the selected picture to Android wallpaper | Confirm the target. The picker grants access to the selected image only. Reset wallpaper separately. |
+| `RECEIVE_BOOT_COMPLETED` | Optional location job persistence on all products and optional managed recovery | The boot receiver is managed-only and checks local consent, Device Owner and the installed configuration. No ordinary boot enrollment or alarm subscription. |
 | `REQUEST_INSTALL_PACKAGES` | Managed APK updates from GitHub | Exclude the external installer and this permission from the Google Play build. |
 | `POST_NOTIFICATIONS` | Ordinary home messages, finder and connection status | Offer ordinary messages after first dashboard load. Finder stays separate. Without local delivery approval, HTTP-only text messages require an open dashboard. Foreground controls work without this permission. |
 | `FOREGROUND_SERVICE` | Direct alert connection while the dashboard is closed | User initiated, with a status notification. Disconnect disables both alert choices. |
@@ -67,8 +67,8 @@ Treat data sent to a user-selected Home Assistant server as off-device for the i
 | Location | Approximate or precise device coordinates and accuracy sent for Home Assistant automations, including periodic background updates with permission | Separate opt-in. View keeps no location history. Server history may persist. Wi-Fi recognition alone never sends coordinates or the network name. |
 | Assist | Voice recordings and typed user content for processing a request | Optional. Home Assistant may use cloud speech or AI providers. Do not assume ephemeral processing without confirming the entire path. |
 | Notifications and commands | Incoming message text and commands, outgoing receipt IDs and enabled status values for reliable delivery | Separate opt-ins. Android controls lock-screen visibility. Local command history is bounded. |
-| Dashboard capture | A still image may include personal details or camera feeds. Sent to the selected Home Assistant server after an administrator request. | Kiosk only, default off, separately authorized and revoked on exit. No system screen capture or storage permission. Reassess images and other visible data, local HTTP and the public disclosure before publication. |
-| On-device features | Trusted Wi-Fi name or wired subnet and gateway, motion frames, selected screensaver picture, kiosk PIN verifier and previous lock task policy | No automatic transfer to the home for these features. Camera frames are discarded. Wallpaper, managed policies and original photos are separate from View storage. |
+| Dashboard capture | A still image may include personal details or camera feeds. Sent to the selected Home Assistant server after an administrator request. | Kiosk only, default off, separately authorized and revocable on the tablet. No system screen capture or storage permission. Reassess images and other visible data, local HTTP and the public disclosure before publication. |
+| On-device features | Trusted Wi-Fi name or wired subnet and gateway, motion frames, selected screensaver picture, kiosk PIN verifier and previous lock task policy | The home never receives the PIN, recovery code or camera frames. Managed Kiosk can report actual protection state and a separate remote change permission with status enabled. Camera frames are discarded. Wallpaper, managed policies and original photos are separate from View storage. |
 | Support correspondence | Email address, message and voluntary attachments for responding to requests | Kept as needed for support and legal obligations. Deletion requests go to support@smartqasa.net. Distinguish direct email from app transmission. |
 
 Home Assistant authenticates the user before [device registration](mobile-app.md). Registration identifies the installation. Home Assistant account permissions still control access. Do not use registration as proof that a particular device or user was approved by an administrator.

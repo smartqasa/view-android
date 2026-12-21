@@ -1,0 +1,7 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="view_settings" android:shortcutShortLabel="@string/settings"
+        android:icon="@drawable/ic_settings">
+        <intent android:action="android.intent.action.APPLICATION_PREFERENCES"
+            android:targetPackage="com.smartqasa.view" android:targetClass="com.smartqasa.view.MainActivity" />
+    </shortcut>
+</shortcuts>

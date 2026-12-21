@@ -8,7 +8,7 @@ import android.content.ComponentName
 import android.content.SharedPreferences
 import android.os.Build
 import androidx.appcompat.app.AppCompatActivity
-import com.smartqasa.view.mobile.ViewAdmin
+import com.smartqasa.view.Product
 import kotlinx.coroutines.delay
 
 /** Only the local Device Owner may temporarily narrow its own lock-task policy. */
@@ -24,10 +24,10 @@ internal interface TabletPolicy {
 }
 
 internal class AndroidTabletPolicy(private val activity: AppCompatActivity) : TabletPolicy {
-    private val admin = ComponentName(activity, ViewAdmin::class.java)
+    private val admin = ComponentName(activity, "com.smartqasa.view.mobile.ViewAdmin")
     private val policy = activity.getSystemService(DevicePolicyManager::class.java)
     private val tasks = activity.getSystemService(ActivityManager::class.java)
-    override val owner get() = Build.VERSION.SDK_INT >= 28 &&
+    override val owner get() = Product.managed && Build.VERSION.SDK_INT >= 28 &&
         policy.isDeviceOwnerApp(activity.packageName) && policy.isAdminActive(admin)
     override val unlocked get() = !activity.getSystemService(KeyguardManager::class.java).isDeviceLocked
     override val mode get() = tasks.lockTaskModeState
@@ -65,9 +65,14 @@ internal class KioskLock(
     val managed get() = prefs.getBoolean("managed", false)
     private val restoring get() = prefs.getBoolean("releasing", false)
     val owned get() = policy.owner
+    // Before the product split, View could start a permitted task on an ordinary
+    // install and recorded 'managed' only after observing LOCKED. Preserve a
+    // PIN-authorized local exit, without enrolling, restarting or editing policy.
+    val legacyExit get() = !owned && managed && !prefs.contains("lockFeatures") && !pinned
     val active get() = managed && locked && owned && pinSet() && runCatching {
         policy.allowed && policy.features == restricted && policy.packages == onlyView
     }.getOrDefault(false)
+    val remoteReady get() = !changing && policy.unlocked && available
     val available get() = owned && pinSet() && !pinned && !restoring && if (locked) active else !managed
     var changing = false
         private set
@@ -109,7 +114,7 @@ internal class KioskLock(
     suspend fun set(enabled: Boolean): Boolean {
         if (changing || pinned || !pinSet() || !policy.unlocked || locked && !managed) return false
         if (enabled && active || !enabled && !locked && !managed) return true
-        if (!owned) return false
+        if (!owned && (enabled || !legacyExit)) return false
         changing = true
         try {
             if (!enabled) {
@@ -144,12 +149,15 @@ internal class KioskLock(
     }
 
     suspend fun resume(): Boolean {
-        if (!managed || changing || !policy.unlocked || pinned) return false
+        if (!managed || changing || !policy.unlocked || pinned || legacyExit) return false
         if (restoring && !locked) {
             runCatching { restore() }
             return false
         }
         if (restoring) prefs.edit().remove("releasing").apply()
+        // A newer decision by another administrator takes precedence. Only the
+        // pre-journal builds need hardening while an existing task is active.
+        if (locked && prefs.contains("lockFeatures")) return active
         return set(true)
     }
 }

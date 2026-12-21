@@ -66,6 +66,7 @@ class DeviceBehaviorTest {
     }
 
     @Test fun homeIsOptInAndCancellationWithdrawsTheAlias() {
+        org.junit.Assume.assumeTrue(Product.kiosk)
         val screen = kiosk().get()
         assertFalse(enabled)
         val roles = screen.getSystemService(RoleManager::class.java)
@@ -80,6 +81,7 @@ class DeviceBehaviorTest {
     }
 
     @Test fun repeatedHomeReusesTheActivityAndReturnsOnlyToTheSavedDashboard() {
+        org.junit.Assume.assumeTrue(Product.kiosk)
         val controller = kiosk()
         val screen = controller.get()
         val roles = shadowOf(screen.getSystemService(RoleManager::class.java))
@@ -97,8 +99,7 @@ class DeviceBehaviorTest {
             assertEquals(home.url, shadowOf(screen.web()).lastLoadedUrl)
             assertNull(shadowOf(screen).nextStartedActivityForResult)
         }
-        screen.control(R.id.exitKiosk)
-        dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        screen.control(R.id.homeApp)
         shadowOf(Looper.getMainLooper()).idle()
         val settings = shadowOf(screen).nextStartedActivityForResult.intent
         assertEquals(Settings.ACTION_HOME_SETTINGS, settings.action)
@@ -108,10 +109,11 @@ class DeviceBehaviorTest {
         shadowOf(screen).receiveResult(settings, Activity.RESULT_CANCELED, Intent())
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(enabled)
-        assertFalse(checkNotNull(prefs.read()).display.kiosk)
+        assertTrue(checkNotNull(prefs.read()).display.kiosk)
     }
 
-    @Test fun unavailableRoleUsesAndroidSettingsAndPhoneRestoresTheNormalLauncherEntry() {
+    @Test fun unavailableRoleUsesAndroidSettingsWithoutChangingProduct() {
+        org.junit.Assume.assumeTrue(Product.kiosk)
         // Robolectric has no system launcher installed by default.
         val systemHome = ComponentName("org.example.launcher", "org.example.launcher.Home")
         val packages = shadowOf(app.packageManager)
@@ -129,15 +131,13 @@ class DeviceBehaviorTest {
         assertEquals(systemHome, action.resolveActivity(app.packageManager))
         shadowOf(screen).receiveResult(picker, Activity.RESULT_CANCELED, Intent())
         shadowOf(Looper.getMainLooper()).idle()
-        screen.control(R.id.exitKiosk)
         assertFalse(enabled)
-        assertEquals(1, screen.findViewById<SettingsSwipeLayout>(R.id.swipeDashboard).childCount)
+        assertEquals(1, screen.findViewById<android.widget.LinearLayout>(R.id.dashboardRoot).childCount)
     }
 
     @Test fun emptySearchTimesOutAndManualEntryStaysAvailable() {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        screen.findViewById<View>(R.id.phone).performClick()
         screen.findViewById<View>(R.id.search).performClick()
         shadowOf(Looper.getMainLooper()).idleFor(6, TimeUnit.SECONDS)
         assertEquals(screen.getString(R.string.no_homes), screen.findViewById<TextView>(R.id.searchStatus).text)
@@ -149,7 +149,6 @@ class DeviceBehaviorTest {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val nsd = shadowOf(app.getSystemService(NsdManager::class.java))
-        screen.findViewById<View>(R.id.phone).performClick()
         screen.findViewById<View>(R.id.search).performClick()
         val type = "_home-assistant._tcp"
         val listener = checkNotNull(nsd.getDiscoveryListeners(type)).single()
@@ -190,7 +189,6 @@ class DeviceBehaviorTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val setup = controller.get()
         checkPalette(setup, false)
-        setup.findViewById<View>(R.id.phone).performClick()
         val open = setup.findViewById<MaterialButton>(R.id.search)
         assertEquals(setup.getColor(R.color.accent), open.backgroundTintList?.defaultColor)
         assertEquals(setup.getColor(R.color.canvas), open.currentTextColor)
@@ -222,7 +220,7 @@ class DeviceBehaviorTest {
         val night = controller.configurationChange().get()
         checkPalette(night, false)
         assertEquals(0.5f, night.window.attributes.screenBrightness)
-        assertEquals(1, night.findViewById<SettingsSwipeLayout>(R.id.swipeDashboard).childCount)
+        assertEquals(1, night.findViewById<android.widget.LinearLayout>(R.id.dashboardRoot).childCount)
         assertEquals(home.url, shadowOf(night.web()).lastLoadedUrl)
         assertEquals(1, night.findViewById<ViewGroup>(android.R.id.content).childCount)
         assertTrue(checkNotNull(prefs.read()).display.kiosk)

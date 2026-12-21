@@ -1,11 +1,11 @@
 # Update managed View tablets
 
-View 0.1.0-beta.2 introduces in-place updates for Android 12+ tablets enrolled with View as [Device Owner](provisioning.md) and configured as Kiosk. For an enrolled tablet running beta 1, install the newer signed APK over the existing app once. Leave View installed and keep its data. The QR is for initial enrollment only.
+Only the managed build of View Kiosk contains this updater. The two Play products use Google Play for updates. View 0.1.0-beta.2 introduced in-place updates for Android 12+ tablets enrolled with View as [Device Owner](provisioning.md) and configured as Kiosk. For an enrolled tablet running beta 1, install the newer signed APK over the existing app once. Leave View installed and keep its data. The QR is for initial enrollment only.
 
 ## Prepare one tablet
 
 1. Connect View to Home Assistant and register the tablet with a unique name. Enable **Share device status with this home** to see version and progress sensors.
-2. Swipe left from the middle of the right edge or press Android **Back**. Enter the kiosk PIN and choose **View updates** in the drawer. On releases through 0.1.0-beta.5, it is under **Device settings**.
+2. Open **View settings** from the Home Assistant sidebar or press Android **Back**. Enter the kiosk PIN and choose **View updates** in the drawer. On releases through 0.1.0-beta.5, it is under **Device settings**.
 3. Select **Stable** for routine use. **Beta** follows the newest approved build across both channels. It can receive previews. Returning to Stable waits for a newer stable build. The app never downgrades. A channel with no published version shows **No release**.
 4. **View updates** shows the installed build, channel, latest release and live status. Tap **Check for updates** to refresh the result. **Update View** checks again and asks for confirmation before starting a local update.
 5. To manage updates from Home Assistant, opt into **Remote updates** on this tablet. An authorized Home Assistant administrator can choose either channel, enable or disable overnight installs and request an immediate update. Limit access to trusted administrators. The regular Remote maintenance switch does not authorize updates. Home Assistant cannot grant itself access.

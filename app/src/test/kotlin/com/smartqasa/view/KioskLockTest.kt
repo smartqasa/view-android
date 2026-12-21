@@ -73,7 +73,13 @@ class KioskLockTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun protectionHasOneSwitchAndAlwaysAsksForAPin() {
         val home = checkNotNull(Dashboard.forSetup("https://demo.example.org/"))
-        SettingsStore(RuntimeEnvironment.getApplication()).save(Configuration(home, DisplayMode(kiosk = true)))
+        val app = RuntimeEnvironment.getApplication()
+        if (Product.managed) shadowOf(app.getSystemService(DevicePolicyManager::class.java)).apply {
+            val admin = android.content.ComponentName(app, "com.smartqasa.view.mobile.ViewAdmin")
+            setActiveAdmin(admin)
+            setDeviceOwner(admin)
+        }
+        SettingsStore(app).save(Configuration(home, DisplayMode(kiosk = true)))
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         val holder = ReflectionHelpers.getField<Protection>(activity, "protection")
@@ -91,7 +97,7 @@ class KioskLockTest {
             root.layout(0, 0, 1280, 800)
             val image = Bitmap.createBitmap(1280, 800, Bitmap.Config.ARGB_8888)
             root.draw(Canvas(image))
-            val output = File("build/reports/previews/protection-$label.png")
+            val output = File("build/reports/previews/${BuildConfig.FLAVOR}-protection-$label.png")
             output.parentFile.mkdirs()
             output.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
@@ -168,6 +174,31 @@ class KioskLockTest {
         assertEquals(15, policy.features)
     }
 
+    @Test fun anOlderPermittedSessionHasOnlyALocalReleaseOnAnUnmanagedUpgrade() = runBlocking {
+        prefs.edit().putBoolean("managed", true).commit()
+        policy.owner = false
+        policy.state = ActivityManager.LOCK_TASK_MODE_LOCKED
+        policy.packages = previous + view
+        assertTrue(session().legacyExit)
+        assertFalse(session().active)
+        assertFalse(session().remoteReady)
+        assertFalse(session().resume())
+        assertFalse(session().set(true))
+        pin = false
+        assertFalse(session().set(false))
+        pin = true
+        assertTrue(session().set(false))
+        assertFalse(session().legacyExit)
+        assertEquals(0, policy.starts)
+        assertEquals(1, policy.stops)
+        assertEquals(previous + view, policy.packages)
+        assertEquals(15, policy.features)
+        // A different task with no local ownership record can never be released.
+        policy.state = ActivityManager.LOCK_TASK_MODE_LOCKED
+        assertFalse(session().set(false))
+        assertEquals(1, policy.stops)
+    }
+
     @Test fun failureRestoresPriorPolicyAndNeverReportsProtection() = runBlocking {
         policy.failed = true
         val lock = session()
@@ -191,6 +222,7 @@ class KioskLockTest {
         assertEquals(setOf(view), policy.packages)
         policy.packages = setOf(view, "new.admin.choice")
         assertFalse(session().active)
+        assertFalse(session().resume())
         assertTrue(session().set(false))
         assertEquals(setOf(view, "new.admin.choice"), policy.packages)
         assertEquals(15, policy.features)

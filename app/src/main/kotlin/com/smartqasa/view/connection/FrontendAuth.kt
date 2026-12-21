@@ -17,14 +17,21 @@ import org.json.JSONObject
 object FrontendAuth {
     private const val BRIDGE = "externalAppV2"
 
-    private val script = """
+    private fun script(sidebar: String) = """
         if (window === window.top) {
           const bridge = window.externalAppV2;
+          let settingsInstalled = false;
           bridge.onmessage = event => {
             const result = JSON.parse(event.data);
             if (result.bus) window.externalBus(result.bus);
             else if (result.revoke) window.externalAuthRevokeToken(result.ok);
-            else window.externalAuthSetToken(result.ok, result.token);
+            else {
+              window.externalAuthSetToken(result.ok, result.token);
+              if (result.ok && !settingsInstalled) {
+                settingsInstalled = true;
+                $sidebar
+              }
+            }
           };
           // Older frontends call methods instead of posting a V2 envelope.
           window.externalApp = {
@@ -42,6 +49,7 @@ object FrontendAuth {
     """.trimIndent()
 
     internal sealed interface Request {
+        data object Settings : Request
         data object Refresh : Request
         data object Revoke : Request
         data class ShowAssist(val pipeline: String?) : Request
@@ -50,7 +58,9 @@ object FrontendAuth {
         data class Capabilities(val id: Int) : Request {
             fun reply(): String = JSONObject().put("bus", JSONObject()
                 .put("id", id).put("type", "result").put("success", true)
-                .put("result", JSONObject().put("hasAssist", true))).toString()
+                .put("result", JSONObject().put("hasAssist", true)
+                    .put("hasSettingsScreen", true).put("smartqasaView", true)
+                    .put("smartqasaViewKiosk", com.smartqasa.view.Product.kiosk))).toString()
         }
     }
 
@@ -59,6 +69,7 @@ object FrontendAuth {
         if (id <= 0) return null
         return when (message.optString("type")) {
             "config/get" -> Request.Capabilities(id)
+            "config_screen/show" -> Request.Settings.takeIf { message.length() == 2 }
             "assist/show" -> {
                 // Never accept prompts, direct submissions or permission to record from a page.
                 val options = if (message.has("payload")) message.getJSONObject("payload") else JSONObject()
@@ -81,7 +92,7 @@ object FrontendAuth {
             val envelope = JSONObject(data)
             val payload = envelope.getJSONObject("payload")
             when (envelope.getString("type")) {
-                "externalBus" -> bus(payload)
+                "externalBus" -> bus(payload)?.takeIf { it != Request.Settings || envelope.length() == 2 }
                 "getExternalAuth" -> Request.Refresh.takeIf { payload.optString("callback") == "externalAuthSetToken" }
                 "revokeExternalAuth" -> Request.Revoke.takeIf { payload.optString("callback") == "externalAuthRevokeToken" }
                 else -> null
@@ -92,7 +103,7 @@ object FrontendAuth {
     internal fun install(
         view: WebView, scope: CoroutineScope, config: Configuration, site: Dashboard, routes: HomeRoutes,
         current: () -> Boolean, problem: (Problem) -> Unit, signedOut: () -> Unit,
-        showAssist: (String?) -> Unit,
+        showAssist: (String?) -> Unit, showSettings: () -> Unit,
     ) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -108,6 +119,7 @@ object FrontendAuth {
                 null -> return@addWebMessageListener
                 is Request.Capabilities -> return@addWebMessageListener reply.postMessage(request.reply())
                 is Request.ShowAssist -> return@addWebMessageListener showAssist(request.pipeline)
+                Request.Settings -> return@addWebMessageListener showSettings()
                 Request.Refresh -> false
                 Request.Revoke -> true
             }
@@ -135,6 +147,8 @@ object FrontendAuth {
                 }
             }
         }
-        WebViewCompat.addDocumentStartJavaScript(view, script, allowed)
+        val sidebar = view.resources.openRawResource(com.smartqasa.view.R.raw.view_settings)
+            .bufferedReader().use { it.readText() }
+        WebViewCompat.addDocumentStartJavaScript(view, script(sidebar), allowed)
     }
 }

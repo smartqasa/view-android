@@ -50,11 +50,11 @@ class ViewProtocolTest {
         prefs.edit().putString("webhook", "old").apply()
         val before = checkNotNull(store.read())
         assertFalse(before.registered || before.commands || before.remoteDisplay || before.shareLocation)
-        assertTrue(before.reports && before.beta && before.display.kiosk)
+        assertTrue(before.reports && before.beta == Product.managed && before.display.kiosk)
         val connected = config.copy(installId = "first")
         store.save(connected)
         assertFalse(prefs.contains("webhook"))
-        assertTrue(checkNotNull(store.read()).controlsEnabled)
+        assertEquals(Product.kiosk, checkNotNull(store.read()).controlsEnabled)
         store.revoke("first")
         store.save(connected) // a late preferences callback
         val removed = checkNotNull(store.read())
@@ -72,8 +72,10 @@ class ViewProtocolTest {
             server.enqueue(MockResponse.Builder().body("""{"access_token":"fixture","refresh_token":"test","expires_in":1800}""").build())
             server.enqueue(MockResponse.Builder().body("""{"version":"2026.12","components":[]}""").build())
             val local = checkNotNull(Dashboard.forSetup("http://127.0.0.1:" + server.port))
-            assertEquals("fixture", HomeAssistant(local) {}.authorize("test").access)
+            val grant = HomeAssistant(local) {}.authorize("test")
+            assertEquals("fixture", grant.access)
             assertEquals(2, server.requestCount)
+            assertTrue(grant.dashboardOnly)
             assertEquals(listOf("/auth/token", "/api/config"), List(2) { server.takeRequest().url.encodedPath })
         }
     }
@@ -181,6 +183,14 @@ class ViewProtocolTest {
         assertEquals(site.origin + "/api/tts_proxy/sample", Pipeline.speechUrl(site, "/api/tts_proxy/sample"))
     }
 
+    @Test fun settingsIsAnArgumentFreeLocalRequest() {
+        fun parse(extra: String) = FrontendAuth.request(
+            """{"type":"externalBus","payload":{"id":1,"type":"config_screen/show"$extra}}""")
+        assertEquals(Request.Settings, parse(""))
+        for (extra in listOf(""","target":"security"""", ""","payload":{}""", ""","pin":1"""))
+            assertNull(parse(extra))
+    }
+
     @Test fun frontendCanNegotiateCapabilitiesBeforeAskingForAToken() {
         for (id in listOf(1, 42)) {
             val request = FrontendAuth.request("""{"type":"externalBus","payload":{"type":"config/get","id":$id}}""")
@@ -192,7 +202,9 @@ class ViewProtocolTest {
             assertEquals("result", message.getString("type"))
             assertTrue(message.getBoolean("success"))
             val capabilities = message.getJSONObject("result")
-            assertEquals(1, capabilities.length())
+            assertTrue(capabilities.getBoolean("smartqasaView"))
+            assertEquals(Product.kiosk, capabilities.getBoolean("smartqasaViewKiosk"))
+            assertTrue(capabilities.getBoolean("hasSettingsScreen"))
             assertTrue(capabilities.getBoolean("hasAssist"))
         }
         assertEquals(Request.Refresh, FrontendAuth.request("""{"type":"getExternalAuth","payload":{"callback":"externalAuthSetToken"}}"""))

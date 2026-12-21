@@ -56,20 +56,20 @@ class PrivacyTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    @Test fun policyIsAvailableBeforeAnyPermissionAndFromOfflinePhoneSettings() {
+    @Test fun policyIsAvailableBeforeAnyPermissionAndFromOfflineSettings() {
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         val start = launch()
         start.tap(R.id.privacyPolicy)
         checkPolicy(start)
         assertNull(store.read())
-        start.tap(R.id.phone)
         start.tap(R.id.privacyPolicy)
         checkPolicy(start)
         store.save(Configuration(home, DisplayMode()))
-        val phone = launch()
-        phone.openPhoneDrawer()
+        val screen = launch()
+        assertEquals(Product.kiosk, store.read()?.display?.kiosk)
+        if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
         chooseSetting(R.id.helpPrivacy, R.id.privacyPolicy)
-        checkPolicy(phone)
+        checkPolicy(screen)
         assertEquals(home.url, store.read()?.dashboard?.url)
     }
 
@@ -84,7 +84,6 @@ class PrivacyTest {
 
     @Test fun manualRemoteEntryNeverNeedsDiscoveryEvenWhenGoingBack() {
         val screen = launch()
-        screen.tap(R.id.phone)
         screen.tap(R.id.manual)
         screen.onBackPressedDispatcher.onBackPressed()
         assertNotNull(screen.findViewById<View>(R.id.search))
@@ -97,7 +96,6 @@ class PrivacyTest {
 
     @Test fun registrationAndReportingAreSeparateAndStatusChoiceSurvivesRetry() {
         val screen = launch()
-        screen.tap(R.id.phone)
         val draft = ViewModelProvider(screen)[SetupState::class.java]
         draft.go(Step.NAME)
         val reports = screen.findViewById<CompoundButton>(R.id.reports)

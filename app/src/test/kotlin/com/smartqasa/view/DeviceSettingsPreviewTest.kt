@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
-import com.smartqasa.view.mobile.ViewAdmin
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -48,7 +47,7 @@ class DeviceSettingsPreviewTest {
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, 6, 0)
         audio.setStreamVolume(AudioManager.STREAM_ALARM, 5, 0)
         val site = checkNotNull(Dashboard.forSetup("https://home.example.org"))
-        val admin = ComponentName(app, ViewAdmin::class.java)
+        val admin = ComponentName(app, "com.smartqasa.view.mobile.ViewAdmin")
         if (kiosk) shadowOf(app.getSystemService(DevicePolicyManager::class.java)).apply {
             setActiveAdmin(admin)
             setDeviceOwner(admin)
@@ -63,9 +62,12 @@ class DeviceSettingsPreviewTest {
         val root = checkNotNull(dialog.findViewById<ViewGroup>(R.id.device_settings_page))
         drawPage(activity, root, name)
         if (kiosk) {
-            chooseSetting(R.id.viewUpdates)
-            drawPage(activity, root, "updates-$name")
-            chooseSetting(R.id.settings_back, R.id.kioskMode)
+            if (Product.managed) {
+                chooseSetting(R.id.viewUpdates)
+                drawPage(activity, root, "updates-$name")
+                chooseSetting(R.id.settings_back)
+            }
+            chooseSetting(R.id.kioskMode)
             drawPage(activity, root, "kiosk-$name")
         } else {
             chooseSetting(R.id.dashboardSettings)
@@ -90,7 +92,7 @@ class DeviceSettingsPreviewTest {
         root.draw(Canvas(image))
         assertEquals(activity.getColor(R.color.canvas), image.getPixel(0, 0))
         assertTrue((10 until h step 4).any { image.getPixel(130, it) == activity.getColor(R.color.panel) })
-        val path = File("build/reports/previews/settings-$name.png")
+        val path = File("build/reports/previews/${BuildConfig.FLAVOR}-settings-$name.png")
         path.parentFile.mkdirs()
         path.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }

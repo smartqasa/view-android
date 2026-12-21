@@ -8,7 +8,6 @@ import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.mobile.*
-import com.smartqasa.view.updates.UpdateLog
 import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -68,7 +67,7 @@ class LocalDeliveryTest {
             live.copy(dashboard = checkNotNull(Dashboard.forSetup("http://192.168.3.5"))))) {
             assertFalse(changed.sameDelivery(live))
             assertFalse(changed.localAccess || changed.controlsEnabled || changed.remoteDisplay)
-            assertFalse(UpdateLog(app).report(changed).remote)
+            assertFalse(changed.remoteUpdates)
         }
         for (rule in listOf(home, HomeNetwork.ETHERNET, HomeNetwork.VPN, HomeNetwork.wired("10.0.0.0/24", "10.0.0.1"))) {
             val https = Configuration(external, old.display, "session", rule, installId = "hook",
@@ -93,6 +92,10 @@ class LocalDeliveryTest {
             approved.copy(remoteDisplay = true) to Command.BRIGHTNESS,
             approved.copy(remoteAudio = true) to Command.VOLUME,
             approved.copy(remoteUpdates = true) to Command.UPDATE_VIEW)) {
+            if (!Product.kiosk || !Product.managed && command == Command.UPDATE_VIEW) {
+                assertFalse(Request(command, "test").allowed(config))
+                continue
+            }
             assertTrue(config.wantsDelivery(true, false, false, false))
             assertFalse(config.wantsDelivery(false, true, false, false))
             assertTrue(Request(command, "test").allowed(config))
@@ -145,7 +148,7 @@ class LocalDeliveryTest {
         store.save(again)
         for (key in listOf("dashboardCapture", "remoteDisplay", "remoteAudio", "commands", "remoteUpdates"))
             assertFalse(prefs.getBoolean(key, true))
-        assertTrue(again.copy(remoteAudio = true).controlsEnabled)
+        assertEquals(Product.kiosk, again.copy(remoteAudio = true).controlsEnabled)
     }
 
     @Test fun backgroundSessionsRecheckSsidPermissionAndSavedConsentBeforeEveryOperation() {

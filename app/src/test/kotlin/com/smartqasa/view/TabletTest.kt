@@ -49,6 +49,10 @@ class TabletTest {
             assertNull(gate.accept(item, now, saved))
         val display = saved.copy(remoteDisplay = true)
         assertNull(gate.accept(packet("screen_off"), now, display.copy(display = DisplayMode())))
+        if (!Product.kiosk) {
+            assertNull(gate.accept(packet("screen_off"), now, display))
+            return
+        }
         assertEquals(Command.SCREEN_OFF, gate.accept(packet("screen_off"), now, display)?.command)
         assertNull(gate.accept(packet("screen_off"), now + 10, display))
         assertFalse(checkNotNull(gate.accept(packet("brightness", 73, id = "request_002"), now + 10, display)).allowed(original))
@@ -69,10 +73,10 @@ class TabletTest {
         }
         for (command in listOf("keep_awake", "browser_recovery")) {
             assertNull(tryLevel(command, 2))
-            for (flag in 0..1) assertEquals(flag, tryLevel(command, flag)?.value)
+            for (flag in 0..1) assertEquals(flag.takeIf { Product.kiosk }, tryLevel(command, flag)?.value)
         }
         for (minutes in listOf(0, 1, 2, 5, 10, 15, 30, 60))
-            assertEquals(minutes, tryLevel("saver_minutes", minutes)?.value)
+            assertEquals(minutes.takeIf { Product.kiosk }, tryLevel("saver_minutes", minutes)?.value)
         for (minutes in listOf(-1, 3, 6, 90)) assertNull(tryLevel("saver_minutes", minutes))
         for (name in listOf("motion", "pin", "ownerRecovery", "lock_task", "home", "camera", "remote_audio"))
             assertNull(tryLevel(name, 1))
@@ -86,6 +90,10 @@ class TabletTest {
         val sample = Status.read(app, display, "Blank")
             .copy(levels = mapOf(Sound.ALARM to 85, Sound.MEDIA to 40))
         val values = sample.fields()
+        if (!Product.kiosk) {
+            assertFalse(values.has("screen_content"))
+            return
+        }
         assertEquals("Blank", values["screen_content"])
         assertEquals(60, values["brightness"])
         assertEquals(true, values["keep_awake"])
@@ -105,6 +113,10 @@ class TabletTest {
         assertNull(gate.accept(packet("screen_on", 0), now, cfg))
         Sound.entries.forEachIndexed { i, sound ->
             val command = packet("volume", "75", sound.name.lowercase(), "channel_$i")
+            if (!Product.kiosk) {
+                assertNull(gate.accept(command, now + i * 3, cfg))
+                return@forEachIndexed
+            }
             val request = checkNotNull(gate.accept(command, now + i * 3, cfg))
             assertEquals(sound, request.channel)
             assertEquals(75, request.value)
@@ -261,14 +273,19 @@ class TabletTest {
         val settings = SettingsStore(app)
         settings.save(saved)
         app.getSharedPreferences("tablet", 0).edit().putBoolean("ownerRecovery", true).apply()
-        val receiver = RecoveryReceiver()
-        val shadow = shadowOf(app)
-        shadow.clearNextStartedActivities()
-        for (action in listOf(android.content.Intent.ACTION_BOOT_COMPLETED,
-                android.content.Intent.ACTION_MY_PACKAGE_REPLACED, "com.smartqasa.view.RECOVER")) {
-            receiver.onReceive(app, android.content.Intent(action))
-            assertNull(shadow.nextStartedActivity)
-        }
+        val component = android.content.ComponentName(app, "com.smartqasa.view.kiosk.RecoveryReceiver")
+        val receiver = runCatching { app.packageManager.getReceiverInfo(component, 0) }.getOrNull()
+        if (Product.managed) {
+            val target = Class.forName(checkNotNull(receiver).name).getDeclaredConstructor()
+                .newInstance() as android.content.BroadcastReceiver
+            val shadow = shadowOf(app)
+            shadow.clearNextStartedActivities()
+            for (action in listOf(android.content.Intent.ACTION_BOOT_COMPLETED,
+                    android.content.Intent.ACTION_MY_PACKAGE_REPLACED, "com.smartqasa.view.RECOVER")) {
+                target.onReceive(app, android.content.Intent(action))
+                assertNull(shadow.nextStartedActivity)
+            }
+        } else assertNull(receiver)
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         val protection = Protection(activity) {}
@@ -344,7 +361,7 @@ class TabletTest {
         display.configure(DisplayMode(kiosk = true))
         waitSeconds(301)
         assertFalse(display.covered || display.useMotion)
-        assertEquals(0, Status.read(app, saved.copy(remoteDisplay = true), display.state).display?.minutes)
+        assertEquals(0.takeIf { Product.kiosk }, Status.read(app, saved.copy(remoteDisplay = true), display.state).display?.minutes)
         display.prefs.edit().putInt("minutes", 2).apply()
         display.reset()
         waitSeconds(119)
@@ -370,7 +387,7 @@ class TabletTest {
         assertTrue(display.useMotion)
         assertFalse(display.motionReady)
         display.prefs.edit().putBoolean("motion", true).apply()
-        assertTrue(display.motionReady)
+        assertEquals(Product.kiosk, display.motionReady)
         features.setSystemFeature(PackageManager.FEATURE_CAMERA_FRONT, false)
         assertFalse(display.motionReady)
         features.setSystemFeature(PackageManager.FEATURE_CAMERA_FRONT, true)

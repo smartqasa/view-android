@@ -12,9 +12,7 @@ import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.R
 import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.connection.Session
-import com.smartqasa.view.connection.withDevice
-import com.smartqasa.view.connection.ViewFailure
-import com.smartqasa.view.connection.ViewError
+import com.smartqasa.view.kiosk.KioskLock
 import kotlinx.coroutines.channels.Channel
 import com.smartqasa.view.core.Dashboard
 import java.time.Instant
@@ -24,7 +22,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -36,12 +33,12 @@ internal class ViewClient(
     val routes: HomeRoutes,
     private val execute: (Request, Dashboard) -> Outcome,
     private val dashboard: DashboardCapture,
+    private val protection: () -> KioskLock,
     private val displayState: () -> String,
 ) {
     private val device = ManagedDevice(activity)
     private val prefs = activity.getSharedPreferences("maintenance", Context.MODE_PRIVATE)
     private val gate = Gate(prefs)
-    private var updates: Job? = null
     private var location: Job? = null
     private val connected get() = Delivery.connected
 
@@ -61,57 +58,54 @@ internal class ViewClient(
                 delay(LocationSharing.INTERVAL)
             }
         }
-        updates = activity.lifecycleScope.launch(Dispatchers.IO) {
-            val reporting = currentCoroutineContext().job
-            val store = SettingsStore(activity)
-            var previous: Status? = null
-            var next = 0L
-            var retry = 2_000L
-            while (isActive) {
-                val current = store.read() ?: break
-                if (!saved.sameDelivery(current)) break
-                val sample = if (current.reports) Status.read(activity, current, displayState()) else null
-                val now = android.os.SystemClock.elapsedRealtime()
-                val site = current.reportRoute(routes.currentFor(current.network))
-                val network = routes.activeNetwork
-                var wait = if (current.remoteUpdates || current.overnight) 3_000L else 15_000L
-                if (site != null && network != null && (sample != previous || now >= next)) {
-                    try {
-                        val report = Session.guarded(current, site) {
-                            val live = store.read()
-                            check(reporting.isActive && network == routes.activeNetwork && live != null &&
-                                current.sameDelivery(live) && live.reports == current.reports &&
-                                live.shareLocation == current.shareLocation && live.commands == current.commands &&
-                                live.remoteDisplay == current.remoteDisplay && live.remoteAudio == current.remoteAudio &&
-                                live.remoteUpdates == current.remoteUpdates &&
-                                live.reportRoute(routes.currentFor(live.network))?.origin == site.origin)
-                            routes.check(current, site)
-                        }
-                        report.withDevice(routes.app) { protocol ->
-                            val fields = JSONObject().put("status", sample?.fields() ?: JSONObject.NULL)
-                            if (!current.shareLocation || !LocationSharing.permitted(activity))
-                                fields.put("location", JSONObject.NULL)
-                            protocol.report(fields)
-                        }
-                        previous = sample
-                        next = if (sample == null) Long.MAX_VALUE else now + 240_000
-                        retry = 2_000L
-                    } catch (e: CancellationException) {
-                        if (!isActive) throw e
-                        next = 0
-                    } catch (e: Exception) {
-                        if (e is ViewFailure && e.reason in setOf(ViewError.REVOKED, ViewError.AUTHORIZATION,
-                                ViewError.MISSING, ViewError.REPLACED)) break
-                        next = 0
-                        wait = retry
-                        retry = (retry * 2).coerceAtMost(60_000L)
-                    }
-                }
-                if (withTimeoutOrNull(wait) { refresh.receive() } != null) next = 0
-            }
-        }
         AlertService.sync(activity, saved)
         Delivery.attach(this)
+    }
+
+    fun eligible(home: Configuration) = home.remoteProtection && home.deliveryEnabled && connected &&
+        activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+        activity.hasWindowFocus() && protection().remoteReady
+
+    suspend fun protect(event: JSONObject, home: Configuration, session: Session, push: PushChannel) {
+        val action = ProtectionCommand.parse(event) ?: return
+        if (!eligible(home) || !withContext(Dispatchers.IO) { action.consume(prefs) }) return
+        session.checkRoute()
+        if (!action.valid() || !push.authorized(event)) return
+        protection().set(action.value == 1)
+    }
+
+    /** Only this foreground subscription writes status. Location uses its own partial report. */
+    suspend fun report(session: Session, push: PushChannel, current: () -> Configuration) {
+        var previous: Status? = null
+        var next = 0L
+        refresh.tryReceive()
+        while (currentCoroutineContext().isActive) {
+            val home = current()
+            val content = displayState()
+            var sample = if (home.reports) withContext(Dispatchers.IO) {
+                Status.read(activity, home, content)
+            } else null
+            session.checkRoute()
+            val live = current()
+            if (!home.sameDelivery(live) || home.reports != live.reports || home.commands != live.commands ||
+                home.remoteAudio != live.remoteAudio || home.remoteDisplay != live.remoteDisplay ||
+                home.remoteUpdates != live.remoteUpdates || home.shareLocation != live.shareLocation) continue
+            if (sample != null && push.supportsProtection && home.display.kiosk && protection().owned)
+                sample = sample.copy(protection = protection().active, remoteProtection = eligible(live))
+            val now = android.os.SystemClock.elapsedRealtime()
+            // HA treats the first complete status after confirmation as the result. Never
+            // send an unrelated sample while that command is being confirmed or applied.
+            if (!push.changing && (sample != previous || now >= next)) {
+                val fields = JSONObject().put("status", sample?.fields() ?: JSONObject.NULL)
+                if (!live.shareLocation || !LocationSharing.permitted(activity))
+                    fields.put("location", JSONObject.NULL)
+                push.report(fields)
+                previous = sample
+                next = if (sample == null) Long.MAX_VALUE else now + 240_000
+            }
+            val wait = if (home.remoteUpdates || home.overnight) 3_000L else 15_000L
+            if (withTimeoutOrNull(wait) { refresh.receive() } != null) next = 0L
+        }
     }
 
     suspend fun capture(event: JSONObject, saved: Configuration, session: Session, push: PushChannel) {
@@ -191,7 +185,5 @@ internal class ViewClient(
         Delivery.detach(this)
         location?.cancel()
         location = null
-        updates?.cancel()
-        updates = null
     }
 }

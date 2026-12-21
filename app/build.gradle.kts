@@ -10,9 +10,38 @@ android {
         applicationId = "com.smartqasa.view"
         minSdk = 26
         targetSdk = 37
-        versionCode = 12
-        versionName = "0.1.0-beta.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // The managed package retains its original component and signing lineage.
+    // Play signs personal View independently. It cannot update a managed installation.
+    flavorDimensions += "product"
+    productFlavors {
+        create("managed") {
+            dimension = "product"
+            versionCode = 12
+            versionName = "0.1.0-beta.9"
+        }
+        create("personal") {
+            dimension = "product"
+            versionCode = 13
+            versionName = "0.1.0-internal.3"
+        }
+        create("kiosk") {
+            dimension = "product"
+            applicationId = "com.smartqasa.view.kiosk"
+            versionCode = 1
+            versionName = "0.1.0-internal.1"
+        }
+    }
+    sourceSets {
+        for (variant in listOf("personal", "kiosk")) {
+            getByName(variant).kotlin.srcDir("src/store/kotlin")
+        }
+        for (variant in listOf("managed", "kiosk")) {
+            getByName(variant).res.srcDir("src/display/res")
+            getByName(variant).kotlin.srcDir("src/display/kotlin")
+        }
     }
 
     compileOptions {
@@ -34,8 +63,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.webkit:webkit:1.18.0")
-    implementation("androidx.camera:camera-camera2:1.6.2")
-    implementation("androidx.camera:camera-lifecycle:1.6.2")
+    for (product in listOf("kiosk", "managed")) {
+        add("${product}Implementation", "androidx.camera:camera-camera2:1.6.2")
+        add("${product}Implementation", "androidx.camera:camera-lifecycle:1.6.2")
+    }
     implementation("com.google.android.material:material:1.13.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
 

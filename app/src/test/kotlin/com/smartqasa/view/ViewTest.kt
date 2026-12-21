@@ -54,7 +54,7 @@ class ViewTest {
         shadowOf(Looper.getMainLooper()).idleFor(2100, java.util.concurrent.TimeUnit.MILLISECONDS)
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
         assertEquals(1, content.childCount)
-        assertEquals(activity.findViewById<View>(R.id.swipeDashboard), content.getChildAt(0))
+        assertEquals(activity.findViewById<View>(R.id.dashboardRoot), content.getChildAt(0))
     }
 
     @Test fun systemAnimationPreferenceAndBackgroundingNeverLeaveBrandingInFrontOfSetup() {
@@ -80,60 +80,28 @@ class ViewTest {
     private fun manual(): MainActivity {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         return launch().apply {
-            tap(R.id.phone)
             tap(R.id.search)
             tap(R.id.manual)
         }
     }
 
-    @Test fun modeComesFirstWithNoConnectionControlsOrPermissions() {
+    @Test fun freshInstallGoesStraightToWelcomeAndBackNeverOffersAChooser() {
         val screen = launch()
-        assertNull(shadowOf(screen).lastRequestedPermission)
-        for (id in listOf(R.id.search, R.id.address, R.id.help,
-            R.id.open, R.id.homes, R.id.login, R.id.swipeDashboard)) {
-            assertNull(screen.findViewById<View>(id))
-        }
-        assertTrue(screen.findViewById<View>(R.id.phone).contentDescription.startsWith("Phone."))
-        assertTrue(screen.findViewById<View>(R.id.kiosk).contentDescription.startsWith("Kiosk."))
-        screen.tap(R.id.phone)
+        val state = androidx.lifecycle.ViewModelProvider(screen)[com.smartqasa.view.connection.SetupState::class.java]
+        assertEquals(Product.kiosk, state.mode?.kiosk)
         assertNotNull(screen.findViewById<View>(R.id.search))
+        assertNull(screen.findViewById<View>(R.id.phone))
+        assertNull(screen.findViewById<View>(R.id.kiosk))
         assertNull(shadowOf(screen).lastRequestedPermission)
         screen.onBackPressedDispatcher.onBackPressed()
-        assertTrue(screen.findViewById<View>(R.id.phone).isSelected)
+        assertTrue(screen.isFinishing)
         assertNull(store.read())
-    }
-
-    @Test fun kioskRequiresConsentAndNeverStartsDiscoveryOnDismissal() {
-        val screen = launch()
-        for (dismiss in listOf("cancel", "negative", "outside")) {
-            screen.tap(R.id.kiosk)
-            when (dismiss) {
-                "cancel" -> dialog().cancel()
-                "negative" -> dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
-                else -> dialog().dismiss()
-            }
-            shadowOf(Looper.getMainLooper()).idle()
-            assertNull(screen.findViewById<View>(R.id.search))
-            assertNull(store.read())
-            assertNull(shadowOf(screen).lastRequestedPermission)
-        }
-        screen.tap(R.id.kiosk)
-        dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertNotNull(screen.findViewById<View>(R.id.search))
-        assertNull(store.read())
-        assertEquals(0, screen.window.attributes.flags and LayoutParams.FLAG_KEEP_SCREEN_ON)
-        screen.tap(R.id.help)
-        assertFalse(dialog().getButton(DialogInterface.BUTTON_NEUTRAL).isShown)
-        dialog().dismiss()
-        screen.onBackPressedDispatcher.onBackPressed()
-        assertTrue(screen.findViewById<View>(R.id.kiosk).isSelected)
     }
 
     @Test fun phoneUsesTheWholeSafeAreaAndItsDrawerNeverOffersKiosk() {
         store.save(Configuration(home, DisplayMode()))
         val screen = launch()
-        val dashboard = screen.findViewById<SettingsSwipeLayout>(R.id.swipeDashboard)
+        val dashboard = screen.findViewById<android.widget.LinearLayout>(R.id.dashboardRoot)
         assertEquals(1, dashboard.childCount)
         assertEquals(android.view.ViewGroup.LayoutParams.MATCH_PARENT, dashboard.getChildAt(0).layoutParams.height)
         val bars = androidx.core.graphics.Insets.of(12, 60, 8, 30)
@@ -156,14 +124,12 @@ class ViewTest {
     }
 
     @Test fun newKioskOffersMotionOnceAndHonorsTapOnlyAndExistingTimer() {
+        org.junit.Assume.assumeTrue(Product.kiosk)
         val app = RuntimeEnvironment.getApplication()
         app.addFrontCamera()
         val tablet = app.getSharedPreferences("tablet", 0)
         fun enterKiosk(): MainActivity {
             val screen = launch()
-            screen.tap(R.id.kiosk)
-            dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            shadowOf(Looper.getMainLooper()).idle()
             val state = androidx.lifecycle.ViewModelProvider(screen)[com.smartqasa.view.connection.SetupState::class.java]
             state.result = Configuration(home, checkNotNull(state.mode))
             state.go(com.smartqasa.view.connection.Step.DONE)
@@ -323,7 +289,7 @@ class ViewTest {
         shadowOf(connectivity).setActiveNetworkInfo(null)
         store.save(Configuration(home, DisplayMode(kiosk = true, brightness = 40)))
         val screen = launch()
-        assertEquals(1, screen.findViewById<SettingsSwipeLayout>(R.id.swipeDashboard).childCount)
+        assertEquals(1, screen.findViewById<android.widget.LinearLayout>(R.id.dashboardRoot).childCount)
         assertEquals(screen.getString(R.string.offline), screen.findViewById<TextView>(R.id.problemTitle).text)
         assertEquals(0.4f, screen.window.attributes.screenBrightness)
         screen.findViewById<View>(R.id.retry).performClick()
@@ -340,16 +306,13 @@ class ViewTest {
         // Help returns to the active settings session.
         page.onBackPressedDispatcher.onBackPressed()
         page.findViewById<View>(R.id.kioskMode)!!.performClick()
-        page.findViewById<View>(R.id.exitKiosk)!!.performClick()
-        assertFalse(checkNotNull(store.read()).display.kiosk)
-        assertEquals(1, screen.findViewById<SettingsSwipeLayout>(R.id.swipeDashboard).childCount)
-        assertEquals(LayoutParams.BRIGHTNESS_OVERRIDE_NONE, screen.window.attributes.screenBrightness)
-        assertEquals(0, screen.window.attributes.flags and LayoutParams.FLAG_KEEP_SCREEN_ON)
+        assertNull(page.findViewById<View>(R.id.exitKiosk))
+        assertTrue(checkNotNull(store.read()).display.kiosk)
     }
 
     @Test fun phoneHelpOffersSeparateOfficialRecoveryPages() {
+        org.junit.Assume.assumeFalse(Product.kiosk)
         val screen = launch()
-        screen.tap(R.id.phone)
         screen.findViewById<View>(R.id.help).performClick()
         dialog().getButton(DialogInterface.BUTTON_NEUTRAL).performClick()
         shadowOf(Looper.getMainLooper()).idle()
@@ -364,7 +327,6 @@ class ViewTest {
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         val screen = launch()
         assertNull(shadowOf(screen).lastRequestedPermission)
-        screen.tap(R.id.phone)
         screen.findViewById<View>(R.id.search).performClick()
         val request = shadowOf(screen).lastRequestedPermission
         assertEquals(listOf(Manifest.permission.ACCESS_LOCAL_NETWORK), request.requestedPermissions.toList())

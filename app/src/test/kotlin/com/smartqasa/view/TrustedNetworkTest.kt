@@ -92,6 +92,10 @@ class TrustedNetworkTest {
             installId = "sealed-hook"))
         val screen = launch()
         screen.unlockSettings()
+        if (!Product.kiosk) {
+            assertNull(settingsPage().findViewById<android.view.View>(R.id.remoteSettings))
+            return
+        }
         chooseSetting(R.id.remoteSettings, R.id.localNetwork)
         screen.tap(R.id.mostSecure)
         screen.tap(R.id.next)
@@ -246,7 +250,6 @@ class TrustedNetworkTest {
     }
 
     private fun MainActivity.enterHttp(address: Dashboard = local) {
-        tap(R.id.phone)
         tap(R.id.manual)
         findViewById<EditText>(R.id.address).setText(address.url)
         tap(R.id.open)
@@ -292,7 +295,7 @@ class TrustedNetworkTest {
         MockWebServer().use { server ->
             server.start()
             server.enqueue(MockResponse.Builder().body("""{"access_token":"access","refresh_token":"refresh","expires_in":120}""").build())
-            server.enqueue(MockResponse.Builder().body("""{"version":"test","components":[]}""").build())
+            server.enqueue(MockResponse.Builder().body("""{"version":"test","components":["smartqasa_view"]}""").build())
             val screen = launch()
             screen.enterHttp(checkNotNull(Dashboard.forSetup("http://127.0.0.1:" + server.port)))
             val login = assertNotNull(screen.web(R.id.login))

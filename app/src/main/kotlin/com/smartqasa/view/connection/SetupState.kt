@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class Step {
-    MODE, WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, NAME, LOCAL, SECURITY, LINK, NETWORK,
+    WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, DASHBOARD, NAME, LOCAL, SECURITY, LINK, NETWORK,
     LOCATION, BACKGROUND, ADDRESSES, CONFIRM_LOCAL, DONE
 }
 
@@ -46,6 +46,7 @@ internal class SetupState : ViewModel() {
     var grant: Grant? = null
     var authOrigin: String? = null
     var installId: String? = null
+    var dashboardOnly = false
     var reports = true
     var remote: String? = null
     var homeRule: String? = null
@@ -63,9 +64,9 @@ internal class SetupState : ViewModel() {
     private var job: Job? = null
 
     fun start(existing: Configuration?, networkOnly: Boolean = false, signInAgain: Boolean = false,
-        locationOnly: Boolean = false) {
+        locationOnly: Boolean = false, kiosk: Boolean = com.smartqasa.view.Product.kiosk) {
         clear()
-        mode = existing?.display
+        mode = existing?.display ?: DisplayMode(kiosk = kiosk)
         if (existing != null) reports = existing.reports
         saved = existing
         networkEdit = networkOnly
@@ -93,8 +94,7 @@ internal class SetupState : ViewModel() {
             networkOnly && remote != null -> Step.LINK
             networkOnly -> Step.NETWORK
             signInAgain -> Step.LOGIN
-            existing != null -> Step.WELCOME
-            else -> Step.MODE
+            else -> Step.WELCOME
         })
     }
 
@@ -112,6 +112,7 @@ internal class SetupState : ViewModel() {
         grant = null
         authOrigin = null
         installId = null
+        dashboardOnly = false
         reports = true
         shareLocation = false
         locationEdit = false
@@ -142,6 +143,7 @@ internal class SetupState : ViewModel() {
     fun registered(registration: Registration, finish: (String?, String?) -> Unit) {
         val home = checkNotNull(site)
         check(!networkEdit && grant != null && registration.installId.isNotBlank())
+        dashboardOnly = false
         installId = registration.installId
         setupNetwork = null
         if (reauth) return finish(saved?.network, saved?.remote)

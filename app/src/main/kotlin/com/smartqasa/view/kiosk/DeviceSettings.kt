@@ -125,7 +125,7 @@ internal class DeviceSettings(
             contentDescription = context.getString(R.string.close)
             setOnClickListener { hideDrawer() }
         }, -1, -1)
-        // Always use the physical edge where the swipe started, including with RTL layouts.
+        // Keep the drawer on the physical right in all layout directions.
         @SuppressLint("RtlHardcoded")
         val physicalRight = Gravity.RIGHT
         overlay.addView(root, CoordinatorLayout.LayoutParams(-1, -1).apply {

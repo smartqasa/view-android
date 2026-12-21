@@ -5,9 +5,6 @@ import androidx.core.content.edit
 import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.Configuration
 
-internal data class UpdateReport(val latest: String, val available: Boolean, val status: String,
-    val channel: String, val automatic: Boolean, val remote: Boolean)
-
 internal class UpdateLog(context: Context) {
     private val prefs = context.getSharedPreferences("view_updates", Context.MODE_PRIVATE)
     val pending get() = prefs.getInt("session", -1)

@@ -4,6 +4,7 @@ import com.smartqasa.view.connection.ViewProtocol
 import com.smartqasa.view.connection.ViewError
 import com.smartqasa.view.connection.ViewFailure
 import android.os.SystemClock
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
@@ -40,6 +41,8 @@ internal data class CaptureRequest(val id: String, val receipt: String, val issu
 
 /** Receipts and capture claims share one sequence on this authenticated subscription. */
 internal class PushChannel(private val protocol: ViewProtocol,
+    private val eligible: () -> Boolean = { false },
+    private val refresh: () -> Unit = {},
     private val clock: () -> Long = SystemClock::elapsedRealtime) {
     private data class Pending(val event: JSONObject, val deadline: Long)
     private val pending = mutableMapOf<Int, Pending>()
@@ -48,6 +51,40 @@ internal class PushChannel(private val protocol: ViewProtocol,
     private val receipts = linkedSetOf<String>()
 
     init { require(protocol.subscription > 0) }
+
+    val supportsProtection get() = protocol.supportsProtection
+    private var reportId = 0
+    private var reportAck: CompletableDeferred<Boolean>? = null
+    private var grantUntil = 0L
+    private var protection: Pending? = null
+    private var accepted = false
+    val changing get() = protection != null
+
+    // The reader below is the only consumer of this socket. All sends and state
+    // transitions run on Main, even when sampling hardware off the main thread.
+    suspend fun report(fields: JSONObject) {
+        check(!changing && reportAck == null)
+        val ack = CompletableDeferred<Boolean>()
+        reportAck = ack
+        reportId = protocol.send("report", fields)
+        val granted = supportsProtection &&
+            fields.optJSONObject("status")?.opt("view_remote_kiosk_protection") == true
+        grantUntil = 0L
+        if (withTimeoutOrNull(12_000) { ack.await() } != true) throw ViewFailure(ViewError.UNAVAILABLE)
+        if (granted) grantUntil = clock() + 270_000
+    }
+
+    fun authorized(event: JSONObject): Boolean {
+        val action = protection ?: return false
+        return accepted && action.event === event && clock() < action.deadline && eligible()
+    }
+
+    fun finished() {
+        protection = null
+        accepted = false
+        grantUntil = 0L
+        refresh()
+    }
 
     private suspend fun receive(claim: Int? = null): JSONObject? {
         val deadline = pending.values.minOfOrNull { it.deadline }
@@ -71,12 +108,33 @@ internal class PushChannel(private val protocol: ViewProtocol,
                 if (receipts.size > 128) receipts.remove(receipts.first())
                 check(pending.size + confirmed.size < 16)
                 val entry = Pending(event, clock() + 10_000)
-                pending[protocol.send("confirm", JSONObject().put("confirm_id", receipt))] = entry
+                val fields = JSONObject().put("confirm_id", receipt)
+                if (ProtectionCommand.matches(event)) {
+                    val action = ProtectionCommand.parse(event)
+                    if (!supportsProtection || changing) return null
+                    if (action == null || clock() >= grantUntil || !eligible() || !seen.add(action.id)) {
+                        refresh()
+                        return null
+                    }
+                    if (seen.size > 128) seen.remove(seen.first())
+                    fields.put("request_id", action.id).put("value", action.value)
+                    protection = entry
+                }
+                pending[protocol.send("confirm", fields)] = entry
             }
             "result" -> {
+                if (id == reportId && reportAck != null) {
+                    val ack = reportAck
+                    reportAck = null
+                    ack?.complete(packet.opt("success") == true)
+                    return null
+                }
                 if (id == claim) return packet
                 val entry = pending.remove(id) ?: return null
-                if (packet.opt("success") == true && clock() < entry.deadline) confirmed.addLast(entry.event)
+                if (packet.opt("success") == true && clock() < entry.deadline) {
+                    if (entry === protection) accepted = true
+                    confirmed.addLast(entry.event)
+                } else if (entry === protection) finished()
             }
         }
         return null

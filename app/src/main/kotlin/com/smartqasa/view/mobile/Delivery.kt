@@ -111,13 +111,16 @@ internal object Delivery {
                 val session = Session.forDelivery(routes, saved, site) { current() }
                 try {
                     session.withDevice(routes.app, subscribe = true) { protocol ->
-                        val push = PushChannel(protocol)
+                        val push = PushChannel(protocol, eligible = {
+                            session.checkRoute()
+                            client?.eligible(current()) == true
+                        }, refresh = { client?.refreshStatus() })
                         backoff = 2_000L
-                        client?.refreshStatus()
                         session.checkRoute()
                         connected = saved.deliveryEnabled
                         if (connected) service?.state(true)
                         coroutineScope {
+                            val reports = client?.let { launch { it.report(session, push, ::current) } }
                             // Also close an idle subscription if Android stops exposing the SSID.
                             val watch = launch {
                                 while (isActive) {
@@ -130,6 +133,15 @@ internal object Delivery {
                                     val event = push.nextConfirmed()
                                     session.checkRoute()
                                     val live = current()
+                                    if (ProtectionCommand.matches(event)) {
+                                        try {
+                                            if (client != null && push.authorized(event))
+                                                client.protect(event, live, session, push)
+                                        } finally {
+                                            push.finished()
+                                        }
+                                        continue
+                                    }
                                     val notify = options.permitted()
                                     when (live.destination(event, client != null,
                                         notify && options.enabled(live, "messages"),
@@ -142,6 +154,7 @@ internal object Delivery {
                                     }
                                 }
                             } finally {
+                                reports?.cancel()
                                 watch.cancel()
                             }
                         }

@@ -20,15 +20,6 @@ internal fun AppCompatActivity.confirmDiscard(discard: () -> Unit) {
         .show().inControls(this)
 }
 
-fun AppCompatActivity.confirmKiosk(accept: () -> Unit) {
-    MaterialAlertDialogBuilder(this)
-        .setTitle(R.string.confirm_kiosk)
-        .setMessage(R.string.confirm_detail)
-        .setNegativeButton(R.string.go_back, null)
-        .setPositiveButton(R.string.confirm_yes) { _, _ -> accept() }
-        .show()
-}
-
 /** Settings edits stay on the saved origin. A different server requires fresh authentication. */
 class SetupForm(private val activity: AppCompatActivity) {
     fun path(saved: Configuration, apply: (Configuration) -> Unit) {

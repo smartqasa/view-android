@@ -98,9 +98,11 @@
     <string name="lock_task">Kiosk protection</string>
     <string name="turn_protection_on">Turn on Kiosk protection?</string>
     <string name="turn_protection_off">Turn off Kiosk protection?</string>
-    <string name="lock_confirm">This restricts the tablet to View and blocks notifications, Quick Settings and Android navigation. Other allowed apps will be unavailable until you turn protection off.\n\nKeep your recovery code in a safe place. To turn protection off, swipe left from the right edge, enter your PIN and open Kiosk protection. This works offline.</string>
+    <string name="lock_confirm">This restricts the tablet to View and blocks notifications, Quick Settings and Android navigation. Other allowed apps will be unavailable until you turn protection off.\n\nKeep your recovery code in a safe place. To turn protection off, press Back or tap the top left corner five times, enter your PIN and open Kiosk protection. This works offline.</string>
     <string name="protection_stop_info">Restore Android controls and the previous app policy. Your Kiosk dashboard and PIN will stay in place.</string>
     <string name="lock_required">Set a PIN before turning on protection.</string>
+    <string name="previous_session">End previous session</string>
+    <string name="previous_session_detail">Use your PIN to release the previous View session. The administrator’s Android policies will stay in place.</string>
     <string name="lock_denied">Unavailable. View must be the tablet’s device owner on Android 9 or later. Your PIN protects View settings only.</string>
     <string name="lock_external">Android is locked outside this View session. Ask the tablet administrator for help.</string>
     <string name="protection_pinned">Exit Android screen pinning first. Screen pinning does not secure the tablet.</string>
@@ -118,4 +120,9 @@
     <string name="owner_recovery_info">Let this managed tablet reopen View in Kiosk after a restart, update or crash. Android may delay recovery until after unlock. Keep your administrator’s recovery method available.</string>
     <string name="enable_option">Turn on</string>
     <string name="disable_option">Turn off</string>
+    <string name="remote_protection">Remote Kiosk protection</string>
+    <string name="remote_protection_pin">Set a PIN and check Kiosk protection on this managed tablet first.</string>
+    <string name="remote_protection_status">Turn on device status sharing first.</string>
+    <string name="remote_protection_summary">Let home administrators lock or unlock this tablet from Home Assistant.</string>
+    <string name="remote_protection_explain">An administrator of this home can turn Kiosk protection on or off while View Kiosk is open, including during the screensaver. Turning it off restores access to Android. Your PIN stays on this tablet and works offline. Local HTTP traffic is unencrypted.</string>
 </resources>

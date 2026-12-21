@@ -105,6 +105,26 @@ class DashboardSurfaceTest {
         }
     }
 
+    @Test fun resumeAfterAndroidDialogRearmsOfflineCheckWithoutDuplicatingIt() = with(Page()) {
+        want = false
+        observer.refresh()
+        advance(30)
+        observer.stop()
+        permitted = false
+        observer.resume()
+        state = "offline"
+        advance(5_000)
+        assertEquals(0, failures)
+        permitted = true
+        observer.resume()
+        repeat(4) {
+            advance(900)
+            observer.resume()
+        }
+        assertEquals(1, failures)
+        observer.stop()
+    }
+
     @Test fun unavailableSaversStayNativeAndForeignDocumentsReceiveNothing() {
         with(Page()) {
             address = "https://other.example.org/"

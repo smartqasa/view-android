@@ -23,12 +23,11 @@
     <string name="notifications_summary">Home alerts and Find my phone</string>
     <string name="remote_settings">Remote administration</string>
     <string name="remote_summary">Allow Home Assistant to control this device</string>
-    <string name="updates_summary">Check, install or allow remote updates</string>
     <string name="help_privacy">Help and privacy</string>
     <string name="help_summary">Sign-in help and privacy policy</string>
     <string name="help_reset_summary">Sign-in help, privacy policy and local data</string>
     <string name="return_summary">Open the saved dashboard again</string>
-    <string name="launcher_section">Home app and display mode</string>
+    <string name="launcher_section">Home app</string>
     <string name="idle_section">When the screen is idle</string>
     <string name="saver_preview">Preview</string>
     <string name="saver_content">Appearance</string>
@@ -40,8 +39,6 @@
     <string name="remote_display_summary">Control the screen, brightness and idle timer.</string>
     <string name="remote_audio_summary">Adjust sound levels from Home Assistant.</string>
     <string name="maintenance_summary">Review access to restart View and clear its cache.</string>
-    <string name="overnight_summary">Install updates between 2 and 5 AM.</string>
-    <string name="remote_updates_summary">Let Home Assistant install signed View updates.</string>
     <string name="motion_summary">Use the front camera while the screensaver is visible.</string>
     <string name="no_front_camera">No front camera. Tap the screen to wake it.</string>
     <string name="motion_idle_off">Choose a start time to enable motion wake.</string>

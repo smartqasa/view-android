@@ -6,14 +6,14 @@
 
 ## Connect a home
 
-1. Choose **Phone** for regular browsing or **Kiosk** for a dedicated display. Kiosk asks for confirmation. **Go back** cancels without starting setup.
+1. Install **SmartQasa View** for a personal screen or **SmartQasa View Kiosk** for a dedicated display. The installed product fixes the configuration. Both Play apps work on an ordinary device. Only the separate [managed Kiosk build](docs/provisioning.md) supports QR enrollment, full Android restrictions and the managed APK updater.
 2. Tap **Connect to my Home Assistant server**. Allow nearby access when Android asks. Check the server name and address in the discovery sheet and tap **Connect**. You can also choose **Enter address manually** and paste an address with a dashboard path. An external HTTPS address can be your own domain or a Home Assistant Link URL.
 3. For local HTTP, review the unencrypted connection warning. Sign in on Home Assistant’s page. If the network changes during sign-in or registration, verify the address and restart sign-in.
-4. Name the device. Tap **Register and share status**, or clear **Share device status with this home** and tap **Register device**. New connections require the **SmartQasa View 0.3.0 or later** integration in Home Assistant. On an existing signed-in device, choose **Register device** from the View drawer to switch over. A failure leaves your previous home saved.
+4. If the home uses **SmartQasa View 0.3.0 or later**, name the device and choose **Register and share status** or uncheck sharing and choose **Register device**. A failed registration needs attention before continuing. If the signed-in server has no View integration, continue with just the dashboard. Device reporting, remote controls and alerts need registration. You can add it later in **View settings**.
 5. For a local server, **Local by default** confirms the local connection. If Home Assistant offers an HTTPS Link address, you can check it and opt in here. Tap **Got it** to continue. No Link subscription or second sign-in is required for local access.
-6. Choose **Share my location** or **Do not share my location**. Sharing can power automations. Android first asks for foreground location, then you can choose whether to allow background updates. This is separate from status reports and Wi-Fi recognition. See [location for automations](docs/mobile-app.md#location-for-automations).
+6. For registered devices, choose **Share my location** or **Do not share my location**. Sharing can power automations. Android first asks for foreground location, then you can choose whether to allow background updates. This is separate from status reports and Wi-Fi recognition. See [location for automations](docs/mobile-app.md#location-for-automations).
 7. For HTTP, choose a [connection security level](#local-http). **Most secure** asks for your home network. Check or edit the suggested Wi-Fi name and tap **Next**. HTTPS skips these screens.
-8. When your dashboard opens, choose whether to allow home notifications. Android may ask for permission. Declining leaves the dashboard available. You can change this later in **View settings → Notifications**.
+8. On a registered device, when your dashboard opens, choose whether to allow home notifications. Android may ask for permission. Declining leaves the dashboard available. You can change this later in **View settings → Notifications**.
 
 The next launch opens the saved dashboard. Use **View settings → Dashboard settings → Dashboard path** to choose a different route. Use **Connect to another address** for a new server or a changed remote URL. View keeps one active home.
 
@@ -24,7 +24,7 @@ Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the 
 - **Most secure (recommended)** limits HTTP to the home network you choose. Confirm the prefilled Wi-Fi name or enter its exact spelling. You can also choose Ethernet or VPN when connected. Android needs precise location access while View is open to identify Wi-Fi. Choosing Ethernet trusts any wired connection. Choosing VPN trusts any active VPN. Away from home, View opens the same dashboard path through your approved HTTPS Link or waits for the selected network. A matching network name cannot verify the server’s identity.
 - **Less secure** tries your local HTTP address on any network without checking the Wi-Fi name. Another network could have a different server at that same address. Only select **Allow HTTP on any network** if you accept that risk. This choice does not make a local address reachable from the internet.
 
-Change your choice in **View settings → Connection security** on a phone or **Back → Connection security** in Kiosk mode. Upgrading a saved HTTP connection may prompt you to choose a level once, especially if you previously allowed any network. Your sign-in, device registration and reporting choice stay saved.
+Change your choice in **View settings → Connection security** on a phone or **Back → Connection security** in View Kiosk. Upgrading a saved HTTP connection may prompt you to choose a level once, especially if you previously allowed any network. Your sign-in, device registration and reporting choice stay saved.
 
 ### Find a registered home’s local address
 
@@ -42,16 +42,15 @@ The [bundled privacy policy](app/src/main/res/raw/privacy_policy.html) describes
 
 View follows your device’s light or dark setting and uses SmartQasa Dash’s default colors. Your Home Assistant dashboard keeps its own theme.
 
-| Mode | Controls |
-| --- | --- |
-| **Phone** | Swipe left from the middle of the right edge to open settings, reload the page or return to the saved dashboard. Sign-in help is under **Help & privacy**. Android Back follows page history and exits at the beginning. Tap an outside HTTPS link to confirm opening it in another app. |
-| **Kiosk** | Full screen with optional keep-awake and window brightness. Swipe left from the middle of the right edge or press Android **Back**, then open **Kiosk protection → Exit to phone mode**. These controls work offline. |
+Open the Home Assistant sidebar and tap **View settings**. On administrator accounts **Settings → Companion app** also works. This uses the Home Assistant app interface and works on a standard dashboard without SmartQasa components. When Dash hides the sidebar, use **More → View settings** if the site allows More. View respects a hidden sidebar. Earlier or changed frontends may show the original **App settings** label.
 
-**Set the kiosk PIN before leaving a tablet unattended.** Swipe left from the right edge, choose a 4–10 digit PIN and save the recovery code. Restricting other apps requires Android managed lock task. Use a dedicated, non-admin Home Assistant account. Both modes share the same signed-in session. Exiting Kiosk keeps your sign-in. Choose Kiosk during initial setup. Phone settings do not offer a mode switch. Sign out before sharing a device. In phone settings, **Clear local data** resets the app after confirmation. It cannot revoke a server session.
+- **View** keeps Android navigation visible. If the dashboard hides both menus, press and hold the app icon on a launcher that supports shortcuts, then choose **View settings**.
+- **View Kiosk** fills the screen. Press Android **Back** to enter settings locally. When protected you can also tap the top-left corner five times. Set a 4–10 digit PIN and keep the recovery code private. A PIN protects access to settings. The separate **Kiosk protection** switch in a managed installation restricts Android itself. See [tablet setup](docs/tablets.md).
+- **Offline**, use the local settings button or **Retry now**. View reconnects automatically. Screen Off and the idle screen keep priority over the reconnect screen.
 
 ### Assist and device status
 
-In Phone or Kiosk mode, tap the **Assist** microphone between **Media** and **More** in the bottom dock of a compatible SmartQasa Dash dashboard. A Home Assistant dashboard’s Assist action also opens View’s native dialog. View never adds a floating shortcut, even on dashboards without a dock microphone.
+In either product, tap the **Assist** microphone between **Media** and **More** in the bottom dock of a compatible SmartQasa Dash dashboard. A Home Assistant dashboard’s Assist action also opens View’s native dialog. View never adds a floating shortcut, even on dashboards without a dock microphone.
 
 Type a question or choose **Tap to talk**. Allow microphone access only if you want voice. Use **Stop listening** to finish or **Cancel** to stop the active request. Your home’s preferred Assist pipeline controls speech processing, actions and responses unless the dashboard specifies a pipeline. A pipeline may use a cloud provider chosen by the owner.
 
@@ -59,7 +58,7 @@ A registered device can report battery, charging, screen activity, display mode 
 
 ### Device settings
 
-Swipe left from the middle of the right edge to open the **View settings** drawer. In Kiosk you can also use Android **Back**. Kiosk requires the PIN or recovery code before showing the drawer. Each category opens full screen. Back returns to the drawer, then closes it. You can also swipe the drawer right or tap outside it.
+Open **View settings** to reload the dashboard or change a setting. Kiosk requires the PIN or recovery code before showing the drawer. Each category opens full screen. Back returns to the drawer, then closes it. You can also swipe the drawer right or tap outside it.
 
 The default Kiosk screensaver starts after five idle minutes. Compatible Pro Dash homes show their clock, weather and dedication in the signed-in dashboard. View keeps a local clock for other dashboards and outages. A personal picture takes priority. Tap once to wake. Motion wake needs your consent and front camera permission.
 
@@ -69,9 +68,9 @@ Choose **Device settings** for volume and optional location sharing, **Notificat
 
 **Remote controls, home notifications and Find my phone are off by default.** Choose them separately on the device. Use the native SmartQasa View device in Home Assistant to manage a Kiosk, send an alert or ring a phone. Each installation registers directly. The app leaves old Mobile App entries and automations alone.
 
-On a local HTTP home, swipe left from the right edge, unlock Kiosk and open **Remote administration**. If asked, choose **Connection security → Most secure**, confirm your trusted home network and tap **Next**. Turn on **Local HTTP access**, check the server and network, then enable each feature you want. This setting also appears under **Notifications** and, on supported managed tablets, **View updates**. It applies to features already enabled for this home. HTTP is unencrypted. Someone on the network could read credentials or change commands. A Wi-Fi name can be copied. Only choose Ethernet or VPN if you trust every connection of that kind.
+On a local HTTP home, open **View settings**, unlock Kiosk and choose **Remote administration**. If asked, choose **Connection security → Most secure**, confirm your trusted home network and tap **Next**. Turn on **Local HTTP access**, check the server and network, then enable each feature you want. This setting also appears under **Notifications** and, on supported managed tablets, **View updates**. It applies to features already enabled for this home. HTTP is unencrypted. Someone on the network could read credentials or change commands. A Wi-Fi name can be copied. Only choose Ethernet or VPN if you trust every connection of that kind.
 
-Remote volume, display, maintenance, [dashboard capture](docs/mobile-app.md#optional-kiosk-dashboard-capture) and managed updates are Kiosk-only. Leaving Kiosk clears those permissions. Each needs a new opt-in if you return. Capture requires a compatible SmartQasa View integration and device status sharing.
+Remote volume, display, maintenance, [dashboard capture](docs/mobile-app.md#optional-kiosk-dashboard-capture) and managed updates are Kiosk-only. Managed **Remote Kiosk protection** also needs its own local permission, a PIN, device status sharing and a compatible home with View 0.3.1 or later. Capture requires a compatible SmartQasa View integration and device status sharing.
 
 Settings commands need View’s dashboard in the foreground. Notifications and Find my phone use a visible background service with Android notification permission. For local Wi-Fi delivery while View is in the background, Android must let View read the exact network name. See [notification setup](docs/mobile-app.md#alerts). With only HTTP and no local grant, ordinary messages work while the dashboard is open. Find my phone can leave alarm volume at maximum.
 
@@ -83,9 +82,9 @@ Local commands and alerts can work without internet or Link. Away from home View
 
 ### Make View the Home app
 
-With **Kiosk** configured, use **View settings → Kiosk protection → Use View as Home app** and confirm in Android. Installing View or choosing the kiosk display mode alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
+With **Kiosk** configured, use **View settings → Kiosk protection → Use View as Home app** and confirm in Android. Installing View Kiosk alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
 
-To switch back, open **View settings → Kiosk protection → Change Home app** and choose your usual launcher. **Exit to phone mode** also guides you through this if View is still Home. Cancel to keep your current selection. Device settings provide a separate route under **Apps → Default apps → Home app**. See [recovery and managed tablets](docs/tablets.md).
+To switch back, open **View settings → Kiosk protection → Change Home app** and choose your usual launcher. This changes only Android’s launcher.
 
 ### Enroll a dedicated device
 
@@ -110,10 +109,10 @@ Use Android Studio with JDK 21 or 25, Android SDK Platform 37.0, Build-Tools 36.
 Open this repository’s root in Studio, sync Gradle, select **app** and run on a virtual device. For a command-line build, set `JAVA_HOME` to your JDK and `ANDROID_HOME` to your SDK. Studio also recognizes the local SDK path in its generated `local.properties`.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest :provisioning:test :app:lintDebug :app:assembleDebug
+./gradlew :core:test :provisioning:test :app:testPersonalDebugUnitTest :app:testKioskDebugUnitTest :app:testManagedDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`. The debug APK is in `app/build/outputs/apk/debug/`. No server credentials, cloud accounts or release keys are required to build. GitHub Actions runs the same checks on main and on pull requests. It does not publish an APK or deploy anything.
+On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`. Debug APKs are in `app/build/outputs/apk/<product>/debug/`. See the [build and upgrade matrix](docs/development.md#android-products). No server credentials, cloud accounts or release keys are required to build. GitHub Actions runs the same checks on main and on pull requests. It does not publish an APK or deploy anything.
 
 ## How it fits together
 

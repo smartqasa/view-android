@@ -1,6 +1,6 @@
-# Enroll View as Android Device Owner
+# Enroll managed View Kiosk as Android Device Owner
 
-Use this installer workflow for authorized, dedicated tablets. For a phone or a tablet that only needs full-screen browsing, install View normally. A PIN, the Home role, accessibility access or activating a device administrator alone cannot give View ownership.
+Use this installer workflow only with the **managed** View Kiosk APK on authorized dedicated tablets. Neither Play app supports QR provisioning. For a phone or a tablet that only needs full-screen browsing, install View or View Kiosk normally from Play. A PIN, the Home role, accessibility access or activating a device administrator alone cannot give View ownership.
 
 ## Before you start
 
@@ -32,7 +32,7 @@ Open the matching **View-Enrollment-…html** in `provisioning/build/qr/` and pr
 
 1. At the initial Android welcome screen, [tap the same spot six times](https://developers.google.com/android/management/provision-device#qr_code_method). Scan the verified card. Connect to Wi-Fi when prompted.
 2. Check the management disclosures and app identity. Continue only if View is the expected administrator for this dedicated device. Android downloads, checks and installs View. Follow the setup prompts. Stop if you see a different app, checksum error or unexpected reset request.
-3. Open View. Choose **Kiosk**, confirm and connect to Home Assistant normally. Assign a recognizable device name.
+3. Open **SmartQasa View Kiosk** and connect to Home Assistant normally. Assign a recognizable device name.
 4. Use **Back → Device settings**. Under **Device management**, verify **Device owner** reads **SmartQasa View**. The row appears only when Android reports both active administration and device ownership. A missing row means View cannot issue owner-only commands.
 5. If needed, separately allow **Remote maintenance** and use the [Home Assistant maintenance script](../home-assistant/README.md#add-the-three-maintenance-controls). Reboot needs a secure command connection and an authorized owner. A successful request alone does not prove a completed boot. Configure [managed updates](updates.md) independently.
 6. Test [offline recovery](tablets.md#return-to-the-normal-launcher-offline) before enabling Kiosk protection. Choose Home and restart recovery separately if desired. View's callbacks never switch launchers, lock down the tablet, grant sensor access or enable remote commands.
@@ -43,14 +43,14 @@ The protected `ViewAdmin` receiver and setup activity use `android.permission.BI
 
 ## Isolated development checks
 
-Run `./gradlew :provisioning:test :app:testDebugUnitTest :provisioning:labQr`. The lab task verifies a local debug APK and creates **View-Emulator-Only** files. They point exclusively to `http://127.0.0.1:18481/view.apk` on the emulator. They cannot enroll a customer tablet. No server is started. For a camera test, serve just the tested APK on host loopback at that path, reverse only that port on the disposable emulator, and supply the QR to the virtual camera. Verify the decoded fields and downloaded checksum, then remove the reverse and stop the server.
+Run `./gradlew :provisioning:test :app:testManagedDebugUnitTest :provisioning:labQr`. The lab task verifies a local debug APK and creates **View-Emulator-Only** files. They point exclusively to `http://127.0.0.1:18481/view.apk` on the emulator. They cannot enroll a customer tablet. No server is started. For a camera test, serve just the tested APK on host loopback at that path, reverse only that port on the disposable emulator, and supply the QR to the virtual camera. Verify the decoded fields and downloaded checksum, then remove the reverse and stop the server.
 
 Some emulator images ship without the setup wizard. On such an image, scanning and download verification can be tested separately from ownership. Use [Android's development procedure](https://developer.android.com/work/dpc/dedicated-devices/cookbook) **only on an empty disposable emulator with no accounts or owner**. Check the AVD name and serial. Replace `emulator-PORT` in each command. Never run the owner command on a personal or in-service device.
 
 ```sh
 adb -s emulator-PORT emu avd name
 adb -s emulator-PORT shell dpm list-owners
-adb -s emulator-PORT install app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-PORT install app/build/outputs/apk/managed/debug/app-managed-debug.apk
 adb -s emulator-PORT shell dpm set-device-owner com.smartqasa.view/.mobile.ViewAdmin
 adb -s emulator-PORT shell dpm list-owners
 ```
@@ -58,8 +58,8 @@ adb -s emulator-PORT shell dpm list-owners
 Require `com.smartqasa.view/.mobile.ViewAdmin` and `DeviceOwner` in Android's result. Before connecting a home or changing any settings, run the read-only Android acceptance check on that same disposable emulator.
 
 ```sh
-./gradlew :app:assembleDebugAndroidTest
-adb -s emulator-PORT install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+./gradlew :app:assembleManagedDebugAndroidTest
+adb -s emulator-PORT install -t app/build/outputs/apk/androidTest/managed/debug/app-managed-debug-androidTest.apk
 adb -s emulator-PORT shell am instrument -w -e expectedOwner true com.smartqasa.view.test/androidx.test.runner.AndroidJUnitRunner
 ```
 

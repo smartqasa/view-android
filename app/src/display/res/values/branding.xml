@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">SmartQasa View Kiosk</string>
+    <string name="welcome">SmartQasa View Kiosk</string>
+    <string name="welcome_info">Connect this dedicated display to Home Assistant. You can use it without provisioning. Set a PIN in settings to protect access to View Kiosk.</string>
+</resources>

@@ -1,6 +1,5 @@
 package com.smartqasa.view.mobile
 
-import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -9,13 +8,10 @@ import com.smartqasa.view.Configuration
 import com.smartqasa.view.kiosk.Sound
 import org.json.JSONObject
 
-/** Android assigns this receiver during managed setup. View never claims ownership itself. */
-class ViewAdmin : DeviceAdminReceiver()
-
 internal class ManagedDevice(private val context: Context) {
     private val manager = context.getSystemService(DevicePolicyManager::class.java)
-    private val admin = ComponentName(context, ViewAdmin::class.java)
-    fun isOwner() = manager != null && manager.isDeviceOwnerApp(context.packageName) && manager.isAdminActive(admin)
+    private val admin = ComponentName(context, "com.smartqasa.view.mobile.ViewAdmin")
+    fun isOwner() = com.smartqasa.view.Product.managed && manager != null && manager.isDeviceOwnerApp(context.packageName) && manager.isAdminActive(admin)
     fun canReboot() = isOwner()
     fun requestReboot(): Outcome {
         if (!canReboot()) return Outcome.UNSUPPORTED

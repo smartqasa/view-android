@@ -34,8 +34,8 @@ import com.smartqasa.view.mobile.AlertService
 import com.smartqasa.view.mobile.LocationSharing
 import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.mobile.Outcome
-import com.smartqasa.view.updates.Updates
-import com.smartqasa.view.updates.updateRows
+import com.smartqasa.view.Product
+import com.smartqasa.view.updates.Distribution
 
 /** Nested settings and PIN dialogs must never outlive the current controls session. */
 internal fun <T : Dialog> T.inControls(host: AppCompatActivity, onClose: () -> Unit = {}): T {
@@ -144,6 +144,13 @@ internal class Controls(
             val saved = read() ?: return@DeviceSettings
             val mode = saved.display
             val registered = saved.registered
+            if (kiosk != Product.kiosk) {
+                val info = if (kiosk) R.string.legacy_display else R.string.legacy_personal
+                link(R.string.previous_configuration, info, R.drawable.ic_information, R.id.legacyProfile) {
+                    MaterialAlertDialogBuilder(activity).setTitle(R.string.previous_configuration)
+                        .setMessage(info).setPositiveButton(R.string.close, null).show().inControls(activity)
+                }
+            }
             if (!registered && !saved.credential.isNullOrBlank()) {
                 link(R.string.register_device, R.string.view_register_hint, R.drawable.ic_server, R.id.registerView) {
                     close()
@@ -163,7 +170,7 @@ internal class Controls(
                         }
                 }
             }
-            if (!kiosk) category(R.string.dashboard_settings, R.string.dashboard_summary,
+            if (!kiosk || !protection.locked) category(R.string.dashboard_settings, R.string.dashboard_summary,
                 R.drawable.ic_server, R.id.dashboardSettings) {
                 section(R.string.home_server)
                 addressRow(R.string.change_server, saved.dashboard.origin, R.id.changeServer) {
@@ -173,7 +180,7 @@ internal class Controls(
                 addressRow(R.string.dashboard_path, saved.dashboard.path, R.id.dashboardPath) {
                     form.path(saved) { save(it); refresh() }
                 }
-                if (registered) statusRows(saved)
+                if (registered && !kiosk) statusRows(saved)
             }
             if (saved.canEditConnection) link(R.string.connection_security, R.string.connection_summary,
                 R.drawable.ic_connection, R.id.editNetwork) {
@@ -238,17 +245,14 @@ internal class Controls(
             },
                 R.drawable.ic_kiosk, R.id.kioskMode) {
                 protection.settings(this)
-                toggleRow(R.string.recovery, protection.recovery, detail = R.string.recovery_summary) {
+                if (Product.kiosk) toggleRow(R.string.recovery, protection.recovery, detail = R.string.recovery_summary) {
                     protection.chooseRecovery()
                 }
+                if (!Product.kiosk) return@category
                 section(R.string.launcher_section)
                 row(if (homeApp.isCurrent()) R.string.change_home else R.string.use_home, id = R.id.homeApp) {
                     if (protection.locked) activity.note(R.string.stop_first)
                     else { close(); homeApp.choose() }
-                }
-                row(R.string.exit_kiosk, id = R.id.exitKiosk) {
-                    if (protection.locked) activity.note(R.string.stop_first)
-                    else { close(); homeApp.requestExit() }
                 }
             }
             category(R.string.messages_section, R.string.notifications_summary, R.drawable.ic_bell, R.id.messageSettings) {
@@ -265,11 +269,36 @@ internal class Controls(
                     toggle(saved, "find")
                 }
             }
-            if (kiosk) category(R.string.remote_settings, R.string.remote_summary, R.drawable.ic_remote, R.id.remoteSettings) {
+            if (kiosk && Product.kiosk) category(R.string.remote_settings, R.string.remote_summary, R.drawable.ic_remote, R.id.remoteSettings) {
                 localRows(saved, R.id.remoteSettings)
                 section(R.string.remote_section)
                 toggleRow(R.string.remote_display, saved.remoteDisplay, R.id.remoteDisplay, R.string.remote_display_summary) { remote(saved, false) }
                 toggleRow(R.string.remote_audio, saved.remoteAudio, R.id.remoteAudio, R.string.remote_audio_summary) { remote(saved, true) }
+                if (Product.managed) {
+                    val ready = protection.lock.remoteReady
+                    val reason = when {
+                        !protection.lock.owned -> R.string.lock_denied
+                        !ready -> R.string.remote_protection_pin
+                        !saved.reports -> R.string.remote_protection_status
+                        else -> R.string.remote_protection_summary
+                    }
+                    toggleRow(R.string.remote_protection, saved.remoteProtection, R.id.remoteProtection, reason,
+                        enabled = saved.remoteProtection || ready && saved.reports && registered) {
+                        if (saved.remoteProtection) {
+                            save(saved.copy(remoteProtection = false))
+                            refresh()
+                        } else withAccess(saved, R.id.remoteSettings) { home ->
+                            activity.confirm(R.string.remote_protection, R.string.remote_protection_explain,
+                                R.string.enable_option) {
+                                val live = read() ?: return@confirm
+                                if (page?.isShowing == true && home.sameDelivery(live) && live.reports &&
+                                    live.deliveryEnabled && protection.lock.remoteReady)
+                                    save(live.copy(remoteProtection = true))
+                                page?.refresh()
+                            }
+                        }
+                    }
+                }
                 toggleRow(R.string.dashboard_capture, saved.capture, R.id.dashboardCapture, R.string.capture_summary) {
                     if (saved.capture) {
                         save(saved.copy(capture = false))
@@ -298,13 +327,10 @@ internal class Controls(
                     if (saved.commands) maintenance() else withAccess(saved, R.id.remoteSettings) { maintenance() }
                 }
             }
-            if (Updates.supported(activity, saved)) category(R.string.update_title, R.string.updates_summary,
-                R.drawable.ic_update, R.id.viewUpdates) {
-                localRows(saved, R.id.viewUpdates)
-                updateRows(activity, saved, { next -> withAccess(saved, R.id.viewUpdates, next) }) {
-                    save(it)
-                    refresh()
-                }
+            Distribution.settings(this, activity, saved, { localRows(saved, R.id.viewUpdates) },
+                { next -> withAccess(saved, R.id.viewUpdates, next) }) {
+                save(it)
+                refresh()
             }
             category(R.string.help_privacy, if (kiosk) R.string.help_summary else R.string.help_reset_summary,
                 R.drawable.ic_information, R.id.helpPrivacy) {
@@ -312,7 +338,7 @@ internal class Controls(
                 row(R.string.privacy_policy, id = R.id.privacyPolicy) { activity.showPrivacyPolicy() }
                 if (!kiosk) row(R.string.clear_data, id = R.id.clear) { form.confirmReset() }
             }
-            if (!kiosk) link(R.string.reload, R.string.reload_summary, R.drawable.ic_refresh, R.id.reload) {
+            link(R.string.reload, R.string.reload_summary, R.drawable.ic_refresh, R.id.reload) {
                 close()
                 reload()
             }
@@ -594,7 +620,7 @@ internal class Controls(
                 label(R.string.default_art) to { screen.picture(null) { refresh() } },
             ))
         }
-        row(R.string.wallpaper) {
+        if (Product.kiosk) row(R.string.wallpaper) {
             activity.menu(R.string.wallpaper, listOf(
                 R.string.wallpaper_home to WallpaperManager.FLAG_SYSTEM,
                 R.string.wallpaper_lock to WallpaperManager.FLAG_LOCK,

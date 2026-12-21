@@ -24,5 +24,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Check release channels and Home Assistant blueprints and examples
         run: /usr/bin/python3 home-assistant/check_examples.py
-      - name: Run tests, lint, build the test APKs and verify a lab QR
-        run: ./gradlew :core:test :app:testDebugUnitTest :provisioning:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :provisioning:labQr --stacktrace
+      - name: Test and lint the three products
+        run: >-
+          ./gradlew :core:test :provisioning:test
+          :app:testPersonalDebugUnitTest :app:testKioskDebugUnitTest :app:testManagedDebugUnitTest
+          :app:lintPersonalDebug :app:lintKioskDebug :app:lintManagedDebug --stacktrace
+      - name: Build both Play bundles and verify the managed-only emulator QR
+        run: >-
+          ./gradlew :app:bundlePersonalRelease :app:bundleKioskRelease
+          :app:assembleManagedRelease :app:assembleManagedDebugAndroidTest
+          :app:assemblePersonalDebugAndroidTest :app:assembleKioskDebugAndroidTest
+          :provisioning:labQr --stacktrace

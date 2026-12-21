@@ -1,7 +1,6 @@
 package com.smartqasa.view.kiosk
 
 import android.Manifest
-import android.app.WallpaperManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -24,7 +23,6 @@ import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.createBitmap
 import androidx.core.view.children
 import androidx.lifecycle.lifecycleScope
@@ -65,7 +63,7 @@ internal class KioskScreen(
     // Some Android images advertise a front camera even when none is connected.
     // Reading the lens direction does not open the camera or start analysis.
     val hasCamera: Boolean get() {
-        if (!activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)) return false
+        if (!com.smartqasa.view.Product.kiosk || !activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)) return false
         return runCatching {
             val manager = activity.getSystemService(CameraManager::class.java)
             manager.cameraIdList.any { id ->
@@ -246,16 +244,7 @@ internal class KioskScreen(
         activity.lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val manager = WallpaperManager.getInstance(activity)
-                    check(manager.isWallpaperSupported && manager.isSetWallpaperAllowed)
-                    val background = saverBitmap()
-                    val bitmap = if (photo.isFile) background else background.apply {
-                        val icon = checkNotNull(AppCompatResources.getDrawable(activity, R.drawable.smartqasa)).mutate()
-                        icon.setTint(Color.WHITE)
-                        icon.setBounds(220,575,740,705)
-                        icon.draw(Canvas(this))
-                    }
-                    manager.setBitmap(bitmap, null, false, which) > 0
+                    applyWallpaper(activity, which, photo.isFile, ::saverBitmap)
                 }.getOrDefault(false)
             }
             activity.note(if (ok) R.string.wallpaper_done else R.string.not_supported)

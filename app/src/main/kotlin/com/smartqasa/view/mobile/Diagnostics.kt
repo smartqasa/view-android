@@ -8,9 +8,8 @@ import com.smartqasa.view.kiosk.Levels
 import com.smartqasa.view.kiosk.Sound
 import com.smartqasa.view.kiosk.saverMinutes
 import com.smartqasa.view.BuildConfig
-import com.smartqasa.view.updates.UpdateLog
+import com.smartqasa.view.updates.Distribution
 import com.smartqasa.view.updates.UpdateReport
-import com.smartqasa.view.updates.Updates
 import java.time.Instant
 import org.json.JSONObject
 
@@ -23,6 +22,8 @@ internal data class Status(
     val installed: String? = null,
     val capture: Boolean = false,
     val maintenance: Boolean = false,
+    val protection: Boolean? = null,
+    val remoteProtection: Boolean = false,
 ) {
     data class DisplayReport(val brightness: Int, val awake: Boolean, val minutes: Int,
         val recovery: Boolean, val state: String)
@@ -36,6 +37,10 @@ internal data class Status(
         put("view_remote_maintenance", kiosk && maintenance)
         installed?.let { put("view_installed", it) }
         if (!kiosk) return@apply
+        protection?.let {
+            put("kiosk_protection", it)
+            put("view_remote_kiosk_protection", remoteProtection)
+        }
         updates?.let {
             put("view_latest", it.latest)
             put("view_available", it.available)
@@ -69,7 +74,7 @@ internal data class Status(
                 mode.keepAwake, prefs.saverMinutes, prefs.getBoolean("recovery", false), content) else null
             return Status(level, level?.let { runCatching { battery.isCharging }.getOrNull() },
                 context.getSystemService(PowerManager::class.java).isInteractive, mode.kiosk, audio, screen,
-                if (Updates.supported(context, saved)) UpdateLog(context).report(saved) else null,
+                Distribution.report(context, saved),
                 BuildConfig.VERSION_NAME, saved.capture, saved.commands && saved.deliveryEnabled)
         }
     }

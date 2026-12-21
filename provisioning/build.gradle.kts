@@ -20,14 +20,14 @@ dependencies {
 val apkPath = providers.gradleProperty("viewApk")
 val download = providers.gradleProperty("viewUrl")
 val sdkHome = providers.environmentVariable("ANDROID_HOME").orElse(providers.environmentVariable("ANDROID_SDK_ROOT"))
-val debugApk = project(":app").layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+val debugApk = project(":app").layout.buildDirectory.file("outputs/apk/managed/debug/app-managed-debug.apk")
 val output = layout.buildDirectory.dir("qr")
 val workspace = rootProject.layout.projectDirectory
 
 fun registerQr(name: String, lab: Boolean) = tasks.register<JavaExec>(name) {
     group = "provisioning"
     description = if (lab) "Create a loopback-only emulator QR" else "Verify the hosted release APK and generate a provisioning QR"
-    if (lab) dependsOn(":app:assembleDebug")
+    if (lab) dependsOn(":app:assembleManagedDebug")
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("com.smartqasa.view.provisioning.EnrollmentKt")
     systemProperty("java.awt.headless", "true")

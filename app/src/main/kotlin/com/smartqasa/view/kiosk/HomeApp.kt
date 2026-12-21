@@ -17,37 +17,27 @@ import com.smartqasa.view.R
 /** Android alone decides which launcher owns Home. Only an explicit kiosk action enables the alias. */
 class HomeApp(
     private val activity: AppCompatActivity,
-    private val exitToPhone: () -> Unit,
 ) {
     private val alias get() = ComponentName(activity, activity.packageName + ".Home")
     private val packages get() = activity.packageManager
-    private var exiting = false
     private var choosing = false
     private val picker = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         // Home settings can return RESULT_CANCELED even after a successful change.
         choosing = false
-        val exitRequested = exiting
-        exiting = false
-        if (!isCurrent()) {
-            if (offer(false) && exitRequested) exitToPhone()
-        } else if (exitRequested) {
-            Toast.makeText(activity, R.string.home_unchanged, Toast.LENGTH_LONG).show()
-        }
+        if (!isCurrent()) offer(false)
     }
 
     fun restore(state: Bundle?, kiosk: Boolean) {
         choosing = state?.getBoolean("choosingHome") == true
-        exiting = state?.getBoolean("leavingHome") == true
         if (!kiosk || (!choosing && offered && !isCurrent())) offer(false)
     }
 
     fun save(state: Bundle) {
         state.putBoolean("choosingHome", choosing)
-        state.putBoolean("leavingHome", exiting)
     }
 
     val offered: Boolean
-        get() = packages.getComponentEnabledSetting(alias) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        get() = com.smartqasa.view.Product.kiosk && packages.getComponentEnabledSetting(alias) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
     fun isCurrent(): Boolean {
         if (!offered) return false
@@ -62,6 +52,7 @@ class HomeApp(
     }
 
     private fun offer(enable: Boolean): Boolean {
+        if (!com.smartqasa.view.Product.kiosk) return false
         if (offered == enable) return true
         val state = if (enable) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
@@ -88,27 +79,10 @@ class HomeApp(
         openSettings()
     }
 
-    fun requestExit() {
-        if (!isCurrent()) {
-            if (offer(false)) exitToPhone()
-            return
-        }
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.change_home)
-            .setMessage(R.string.home_exit_help)
-            .setPositiveButton(R.string.choose_home_app) { _, _ ->
-                exiting = true
-                openSettings()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show().inControls(activity)
-    }
-
     private fun openSettings() {
         if (launch(Intent(Settings.ACTION_HOME_SETTINGS)) ||
             launch(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))) return
         choosing = false
-        exiting = false
         if (!isCurrent()) {
             offer(false)
             Toast.makeText(activity, R.string.home_unavailable, Toast.LENGTH_LONG).show()
@@ -117,7 +91,7 @@ class HomeApp(
         MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.change_home)
             .setMessage(R.string.home_fallback)
-            .setPositiveButton(R.string.stop_home) { _, _ -> if (offer(false)) exitToPhone() }
+            .setPositiveButton(R.string.stop_home) { _, _ -> offer(false) }
             .setNegativeButton(android.R.string.cancel, null)
             .show().inControls(activity)
     }
