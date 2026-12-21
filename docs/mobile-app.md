@@ -38,13 +38,13 @@ View sends typed questions over the authenticated [Assist WebSocket pipeline](ht
 
 ## Notifications and controls
 
-### Managed Kiosk protection
+### Kiosk protection in View Managed
 
 **Remote Kiosk protection** requires a separate local grant. See [tablet setup](tablets.md#allow-an-administrator-to-change-protection). The home must advertise `kiosk_protection` on the View 0.3.1 or later connection. View sends actual protection and effective permission in the complete status on the current subscribed socket. Only a fresh, one-time administrator command confirmed on that connection can request On or Off. The next status reports the Android result. A new socket must send its own status before a request can succeed. This feature never changes configuration, PIN, Home role or management enrollment.
 
 ### Optional Kiosk dashboard capture
 
-This feature is available only in View Kiosk and starts off. Revoking capture cancels pending requests. On Phone, View reports capture as off and omits the switch. Use SmartQasa View integration 0.3.0 or later.
+This feature is available only in View Kiosk and View Managed. It starts off. Revoking capture cancels pending requests. On Phone, View reports capture as off and omits the switch. Use SmartQasa View integration 0.3.0 or later.
 
 In **Remote administration**, enable **Dashboard capture** on this device. This requires device status reporting, which includes an on/off diagnostic named `dashboard_capture`. In a compatible SmartQasa View integration, configure this device to expose the capture button and last image. An administrator can press **Capture dashboard** while the authenticated dashboard is visible. View displays a notice when sending the picture. No additional Android permission is needed.
 

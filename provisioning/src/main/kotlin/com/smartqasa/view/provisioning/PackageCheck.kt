@@ -28,7 +28,7 @@ internal fun requireView(signatures: String, packageInfo: String, manifest: Stri
         listOf("com.smartqasa.view.mobile.ViewAdmin", "android.app.device_admin",
             "android.permission.BIND_DEVICE_ADMIN", "android.app.action.GET_PROVISIONING_MODE",
             "android.app.action.ADMIN_POLICY_COMPLIANCE").all { it in manifest }) {
-        "Use the standalone SmartQasa View APK with Device Owner support."
+        "Use the standalone View Managed APK with Device Owner support."
     }
     require("certificate SHA-256 digest:" in signatures) { "No verified signing certificate found." }
     if (!lab) {

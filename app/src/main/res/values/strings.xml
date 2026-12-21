@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">SmartQasa View</string>
-    <string name="brand">SmartQasa View</string>
+    <string name="app_name">View</string>
+    <string name="brand">@string/app_name</string>
     <string name="intro">Connect to Home Assistant</string>
     <string name="address">Home Assistant address</string>
     <string name="address_error">Enter your home’s web address. Leave out passwords and sign-in links. For a local address, include http:// or https://.</string>
@@ -11,7 +11,7 @@
     <string name="home_result">%1$s\n%2$s</string>
     <string name="discovery_failed">Search is unavailable. Check Wi-Fi or enter an address manually.</string>
     <string name="permission_title">Allow local access</string>
-    <string name="permission_help">To reach a nearby home, allow Nearby devices for View in Android Settings → Apps → View → Permissions. You can still enter a remote address.</string>
+    <string name="permission_help">In Android Settings, choose this app under Apps. Open Permissions and allow Nearby devices to reach a nearby home. You can still enter a remote address.</string>
     <string name="help">Sign-in help</string>
     <string name="privacy_policy">Privacy policy</string>
     <string name="help_text">Sign in with your Home Assistant username and password, even when away. Forgot either? Ask your home’s owner for help. Only the owner can reset another user’s password.\n\nYour Nabu Casa account is separate. Resetting it won’t change your home password.\n\nFind your remote address in Home Assistant under Settings → Home Assistant Link → Remote access.</string>
@@ -29,16 +29,16 @@
     <string name="change_home">Change Home app</string>
     <string name="choose_home_app">Choose Home app</string>
     <string name="home_unavailable">Android couldn’t open the Home app chooser. Check your device or administrator settings.</string>
-    <string name="home_fallback">The Home app chooser is unavailable. Make sure another launcher is installed before removing View as Home. Android may ask which launcher to use next.</string>
+    <string name="home_fallback">The Home app chooser is unavailable. Make sure another launcher is installed before removing this app as Home. Android may ask which launcher to use next.</string>
     <string name="stop_home">Remove View as Home</string>
     <string name="brightness">Brightness</string>
     <string name="percent">%1$d%%</string>
     <string name="follow_system">System</string>
     <string name="save_changes">Save changes</string>
     <string name="clear_data">Clear local data</string>
-    <string name="clear_title">Reset View on this device?</string>
+    <string name="clear_title">Reset %1$s on this device?</string>
     <string name="clear_message">This deletes View settings, cookies and local sessions, then closes the app. To revoke a session on the server, sign out in Home Assistant first.</string>
-    <string name="clear_failed">Clear storage in Android Settings under Apps → View → Storage.</string>
+    <string name="clear_failed">Clear storage in Android Settings under Apps → %1$s → Storage.</string>
     <string name="dashboard_home">Return to dashboard</string>
     <string name="reload">Reload</string>
     <string name="settings">View settings</string>
@@ -64,6 +64,6 @@
     <string name="continue_link">Continue</string>
     <string name="browser_missing">No app can open this link.</string>
     <string name="previous_configuration">Previous installation</string>
-    <string name="legacy_display">Your dashboard and PIN are preserved. This edition cannot manage the tablet. Install SmartQasa View Kiosk separately and sign in there before removing this app.</string>
-    <string name="legacy_personal">Your personal setup is preserved. For personal devices use SmartQasa View from Google Play on a clean installation. Keep this app until you have confirmed your sign-in and any device management requirements.</string>
+    <string name="legacy_display">Your dashboard and PIN are preserved. This edition cannot manage the tablet. Install View Kiosk separately and sign in there before removing this app.</string>
+    <string name="legacy_personal">Your personal setup is preserved. For personal devices use View from Google Play on a clean installation. Keep this app until you have confirmed your sign-in and any device management requirements.</string>
 </resources>

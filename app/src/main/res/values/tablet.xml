@@ -1,8 +1,8 @@
 <resources>
     <string name="management">Device management</string>
     <string name="device_owner">Device owner</string>
-    <string name="owner_active">SmartQasa View</string>
-    <string name="owner_detail">Android has confirmed View as the device owner. You can allow remote maintenance to receive reboot requests. Turn on Kiosk protection to restrict Android controls and other apps. Contact your administrator before removing View or resetting this device.</string>
+    <string name="owner_active">@string/app_name</string>
+    <string name="owner_detail">Android has confirmed View Managed as the device owner. You can allow remote maintenance to receive reboot requests. Turn on Kiosk protection to restrict Android controls and other apps. Contact your administrator before removing View Managed or resetting this device.</string>
     <string name="display_section">Display</string>
     <string name="messages_section">Notifications</string>
     <string name="remote_section">Home Assistant controls</string>
@@ -16,7 +16,7 @@
     <string name="alerts_wait">Waiting for a connection to your home</string>
     <string name="alerts_allow">View keeps a connection to Home Assistant open in the background to receive messages and confirm delivery. Android may show messages on the lock screen. This can use extra battery and data. Tap Disconnect on the status notification to stop both alert features.</string>
     <string name="find_allow">View keeps a connection to Home Assistant open in the background to receive and confirm requests. Anyone who can notify this device from your home can ring it for up to 30 seconds. The alarm volume can rise to maximum and stay there. Keep the phone away from your ears. Android sound rules apply. Tap Disconnect on the status notification to stop both alert features.</string>
-    <string name="notice_unavailable">Allow notifications for View in Android settings and check that this device is registered with your home.</string>
+    <string name="notice_unavailable">Allow notifications for this app in Android settings and check that this device is registered with your home.</string>
     <string name="find_stop">Stop ringing</string>
     <string name="disconnect">Disconnect</string>
     <string name="volume_service">View accessibility volume</string>
@@ -54,7 +54,7 @@
     <string name="motion_hint">Motion wake on · Tap to return</string>
     <string name="wake_hint">Tap to return</string>
     <string name="motion_error">Camera unavailable · Tap to return</string>
-    <string name="motion_denied">Motion wake is off. Allow camera access for View in Android settings and try again.</string>
+    <string name="motion_denied">Motion wake is off. Allow camera access for this app in Android settings and try again.</string>
     <string name="screen_return">Show dashboard</string>
     <string name="wallpaper">SmartQasa wallpaper</string>
     <string name="wallpaper_home">Home screen</string>
@@ -83,7 +83,7 @@
     <string name="pin_confirm">Confirm PIN</string>
     <string name="pin_mismatch">PINs don’t match. Enter the same PIN again.</string>
     <string name="pin_new">Set a PIN</string>
-    <string name="pin_device_confirm">Confirm your Android screen lock to set the first View kiosk PIN.</string>
+    <string name="pin_device_confirm">Confirm your Android screen lock to set the first kiosk PIN.</string>
     <string name="pin_replace">Change PIN</string>
     <string name="pin_disable">Remove PIN</string>
     <string name="pin_recovery">Save this recovery code somewhere private. It opens kiosk controls offline if you forget the PIN. Anyone with this code can leave Kiosk.\n\n%1$s\n\nConfirm only after saving the code.</string>
@@ -98,12 +98,12 @@
     <string name="lock_task">Kiosk protection</string>
     <string name="turn_protection_on">Turn on Kiosk protection?</string>
     <string name="turn_protection_off">Turn off Kiosk protection?</string>
-    <string name="lock_confirm">This restricts the tablet to View and blocks notifications, Quick Settings and Android navigation. Other allowed apps will be unavailable until you turn protection off.\n\nKeep your recovery code in a safe place. To turn protection off, press Back or tap the top left corner five times, enter your PIN and open Kiosk protection. This works offline.</string>
+    <string name="lock_confirm">This restricts the tablet to View Managed and blocks notifications, Quick Settings and Android navigation. Other allowed apps will be unavailable until you turn protection off.\n\nKeep your recovery code in a safe place. To turn protection off, press Back or tap the top left corner five times, enter your PIN and open Kiosk protection. This works offline.</string>
     <string name="protection_stop_info">Restore Android controls and the previous app policy. Your Kiosk dashboard and PIN will stay in place.</string>
     <string name="lock_required">Set a PIN before turning on protection.</string>
     <string name="previous_session">End previous session</string>
     <string name="previous_session_detail">Use your PIN to release the previous View session. The administrator’s Android policies will stay in place.</string>
-    <string name="lock_denied">Unavailable. View must be the tablet’s device owner on Android 9 or later. Your PIN protects View settings only.</string>
+    <string name="lock_denied">Unavailable. This requires View Managed as the device owner on Android 9 or later. Your PIN protects View settings only.</string>
     <string name="lock_external">Android is locked outside this View session. Ask the tablet administrator for help.</string>
     <string name="protection_pinned">Exit Android screen pinning first. Screen pinning does not secure the tablet.</string>
     <string name="protection_enabled">On · Swipe-down, Android navigation and other apps are blocked.</string>
@@ -117,12 +117,12 @@
     <string name="recovery">Browser recovery</string>
     <string name="recovery_explain">Replace a frozen or crashed browser in Kiosk. View always reconnects after an outage.</string>
     <string name="owner_recovery">Restart recovery</string>
-    <string name="owner_recovery_info">Let this managed tablet reopen View in Kiosk after a restart, update or crash. Android may delay recovery until after unlock. Keep your administrator’s recovery method available.</string>
+    <string name="owner_recovery_info">Let this tablet reopen View Managed after a restart, update or crash. Android may delay recovery until after unlock. Keep your administrator’s recovery method available.</string>
     <string name="enable_option">Turn on</string>
     <string name="disable_option">Turn off</string>
     <string name="remote_protection">Remote Kiosk protection</string>
     <string name="remote_protection_pin">Set a PIN and check Kiosk protection on this managed tablet first.</string>
     <string name="remote_protection_status">Turn on device status sharing first.</string>
     <string name="remote_protection_summary">Let home administrators lock or unlock this tablet from Home Assistant.</string>
-    <string name="remote_protection_explain">An administrator of this home can turn Kiosk protection on or off while View Kiosk is open, including during the screensaver. Turning it off restores access to Android. Your PIN stays on this tablet and works offline. Local HTTP traffic is unencrypted.</string>
+    <string name="remote_protection_explain">An administrator of this home can turn Kiosk protection on or off while View Managed is open, including during the screensaver. Turning it off restores access to Android. Your PIN stays on this tablet and works offline. Local HTTP traffic is unencrypted.</string>
 </resources>

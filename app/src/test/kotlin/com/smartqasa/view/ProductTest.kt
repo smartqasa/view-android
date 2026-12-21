@@ -23,6 +23,25 @@ class ProductTest {
     private val next = checkNotNull(Dashboard.forSetup("https://other.example.org/"))
     private fun prefs(name: String) = app.getSharedPreferences(name, Context.MODE_PRIVATE)
 
+    @Test fun launcherWelcomeAndSettingsNameTheSameProduct() {
+        val name = when (BuildConfig.FLAVOR) {
+            "personal" -> "View"
+            "kiosk" -> "View Kiosk"
+            "managed" -> "View Managed"
+            else -> error("Unknown product")
+        }
+        assertEquals(name, app.applicationInfo.loadLabel(app.packageManager).toString())
+        assertEquals(name, app.getString(R.string.welcome))
+        assertEquals(name, app.getString(R.string.brand))
+        assertEquals("$name accessibility volume", app.getString(R.string.volume_service))
+        assertTrue(app.getString(R.string.clear_title, name).contains(name))
+        assertTrue(app.getString(R.string.clear_failed, name).contains(name))
+        assertEquals("$name ${BuildConfig.VERSION_NAME}",
+            app.getString(R.string.settings_version, app.getString(R.string.app_name), BuildConfig.VERSION_NAME))
+        if (Product.managed) assertEquals(name, app.getString(R.string.owner_active))
+        if (Product.kiosk) assertTrue(app.getString(R.string.use_home).contains(name))
+    }
+
     @Test fun freshInstallAndNewHomeUseTheInstalledProduct() {
         assertEquals(if (BuildConfig.FLAVOR == "kiosk") "com.smartqasa.view.kiosk" else "com.smartqasa.view",
             BuildConfig.APPLICATION_ID)

@@ -39,7 +39,6 @@ android {
             getByName(variant).kotlin.srcDir("src/store/kotlin")
         }
         for (variant in listOf("managed", "kiosk")) {
-            getByName(variant).res.srcDir("src/display/res")
             getByName(variant).kotlin.srcDir("src/display/kotlin")
         }
     }

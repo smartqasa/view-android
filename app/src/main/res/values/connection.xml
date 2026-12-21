@@ -1,6 +1,6 @@
 <resources>
     <string name="go_back">Go back</string>
-    <string name="welcome">SmartQasa View</string>
+    <string name="welcome">@string/app_name</string>
     <string name="welcome_info">Connect to your Home Assistant dashboard on this device. View can find your server on the home network, or you can enter its address.</string>
     <string name="connect_server">Connect to my Home Assistant server</string>
     <string name="learn_more">Learn more</string>
@@ -29,7 +29,7 @@
     <string name="got_it">Got it</string>
     <string name="offer_cloud">Also use Home Assistant Link for secure remote access and alerts\n%1$s</string>
     <string name="share_title">Use this device’s location for automations</string>
-    <string name="share_detail">SmartQasa View collects location to run Home Assistant automations. With “Allow all the time”, it also collects location in the background when View is closed or not in use.</string>
+    <string name="share_detail">%1$s collects location to run Home Assistant automations. With “Allow all the time”, it also collects location in the background when the app is closed or not in use.</string>
     <string name="share_destination">Home Assistant at %1$s receives coordinates and accuracy. Stop sharing anytime in Device settings.</string>
     <string name="share_http">With HTTP, others on your home network could read or change your location. Away updates require HTTPS.</string>
     <string name="share_location">Share my location</string>
@@ -88,13 +88,13 @@
     <string name="network_title">What’s your home network?</string>
     <string name="network_detail">View keeps the Wi-Fi name on this device to recognize when you’re home. Android requires precise location permission to read it. You can use this feature without sharing coordinates.</string>
     <string name="ssid_permission">Identify my home Wi-Fi</string>
-    <string name="ssid_missing">Join your home Wi-Fi, enable location and allow precise location while using View. Then try again.</string>
+    <string name="ssid_missing">Join your home Wi-Fi, enable location and allow precise location while using this app. Then try again.</string>
     <string name="trust_ethernet">Trust Ethernet connections</string>
     <string name="trust_vpn">Trust VPN connections</string>
     <string name="wrong_network">Home network required</string>
     <string name="choose_security">Choose security level</string>
     <string name="upgrade_network_help">Choose when View can use your saved HTTP address. Your sign-in, registration and settings are saved.</string>
-    <string name="wrong_network_help">Join the home network you chose. For Wi-Fi, enable location and allow View precise location while in use. You can change the connection in View settings.</string>
+    <string name="wrong_network_help">Join the home network you chose. For Wi-Fi, enable location and allow this app precise location while in use. You can change the connection in View settings.</string>
     <string name="not_home">Can’t verify Home Assistant</string>
     <string name="not_home_help">Check the server address. Use your Home Assistant address, not the Nabu Casa account page.</string>
     <string name="session">Please sign in again</string>

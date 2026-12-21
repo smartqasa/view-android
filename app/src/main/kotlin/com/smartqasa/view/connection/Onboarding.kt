@@ -434,7 +434,7 @@ internal class Onboarding(
 
     private fun sharing() = page(R.string.share_title).apply {
         val site = checkNotNull(draft.site)
-        copy(text(R.string.share_detail))
+        copy(activity.getString(R.string.share_detail, text(R.string.app_name)))
         val destination = draft.remote?.takeIf { draft.auto || draft.locationEdit } ?: site.origin
         copy(activity.getString(R.string.share_destination, destination))
         if (site.usesHttp) copy(text(R.string.share_http), R.color.warning)

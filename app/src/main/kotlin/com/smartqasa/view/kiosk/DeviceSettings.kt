@@ -175,7 +175,7 @@ internal class DeviceSettings(
         list.removeAllViews()
         rows()
         if (current == null) list.addView(text(13f, R.color.secondary_text).apply {
-            text = context.getString(R.string.settings_version, BuildConfig.VERSION_NAME)
+            text = context.getString(R.string.settings_version, context.getString(R.string.app_name), BuildConfig.VERSION_NAME)
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(6))
         })

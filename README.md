@@ -1,12 +1,12 @@
-# View Android
+# View, View Kiosk and View Managed for Android
 
 [![Android checks](https://github.com/smartqasa/view-android/actions/workflows/checks.yml/badge.svg)](https://github.com/smartqasa/view-android/actions/workflows/checks.yml)
 
-**View** by SmartQasa opens your Home Assistant dashboard, including SmartQasa Dash, on an Android phone or tablet. This is a developer preview built in Kotlin. Home Assistant handles sign-in and decides which dashboards and administration pages you can use.
+SmartQasa’s three Android apps open your Home Assistant dashboard, including SmartQasa Dash, on a phone or tablet. This is a developer preview built in Kotlin. Home Assistant handles sign-in and decides which dashboards and administration pages you can use.
 
 ## Connect a home
 
-1. Install **SmartQasa View** for a personal screen or **SmartQasa View Kiosk** for a dedicated display. The installed product fixes the configuration. Both Play apps work on an ordinary device. Only the separate [managed Kiosk build](docs/provisioning.md) supports QR enrollment, full Android restrictions and the managed APK updater.
+1. Choose **View** for personal use, **View Kiosk** for a dedicated display or **[View Managed](docs/provisioning.md)** for an enrolled tablet. The first two are Google Play apps. Only View Managed supports QR enrollment, full Android restrictions and the managed APK updater. The app you install determines the configuration.
 2. Tap **Connect to my Home Assistant server**. Allow nearby access when Android asks. Check the server name and address in the discovery sheet and tap **Connect**. You can also choose **Enter address manually** and paste an address with a dashboard path. An external HTTPS address can be your own domain or a Home Assistant Link URL.
 3. For local HTTP, review the unencrypted connection warning. Sign in on Home Assistant’s page. If the network changes during sign-in or registration, verify the address and restart sign-in.
 4. If the home uses **SmartQasa View 0.3.0 or later**, name the device and choose **Register and share status** or uncheck sharing and choose **Register device**. A failed registration needs attention before continuing. If the signed-in server has no View integration, continue with just the dashboard. Device reporting, remote controls and alerts need registration. You can add it later in **View settings**.
@@ -24,7 +24,7 @@ Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the 
 - **Most secure (recommended)** limits HTTP to the home network you choose. Confirm the prefilled Wi-Fi name or enter its exact spelling. You can also choose Ethernet or VPN when connected. Android needs precise location access while View is open to identify Wi-Fi. Choosing Ethernet trusts any wired connection. Choosing VPN trusts any active VPN. Away from home, View opens the same dashboard path through your approved HTTPS Link or waits for the selected network. A matching network name cannot verify the server’s identity.
 - **Less secure** tries your local HTTP address on any network without checking the Wi-Fi name. Another network could have a different server at that same address. Only select **Allow HTTP on any network** if you accept that risk. This choice does not make a local address reachable from the internet.
 
-Change your choice in **View settings → Connection security** on a phone or **Back → Connection security** in View Kiosk. Upgrading a saved HTTP connection may prompt you to choose a level once, especially if you previously allowed any network. Your sign-in, device registration and reporting choice stay saved.
+Change your choice in **View settings → Connection security** on a phone or **Back → Connection security** in View Kiosk or View Managed. Upgrading a saved HTTP connection may prompt you to choose a level once, especially if you previously allowed any network. Your sign-in, device registration and reporting choice stay saved.
 
 ### Find a registered home’s local address
 
@@ -45,7 +45,7 @@ View follows your device’s light or dark setting and uses SmartQasa Dash’s d
 Open the Home Assistant sidebar and tap **View settings**. On administrator accounts **Settings → Companion app** also works. This uses the Home Assistant app interface and works on a standard dashboard without SmartQasa components. When Dash hides the sidebar, use **More → View settings** if the site allows More. View respects a hidden sidebar. Earlier or changed frontends may show the original **App settings** label.
 
 - **View** keeps Android navigation visible. If the dashboard hides both menus, press and hold the app icon on a launcher that supports shortcuts, then choose **View settings**.
-- **View Kiosk** fills the screen. Press Android **Back** to enter settings locally. When protected you can also tap the top-left corner five times. Set a 4–10 digit PIN and keep the recovery code private. A PIN protects access to settings. The separate **Kiosk protection** switch in a managed installation restricts Android itself. See [tablet setup](docs/tablets.md).
+- **View Kiosk** and **View Managed** fill the screen. Press Android **Back** to enter settings locally. When protected you can also tap the top-left corner five times. Set a 4–10 digit PIN and keep the recovery code private. A PIN protects access to settings. The separate **Kiosk protection** switch in View Managed restricts Android itself. See [tablet setup](docs/tablets.md).
 - **Offline**, use the local settings button or **Retry now**. View reconnects automatically. Screen Off and the idle screen keep priority over the reconnect screen.
 
 ### Assist and device status
@@ -68,27 +68,27 @@ Choose **Device settings** for volume and optional location sharing, **Notificat
 
 **Remote controls, home notifications and Find my phone are off by default.** Choose them separately on the device. Use the native SmartQasa View device in Home Assistant to manage a Kiosk, send an alert or ring a phone. Each installation registers directly. The app leaves old Mobile App entries and automations alone.
 
-On a local HTTP home, open **View settings**, unlock Kiosk and choose **Remote administration**. If asked, choose **Connection security → Most secure**, confirm your trusted home network and tap **Next**. Turn on **Local HTTP access**, check the server and network, then enable each feature you want. This setting also appears under **Notifications** and, on supported managed tablets, **View updates**. It applies to features already enabled for this home. HTTP is unencrypted. Someone on the network could read credentials or change commands. A Wi-Fi name can be copied. Only choose Ethernet or VPN if you trust every connection of that kind.
+On a local HTTP home, open **View settings**, unlock Kiosk and choose **Remote administration**. If asked, choose **Connection security → Most secure**, confirm your trusted home network and tap **Next**. Turn on **Local HTTP access**, check the server and network, then enable each feature you want. This setting also appears under **Notifications** and, on supported managed tablets, **View Managed updates**. It applies to features already enabled for this home. HTTP is unencrypted. Someone on the network could read credentials or change commands. A Wi-Fi name can be copied. Only choose Ethernet or VPN if you trust every connection of that kind.
 
-Remote volume, display, maintenance, [dashboard capture](docs/mobile-app.md#optional-kiosk-dashboard-capture) and managed updates are Kiosk-only. Managed **Remote Kiosk protection** also needs its own local permission, a PIN, device status sharing and a compatible home with View 0.3.1 or later. Capture requires a compatible SmartQasa View integration and device status sharing.
+Remote volume, display, maintenance and [dashboard capture](docs/mobile-app.md#optional-kiosk-dashboard-capture) are available in View Kiosk and View Managed. Only View Managed supports APK updates and **Remote Kiosk protection**. Remote protection needs its own local permission, a PIN, device status sharing and the SmartQasa View integration 0.3.1 or later. Capture requires a compatible SmartQasa View integration and device status sharing.
 
 Settings commands need View’s dashboard in the foreground. Notifications and Find my phone use a visible background service with Android notification permission. For local Wi-Fi delivery while View is in the background, Android must let View read the exact network name. See [notification setup](docs/mobile-app.md#alerts). With only HTTP and no local grant, ordinary messages work while the dashboard is open. Find my phone can leave alarm volume at maximum.
 
 ### Update managed tablets
 
-On an enrolled Android 12+ Kiosk, open **View settings → View updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
+In View Managed on an enrolled Android 12+ tablet, open **View settings → View Managed updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or opt into overnight updates. Stable is the default. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
 
 Local commands and alerts can work without internet or Link. Away from home View uses only an approved HTTPS route for these features, or pauses them. You can start with HTTPS and [add an internal URL](#find-a-registered-homes-local-address), or approve a Link during setup. An HTTPS failure never causes a switch to HTTP. GitHub release checks and downloads still need internet.
 
 ### Make View the Home app
 
-With **Kiosk** configured, use **View settings → Kiosk protection → Use View as Home app** and confirm in Android. Installing View Kiosk alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
+Under **View settings → Kiosk protection**, choose **Use View Kiosk as Home app** or **Use View Managed as Home app** and confirm in Android. Installation alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
 
 To switch back, open **View settings → Kiosk protection → Change Home app** and choose your usual launcher. This changes only Android’s launcher.
 
 ### Enroll a dedicated device
 
-An installer can [generate a provisioning QR and printable card](docs/provisioning.md) for an authorized, unconfigured Android tablet. Android handles management consent and installation. View accepts fully managed enrollment only. Verify **Device settings → Device owner → SmartQasa View** after setup. Kiosk, the Home app, Kiosk protection and remote maintenance each remain separate choices. For personal devices use ordinary installation.
+An installer can [generate a provisioning QR and printable card](docs/provisioning.md) for an authorized, unconfigured Android tablet. Android handles management consent and installation. Only View Managed accepts enrollment. Verify **Device settings → Device owner → View Managed** after setup. The Home app, Kiosk protection and remote maintenance remain separate choices.
 
 ### Trouble connecting
 

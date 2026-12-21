@@ -69,14 +69,15 @@ class SetupForm(private val activity: AppCompatActivity) {
     }
 
     fun confirmReset() {
+        val appName = activity.getString(R.string.app_name)
         MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.clear_title)
+            .setTitle(activity.getString(R.string.clear_title, appName))
             .setMessage(R.string.clear_message)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.clear_data) { _, _ ->
                 val cleared = runCatching { activity.getSystemService(ActivityManager::class.java).clearApplicationUserData() }
                 if (cleared.getOrDefault(false).not()) {
-                    Toast.makeText(activity, R.string.clear_failed, Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, activity.getString(R.string.clear_failed, appName), Toast.LENGTH_LONG).show()
                 }
             }.show()
     }

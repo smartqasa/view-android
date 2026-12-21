@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SmartQasa View Privacy Policy | SmartQasa LLC</title>
+  <title>View, View Kiosk and View Managed Privacy Policy | SmartQasa LLC</title>
   <style>
     :root { color-scheme: light dark; --bg: #faf9f7; --ink: #20282b; --accent: #87522d; --line: #d9d4cd; }
     @media (prefers-color-scheme: dark) {
@@ -20,10 +20,10 @@
 </head>
 <body>
 <main>
-  <h1>SmartQasa View Privacy Policy</h1>
+  <h1>View, View Kiosk and View Managed Privacy Policy</h1>
   <article>
     <p><strong>SmartQasa LLC · Updated December 21, 2026</strong></p>
-    <p>SmartQasa View for Android opens a dashboard on the Home Assistant server you choose. You sign in with your Home Assistant account. You do not need a separate SmartQasa account.</p>
+    <p>SmartQasa LLC offers three Android apps. View is for personal use, View Kiosk is for dedicated displays and View Managed is for enrolled tablets. Each opens a dashboard on the Home Assistant server you choose. You sign in with your Home Assistant account. You do not need a separate SmartQasa account.</p>
     <p>View connects directly to your chosen server or the remote address you approve. It has no built-in advertising or analytics service. Your server administrator and people with access to your home may see the information you send, depending on their permissions. SmartQasa staff can access a customer’s server only when authorized for support or maintenance.</p>
 
     <h2>Connecting to your home</h2>
@@ -47,23 +47,23 @@
 
     <h2>Notifications and remote controls</h2>
     <p>Home notifications and Find my phone are separate choices, both off by default. Either can keep a background connection open with a status notification. View confirms delivery to Home Assistant. Android may show messages on the lock screen. Find my phone rings the device and may leave alarm volume at maximum. It does not locate the device on a map.</p>
-    <p>Controls, Find my phone and background notifications use HTTPS unless you approve <strong>Local HTTP access</strong> for this home. This allows unencrypted traffic on your selected network for each feature you enable, including features already on. Someone on that network could read credentials, messages and receipts or change commands, including update requests on managed Kiosk tablets. You can revoke this approval in Remote administration or Notifications. Without it, HTTP-only homes can still send ordinary messages while the dashboard is open.</p>
-    <p>Remote administration is available only in Kiosk. Each control requires separate permission. Changing registration clears access. While the dashboard is open, authorized senders in your home can use enabled controls to change volume or display settings, restart View, clear the web cache or request a managed device reboot. View stores recent command IDs, timing and the last result locally to prevent repeats and show the outcome.</p>
-    <p>On a managed Kiosk tablet, status reports can include actual Kiosk protection and whether remote changes are allowed. If you separately allow <strong>Remote Kiosk protection</strong>, a Home Assistant administrator can turn Android restrictions on or off. The PIN and recovery code stay on the tablet. Turning off this permission stops future remote changes and keeps the current protection in place. On local HTTP, traffic is unencrypted.</p>
+    <p>Controls, Find my phone and background notifications use HTTPS unless you approve <strong>Local HTTP access</strong> for this home. This allows unencrypted traffic on your selected network for each feature you enable, including features already on. Someone on that network could read credentials, messages and receipts or change commands, including update requests in View Managed. You can revoke this approval in Remote administration or Notifications. Without it, HTTP-only homes can still send ordinary messages while the dashboard is open.</p>
+    <p>Remote administration is available only in View Kiosk and View Managed. Each control requires separate permission. Changing registration clears access. While the dashboard is open, authorized senders in your home can use enabled controls to change volume or display settings, restart View, clear the web cache or request a managed device reboot. View stores recent command IDs, timing and the last result locally to prevent repeats and show the outcome.</p>
+    <p>In View Managed, status reports can include actual Kiosk protection and whether remote changes are allowed. If you separately allow <strong>Remote Kiosk protection</strong>, a Home Assistant administrator can turn Android restrictions on or off. The PIN and recovery code stay on the tablet. Turning off this permission stops future remote changes and keeps the current protection in place. On local HTTP, traffic is unencrypted.</p>
     <p><strong>Dashboard capture</strong> starts off. If you turn it on under Remote administration, a Home Assistant administrator can request a still image of the visible dashboard. The picture may contain sensitive information or camera views. View sends the image directly to your server without keeping a copy. Local HTTP is unencrypted. People on that network could see or alter the image or request. The integration holds the last picture in memory. People with access to the image in Home Assistant may view or save it.</p>
-    <p>Capture works only in View Kiosk. Device status reports say whether capture is enabled. They contain no pictures. Disable capture under Remote administration to stop future requests. Stopping capture cannot remove copies someone has already saved.</p>
+    <p>Capture works only in View Kiosk and View Managed. Device status reports say whether capture is enabled. They contain no pictures. Disable capture under Remote administration to stop future requests. Stopping capture cannot remove copies someone has already saved.</p>
 
     <h2>Camera, pictures and device controls</h2>
     <p><strong>Wake on motion</strong> uses the front camera only while the kiosk screensaver is visible. View checks brightness changes on the tablet and discards frames from memory. It does not save or transmit camera images or record sound for this feature.</p>
     <p>View checks whether your Home Assistant dashboard is connected. The default kiosk screensaver uses your signed-in Dash page to show its clock, weather and dedication when supported. View asks the page to show or hide the screensaver and reads its availability and display state. Camera images and motion readings stay on the tablet. A built-in clock works offline.</p>
     <p>View saves a local copy of the screensaver picture you choose through Android. Choose <strong>Dash</strong> to remove the copy. If you also set it as wallpaper, replace that separately in Android.</p>
     <p>The optional <strong>View accessibility volume</strong> service separates spoken feedback from media volume. The service does not read the screen, capture keys, perform gestures or collect or send accessibility events. If you enable both Remote volume and status sharing, your home can see available volume levels, including the spoken feedback level.</p>
-    <p>Only managed View Kiosk can check for and install APK updates. Checks and downloads contact GitHub over HTTPS. Device reports can include the selected channel, update availability and progress. Play installations use Google Play for updates.</p>
-    <p>View Kiosk can check whether it is the Home app. On an enrolled, fully managed tablet, the administrator can enable kiosk restrictions, recovery and reboot. Kiosk protection temporarily limits access to View. The previous lock task policy stays on the device for restoration when protection is turned off.</p>
+    <p>Only View Managed can check for and install APK updates. Checks and downloads contact GitHub over HTTPS. Device reports can include the selected channel, update availability and progress. Play installations use Google Play for updates.</p>
+    <p>View Kiosk and View Managed can check whether they are the Home app. On an enrolled, fully managed tablet, the administrator can enable kiosk restrictions, recovery and reboot. Kiosk protection temporarily limits access to View. The previous lock task policy stays on the device for restoration when protection is turned off.</p>
 
     <h2>Storage and deletion</h2>
     <p>View uses Android Keystore to protect saved sign-in and registration credentials and to verify your kiosk PIN and recovery code. View keeps these protected records, server addresses, dashboard paths, installation IDs, preferences, command records and selected pictures in app storage until replaced or cleared. View excludes its app data from Android backup and device transfer.</p>
-    <p>On a phone, open <strong>View settings → Dashboard settings</strong> and turn off <strong>Share with this home</strong> to stop status reports. Review optional features in <strong>Device settings</strong> and <strong>Notifications</strong>. Kiosk adds <strong>Remote administration</strong>. Managed kiosks also have <strong>View updates</strong>. <strong>Disconnect</strong> on the status notification stops both alert features. You can revoke permissions in Android settings.</p>
+    <p>On a phone, open <strong>View settings → Dashboard settings</strong> and turn off <strong>Share with this home</strong> to stop status reports. Review optional features in <strong>Device settings</strong> and <strong>Notifications</strong>. Kiosk adds <strong>Remote administration</strong>. Managed kiosks also have <strong>View Managed updates</strong>. <strong>Disconnect</strong> on the status notification stops both alert features. You can revoke permissions in Android settings.</p>
     <p>To remove data, sign out of Home Assistant first. In personal View, choose <strong>View settings → Help and privacy → Clear local data</strong>, or clear View’s storage in Android. On a managed tablet, contact the administrator. Changing Kiosk protection leaves your configuration and sign-in intact.</p>
     <p>Clearing local data does not revoke server access or erase existing registrations, messages, history or backups held elsewhere. Ask your Home Assistant administrator to revoke sessions, remove the SmartQasa View device and any obsolete registrations and delete server records. The administrator and connected providers set their own retention periods.</p>
 

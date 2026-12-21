@@ -1,6 +1,6 @@
 # Set up a dedicated display
 
-Install **SmartQasa View Kiosk**. Use a separate, non-admin Home Assistant account on a shared screen. A standard Play installation supports the dedicated layout, screensaver and PIN without enrollment. Only the managed Kiosk distribution can enforce Android restrictions. Neither the launcher choice nor the protection switch changes the installed product.
+Install **View Kiosk** from Google Play, or enroll a tablet with **[View Managed](provisioning.md)**. Use a separate, non-admin Home Assistant account on a shared screen. A standard Play installation supports the dedicated layout, screensaver and PIN without enrollment. Only View Managed can enforce Android restrictions. Neither the launcher choice nor the protection switch changes the installed product.
 
 If View needs device-owner privileges for remote reboot or managed-device recovery, read the [QR enrollment guide](provisioning.md) before initial Android setup. Existing tablets may already have an owner.
 
@@ -10,7 +10,7 @@ Choose **View settings** on the Home Assistant sidebar. An administrator can als
 
 Select a category in the right drawer to open its full-screen settings. Back returns to the drawer. Swipe it right, tap outside it or press Back to close it. The next kiosk session requires a fresh unlock. A focused kiosk settings page closes after one minute of inactivity.
 
-Choose **Device settings** for sound, location and device ownership, **Display and power** for brightness and keep-awake, **Screensaver** for the idle timer, image and motion wake, and **Kiosk protection** for Android restrictions, the PIN and Home app. Choose **Remote administration** for Home Assistant controls or **View updates** for the [managed tablet updater](updates.md). Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
+Choose **Device settings** for sound, location and device ownership, **Display and power** for brightness and keep-awake, **Screensaver** for the idle timer, image and motion wake, and **Kiosk protection** for Android restrictions, the PIN and Home app. Choose **Remote administration** for Home Assistant controls or **View Managed updates** for the [managed tablet updater](updates.md). Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
 
 | Feature | What it does | Limits and defaults |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Choose **Device settings** for sound, location and device ownership, **Display a
 | Blank display | Covers View with black at 1% requested brightness. Tap or request **Show dashboard** to return. | Keeps Android awake. It cannot power down hardware, unlock Android or wake a sleeping device. Motion runs only on the clock screensaver. |
 | Sound | Adjust Android output levels in Phone or Kiosk. | Manual changes affect all apps using the same output. Android can link, round, limit or deny levels. |
 | Home notifications and Find my phone | Receive text alerts or a short alarm on a connected device. | Separate opt-ins and Android notification permission. For background delivery, use HTTPS or [approve local HTTP](../home-assistant/README.md#text-notifications-and-find-my-phone) on a trusted network. |
-| [View updates](updates.md) | Install signed Stable or Beta releases locally, overnight or from Home Assistant. | Android 12+ Device Owner kiosk. Overnight and remote installs each require separate consent. |
+| [View Managed updates](updates.md) | Install signed Stable or Beta releases locally, overnight or from Home Assistant. | Android 12+ Device Owner kiosk. Overnight and remote installs each require separate consent. |
 | Browser recovery | Replaces a crashed or unresponsive Kiosk browser. Connection retries work independently of this setting. | Off by default. A stalled probe times out after 60 seconds. On API 29+ View can request renderer termination. |
 | Restart recovery | Allows View to reopen after a restart, package update or foreground crash. | Separate local opt-in under Kiosk protection, available only if View is the device owner. Crash attempts use an inexact alarm and a ten-minute cooldown. Android may delay or prevent relaunch. |
 
@@ -46,7 +46,7 @@ Only **Accessibility speech** offers to open Android Accessibility settings. Ena
 ## Protect the controls
 
 1. Open **View settings** before handing over the tablet. If no PIN exists, confirm the Android screen lock when configured, enter the same 4–10 digits twice, and privately save the 16-digit recovery code. Confirm you saved it, then enter the PIN to unlock settings. Without a screen lock, anyone holding the tablet can complete first setup. There is no default PIN. In **Kiosk protection**, changing the PIN replaces the recovery code. Removing the PIN closes settings and requires fresh setup on the next visit. To recover access, enter the recovery code without spaces in the PIN prompt. Five failed attempts impose a 30-second pause, increasing to five minutes after ten. View stores local verifiers protected by Android Keystore.
-2. **View settings → Kiosk protection → Use View as Home app** is optional. Confirm in Android. Repeated Home requests reopen the saved dashboard in the existing activity. Android normally starts the selected launcher after unlock. Keep the original launcher installed. Installing View, enabling Kiosk or setting a PIN leaves the launcher unchanged.
+2. In **View settings → Kiosk protection**, you can choose **Use View Kiosk as Home app** or **Use View Managed as Home app** and confirm in Android. Repeated Home requests reopen the saved dashboard in the existing activity. Android normally starts the selected launcher after unlock. Keep the original launcher installed. Installing either app or setting a PIN leaves the launcher unchanged.
 3. Open **Kiosk protection**. The PIN secures View settings. Turning on the switch separately restricts the tablet to View using [Android lock task](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode). Confirm the warning, enter the PIN and verify **On** before handing over the tablet. Test both top corners, Home and Recents. Keep an independent recovery method.
 4. View must already be the Device Owner on Android 9 or newer. Other allowed apps are temporarily excluded. View disables notification shade, Quick Settings and Android navigation during the session. Screen pinning and externally controlled sessions do not qualify. On restart or update, View rechecks its own protection when the Kiosk dashboard resumes. Use the optional Home role or restart recovery for automatic launch.
 

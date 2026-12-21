@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">View Managed</string>
+    <string name="welcome_info">Connect this dedicated display to Home Assistant. On an enrolled tablet, you can set a PIN and turn on Kiosk protection in View settings.</string>
+    <string name="volume_service">View Managed accessibility volume</string>
+    <string name="use_home">Use View Managed as Home app</string>
+    <string name="stop_home">Remove View Managed as Home</string>
+</resources>

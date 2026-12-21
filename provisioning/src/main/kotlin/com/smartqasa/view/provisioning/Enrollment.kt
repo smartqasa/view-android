@@ -54,7 +54,7 @@ internal fun releaseUri(value: String): URI {
     }
     if (uri.host.equals("github.com", ignoreCase = true)) {
         require(uri.port == -1 && viewAsset.matches(uri.rawPath)) {
-            "Use a tagged SmartQasa View APK release URL, never a moving latest link."
+            "Use a tagged View Managed APK release URL, never a moving latest link."
         }
     }
     require(!uri.host.equals("release-assets.githubusercontent.com", ignoreCase = true)) {
@@ -73,7 +73,7 @@ internal fun githubDownload(source: URI, location: String): URI {
         target.host == "release-assets.githubusercontent.com" && target.rawUserInfo == null &&
         target.rawFragment == null && target.normalize() == target &&
         target.rawPath.matches(Regex("/github-production-release-asset/[0-9]+/[A-Za-z0-9-]+"))) {
-        "Unexpected redirect. Supply a direct HTTPS URL or a tagged View APK on GitHub."
+        "Unexpected redirect. Supply a direct HTTPS URL or a tagged View Managed APK on GitHub."
     }
     return target
 }
@@ -149,7 +149,7 @@ fun main(args: Array<String>) {
     val lab = kind == "lab"
     val url = if (lab) LAB_URL else releaseUri(source).toASCIIString()
     val apk = File(path)
-    require(apk.isFile) { "Select an existing standalone View APK." }
+    require(apk.isFile) { "Select an existing standalone View Managed APK." }
     val digest = apk.inputStream().use(::checksum)
     verifyPackage(File(sdk), apk, lab)
     requireMatch(digest, apk.inputStream().use(::checksum))

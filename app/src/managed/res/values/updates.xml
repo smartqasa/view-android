@@ -1,14 +1,14 @@
 <resources>
     <string name="updates_summary">Check, install or allow remote updates</string>
-    <string name="local_risk">%1$s\n%2$s\n\nOn this network, View will use unencrypted HTTP for enabled controls, dashboard captures, update requests, phone finder and background alerts. Someone on the network could read credentials or images and change commands or messages.\n\nOnly continue on a network you trust. Each feature has its own switch. APK downloads still use HTTPS.</string>
-    <string name="local_stop">Turn off local controls, remote updates, Find my phone and background alerts? Home messages can still appear while View is open. Your dashboard and overnight update choice stay the same.</string>
+    <string name="local_risk">%1$s\n%2$s\n\nOn this network, View Managed will use unencrypted HTTP for enabled controls, dashboard captures, update requests, phone finder and background alerts. Someone on the network could read credentials or images and change commands or messages.\n\nOnly continue on a network you trust. Each feature has its own switch. APK downloads still use HTTPS.</string>
+    <string name="local_stop">Turn off local controls, remote updates, Find my phone and background alerts? Home messages can still appear while View Managed is open. Your dashboard and overnight update choice stay the same.</string>
     <string name="overnight_summary">Install updates between 2 and 5 AM.</string>
-    <string name="remote_updates_summary">Let Home Assistant install signed View updates.</string>
-    <string name="update_title">View updates</string>
+    <string name="remote_updates_summary">Let Home Assistant install signed View Managed updates.</string>
+    <string name="update_title">View Managed updates</string>
     <string name="update_check">Check for updates</string>
-    <string name="update_install">Update View</string>
+    <string name="update_install">Update View Managed</string>
     <string name="update_now">Update now</string>
-    <string name="update_confirm">View will check the selected channel and install a newer signed version if available. The dashboard will briefly close and reopen. Your home and settings stay on this tablet.</string>
+    <string name="update_confirm">View Managed will check the selected channel and install a newer signed version if available. The dashboard will briefly close and reopen. Your home and settings stay on this tablet.</string>
     <string name="update_info">Installed version %1$s</string>
     <string name="update_latest">Latest on %1$s · %2$s</string>
     <string name="update_unchecked">Check for updates to see the latest %1$s release.</string>
@@ -16,14 +16,14 @@
     <string name="update_permissions">Automatic and remote installation</string>
     <string name="update_no_stable">No stable APK is published. Choose Beta to receive test releases.</string>
     <string name="update_local">Allow local HTTP access to receive update requests from this home. Downloads require internet access.</string>
-    <string name="update_ready">Return to the dashboard so Home Assistant can request an update. View downloads the signed APK from GitHub.</string>
+    <string name="update_ready">Return to the dashboard so Home Assistant can request an update. View Managed downloads the signed APK from GitHub.</string>
     <string name="update_channel">Release channel</string>
     <string name="update_stable">Stable</string>
     <string name="update_beta">Beta</string>
     <string name="update_use_beta">Use Beta</string>
     <string name="update_beta_warning">Beta includes early releases for testing. Switching back to Stable waits for a newer stable release. It cannot undo an update.</string>
     <string name="update_overnight">Automatic updates</string>
-    <string name="update_overnight_detail">View will check GitHub and install newer signed releases from this channel between 2 and 5 AM, tablet time. Android can defer checks. View will reopen after updating.</string>
+    <string name="update_overnight_detail">View Managed will check GitHub and install newer signed releases from this channel between 2 and 5 AM, tablet time. Android can defer checks. View Managed will reopen after updating.</string>
     <string name="update_remote">Remote updates</string>
-    <string name="update_remote_detail">Allow this Home Assistant server to check for updates, choose Stable or Beta, change automatic updates and install signed View releases without another prompt. View will check GitHub periodically. Turn this off here to revoke remote control. Automatic updates have their own switch.</string>
+    <string name="update_remote_detail">Allow this Home Assistant server to check for updates, choose Stable or Beta, change automatic updates and install signed View Managed releases without another prompt. View Managed will check GitHub periodically. Turn this off here to revoke remote control. Automatic updates have their own switch.</string>
 </resources>

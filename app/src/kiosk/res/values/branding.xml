@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">View Kiosk</string>
+    <string name="welcome_info">Connect this dedicated display to Home Assistant. No device enrollment is needed. Set a PIN to protect View settings.</string>
+    <string name="volume_service">View Kiosk accessibility volume</string>
+    <string name="use_home">Use View Kiosk as Home app</string>
+    <string name="stop_home">Remove View Kiosk as Home</string>
+</resources>

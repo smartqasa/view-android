@@ -1,5 +1,5 @@
 <resources>
-    <string name="settings_version">SmartQasa View %1$s</string>
+    <string name="settings_version">%1$s %2$s</string>
     <string name="dashboard_settings">Dashboard settings</string>
     <string name="dashboard_summary">Server, dashboard path and device status</string>
     <string name="home_server">Home Assistant server</string>
@@ -32,13 +32,13 @@
     <string name="saver_preview">Preview</string>
     <string name="saver_content">Appearance</string>
     <string name="awake_summary">Keep this display on while View is open.</string>
-    <string name="restart_summary">Reopen View after a reboot or crash.</string>
+    <string name="restart_summary">Reopen View Managed after a reboot or crash.</string>
     <string name="recovery_summary">Restart the browser if it freezes.</string>
     <string name="notice_summary">Receive alerts from your home.</string>
     <string name="find_summary">Let Home Assistant ring this device.</string>
     <string name="remote_display_summary">Control the screen, brightness and idle timer.</string>
     <string name="remote_audio_summary">Adjust sound levels from Home Assistant.</string>
-    <string name="maintenance_summary">Review access to restart View and clear its cache.</string>
+    <string name="maintenance_summary">Review access to restart the app and clear its cache.</string>
     <string name="motion_summary">Use the front camera while the screensaver is visible.</string>
     <string name="no_front_camera">No front camera. Tap the screen to wake it.</string>
     <string name="motion_idle_off">Choose a start time to enable motion wake.</string>

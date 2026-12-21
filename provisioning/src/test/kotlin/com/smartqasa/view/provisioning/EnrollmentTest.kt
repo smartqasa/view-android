@@ -31,6 +31,8 @@ class EnrollmentTest {
             assertEquals(hash, qr.getString(key + "PACKAGE_CHECKSUM"))
             assertTrue(qr.getBoolean("android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED"))
             val card = installerCard(lab, "example.org", hash, encoded)
+            assertTrue("View Managed" in card)
+            assertFalse("View Kiosk" in card)
             assertTrue("data:image/png;base64," in card)
             assertEquals(lab, "Emulator test only" in card)
             assertFalse("<script" in card)
