@@ -54,7 +54,7 @@ class DeviceSettingsPreviewTest {
             setDeviceOwner(admin)
         }
         SettingsStore(app).save(Configuration(site, DisplayMode(kiosk = kiosk, brightness = 70),
-            credential = "fixture", webhook = "fixture", beta = true))
+            credential = "fixture", installId = "fixture", beta = true))
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         if (kiosk) activity.unlockSettings()

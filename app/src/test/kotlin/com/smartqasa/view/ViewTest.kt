@@ -286,13 +286,13 @@ class ViewTest {
     }
 
     @Test fun dashboardValuesUseExplicitApplyAndStatusIsSeparateFromRegistration() {
-        store.save(Configuration(home, DisplayMode(), webhook = "fixture", reports = true))
+        store.save(Configuration(home, DisplayMode(), credential = "session", installId = "fixture", reports = true))
         val screen = launch()
         screen.openPhoneDrawer()
         val settings = settingsPage()
         chooseSetting(R.id.dashboardSettings, R.id.reports)
         assertFalse(checkNotNull(store.read()).reports)
-        assertEquals("fixture", store.read()?.webhook)
+        assertEquals("fixture", store.read()?.installId)
         settings.findViewById<View>(R.id.reportDetail)!!.performClick()
         assertEquals(screen.getString(R.string.report_detail), dialog().findViewById<TextView>(android.R.id.message)!!.text)
         dialog().dismiss()
@@ -313,7 +313,7 @@ class ViewTest {
         field.setText("/other")
         apply.performClick()
         assertEquals("/other", store.read()?.dashboard?.path)
-        assertEquals("fixture", store.read()?.webhook)
+        assertEquals("fixture", store.read()?.installId)
         assertTrue(settings.isShowing)
         assertTrue(settings.findViewById<View>(R.id.dashboardPath)!!.contentDescription.contains("/other"))
     }

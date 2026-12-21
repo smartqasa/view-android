@@ -14,6 +14,8 @@ enum class Problem(val title: Int, val detail: Int) {
     REDIRECT(R.string.outside, R.string.outside_help),
     NOT_HOME(R.string.not_home, R.string.not_home_help),
     SESSION(R.string.session, R.string.session_help),
+    PAIR_NETWORK(R.string.network_title, R.string.view_pair_network),
+    INTEGRATION(R.string.no_view, R.string.no_view_help),
     REGISTRATION(R.string.register_failed, R.string.register_failed_help),
     NETWORK(R.string.wrong_network, R.string.wrong_network_help),
     WEBVIEW(R.string.web_failed, R.string.web_help);

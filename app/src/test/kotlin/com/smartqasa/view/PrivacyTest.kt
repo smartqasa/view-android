@@ -115,7 +115,7 @@ class PrivacyTest {
     }
 
     @Test fun unavailableOrFailedRegistrationCannotOpenOrReplaceTheSavedHome() {
-        store.save(Configuration(home, DisplayMode(), webhook = "existing", reports = false))
+        store.save(Configuration(home, DisplayMode(), installId = "existing", reports = false))
         val screen = launch()
         screen.openPhoneDrawer()
         chooseSetting(R.id.dashboardSettings, R.id.changeServer)
@@ -130,8 +130,8 @@ class PrivacyTest {
             return (0 until body.childCount).map { body.getChildAt(it) }.filterIsInstance<Button>()
                 .map { it.id }.toSet()
         }
-        draft.go(Step.UNAVAILABLE)
-        assertEquals(setOf(R.id.retry, R.id.back), actions())
+        draft.fail(Problem.INTEGRATION, Step.NAME)
+        assertEquals(setOf(R.id.retry, R.id.manual, R.id.help), actions())
         draft.fail(Problem.REGISTRATION, Step.NAME)
         assertEquals(setOf(R.id.retry, R.id.manual, R.id.help), actions())
         // A late transition without a valid registration must also fail closed.
@@ -142,7 +142,7 @@ class PrivacyTest {
         assertNull(screen.findViewById<View>(R.id.browser))
         val previous = checkNotNull(store.read())
         assertEquals(home.url, previous.dashboard.url)
-        assertEquals("existing", previous.webhook)
+        assertEquals("existing", previous.installId)
         assertFalse(previous.reports)
     }
 
@@ -155,7 +155,7 @@ class PrivacyTest {
         assertTrue(draft.legacySignIn)
         draft.site = Dashboard.forSetup("https://another.example.org")
         assertFalse(draft.legacySignIn)
-        draft.start(saved.copy(webhook = "already-registered"), signInAgain = true)
+        draft.start(saved.copy(installId = "already-registered"), signInAgain = true)
         assertFalse(draft.legacySignIn)
         assertFalse(draft.reports)
     }

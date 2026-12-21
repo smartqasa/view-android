@@ -1,47 +1,28 @@
-# View and Home Assistant Mobile App
-
-View uses the [built-in Mobile App API](https://contributors.home-assistant.io/companion/mobile-app-api/setup/). No custom integration, extra account or push server is required.
+# Connect View directly to Home Assistant
 
 ## Registration
 
-After Home Assistant verifies the login, choose a recognizable device name. Tap **Register and share status**, or uncheck reporting and tap **Register device**. View sends app ID `com.smartqasa.view`, an installation-specific random ID for the server origin, and the name, platform, app version, manufacturer and model. Android version and View version appear together in the software metadata. Home Assistant may create a device tracker as part of registration. Sending location updates requires a separate opt-in.
+This development client requires **SmartQasa View 0.3.0 or later** in Home Assistant. Ask your administrator to install it and add **SmartQasa View** under **Settings → Devices & services**. A normal Home Assistant user can sign in on the tablet. There is no need for a separate administrator login on that device.
 
-The same installation and origin reuse the ID when registration is retried. Returning to the dashboard, changing display mode, updating the APK in place or switching between addresses during automatic routing does not repeat registration. A fresh install, clearing data or separately setting up a different origin can create another device. Use the saved automatic route when possible. Remove obsolete entries through Home Assistant.
+- For a new connection, sign in on your Home Assistant page. Name the device, review the status option and tap **Register and share status** or **Register device**. Finish the connection steps.
+- Already using a previous View release? Keep View installed. Swipe left from the right edge of the dashboard, unlock with your PIN in Kiosk and choose **Register device**. Review the name and status choice. This uses your saved sign-in. If your session expired, sign in again. Your dashboard, Android Home app, device ownership and PIN can stay in place. Review local permissions again before using remote features.
+- If setup cannot find the integration, check the version and that the integration is configured on this home. Try again once it is available. An interrupted enrollment may have created a row already. Retrying from the same installation uses the same key.
 
-New connections require successful Mobile App registration. If the integration is unavailable, enable it on the server and sign in again. If registration fails, retry or go back. View keeps the previous configuration until setup completes. Older profiles without registration can still open and renew their existing session. Connecting a new address requires registration. Signing in identifies the Home Assistant user, and registration identifies this installation. Home Assistant still determines the user’s permissions.
+The new registration appears under **SmartQasa View** only. Home Assistant identifies each installation by its public key, so two tablets with the same name and account remain separate. A private key stays in Android Keystore for this installation and saved home. Each connection proves possession of the key over the authenticated Home Assistant WebSocket.
+
+View leaves older Mobile App entries alone. Existing Mobile App scripts and blueprints do not control this client. Use the new View device's entities for any automations you want to migrate. Check those automations before manually retiring an old entry. Leave unrelated phones and Companion registrations in place.
+
+To disconnect a device, remove its entry in the SmartQasa View integration. It will stay removed after a restart. **Register device** deliberately creates a fresh registration after removal, with fresh permissions. Removing a registration leaves the Home Assistant dashboard session intact. Revoke that session separately in Home Assistant to end dashboard access.
 
 ## Diagnostic entities
 
-**Share device status with this home** is selected by default for a new home. Uncheck it while naming the device or turn off **Share with this home** under **View settings → Dashboard settings** on a phone. This stops new reports without removing registration. Select **What does View share?** for details. View keeps the existing choice for the same home. Existing entities keep their last value when updates stop.
+Device status is optional. Review **Share device status with this home** at setup or change the sharing switch in View settings. While the dashboard is active, the app reports changes and refreshes status about every four minutes. This includes app version, battery and charging state where available, screen activity, display mode and last check-in. Enabled Kiosk features can add display and audio values, administration permissions and managed update progress. The server can retain unavailable entities so automations keep their IDs.
 
-| Entity | Type | Value |
-| --- | --- | --- |
-| Battery level | Sensor | Charge percentage when available |
-| Charging | Binary sensor | Android charging state when available |
-| Screen interactive | Binary sensor | Android’s interactive state |
-| Display mode | Sensor | Phone or Kiosk |
-| Last check-in | Sensor | Time of the report in UTC |
-| Dashboard capture | Binary sensor | `dashboard_capture` is on only for an opted-in Kiosk |
-| View remote maintenance | Binary sensor | `view_remote_maintenance` is on only for an opted-in Kiosk |
-| Volume per available channel | Sensor | Android percentage when Kiosk Remote volume is also on |
-| View brightness | Sensor | Kiosk window percentage, 0 follows Android |
-| Keep awake | Binary sensor | Kiosk keep-awake setting |
-| Screensaver delay | Sensor | Idle minutes, 0 turns the timer off |
-| Browser recovery | Binary sensor | Automatic retry and renderer recovery setting |
-| Display state | Sensor | Dashboard, Screensaver or Blank |
-| View installed version | Sensor | Running View version on a reporting device |
-| View latest version, View update channel, View update status | Sensors | Latest known release, Stable or Beta, and most recent update activity on a managed Kiosk |
-| View update available, View automatic updates, View remote updates | Binary sensors | A newer version was found, overnight checks enabled, and remote updates allowed on a managed Kiosk |
-
-The five display diagnostics require **Kiosk** and **Remote display**. All diagnostics require status sharing. The interactive sensor reports Android's state, so it can remain on when View displays a black screen. Use the installed version sensor to check an in-place upgrade. Registration metadata can retain the original version. Only consider the update availability reading after a successful check.
-
-View checks the [enabled states](https://contributors.home-assistant.io/companion/mobile-app-api/sensors/) before a report. It registers missing entities with stable IDs and sends one batch for enabled sensors. It samples while the dashboard is active, about every 15 seconds or every three seconds with remote or automatic updates enabled. It reports changes and sends a check-in after about five minutes without changes. Connection failures retry while in the foreground. Backgrounding or screen lock can stop reporting before an off transition is observed. Last check-in helps identify stale readings.
-
-Only these diagnostic values go in sensor updates. Wi-Fi names, URLs, conversation text, audio and coordinates are excluded. Android permissions for microphone, location and contacts are unnecessary for reporting.
+Enable only the controls you need on the device. In Home Assistant, use the configuration gear on the matching View device to enable its supported controls. Administration needs a fresh status report from an opted-in Kiosk and a visible, active app. Leaving Kiosk revokes these grants. Turning off status sharing withdraws current status and prevents new administration requests. Historical data follows the home's retention settings. Home notifications, Find my phone and location are independent choices.
 
 ## Location for automations
 
-The separate location choice starts off. If you opt in, View sends [update_location](https://contributors.home-assistant.io/companion/mobile-app-api/sending-data/#update_location) with latitude, longitude and accuracy to your registration. Android determines the precision. View asks separately about background access on supported versions. The device can sample at dashboard start and periodically while open. With background access, Android schedules a separate job at roughly 15-minute intervals and can delay it. This is periodic reporting, without instant zone crossing events or stored location history in View.
+The separate location choice starts off. If you opt in, View sends a location report with latitude, longitude, time and accuracy to your registration. Android determines the precision. View asks separately about background access on supported versions. The device can sample at dashboard start and periodically while open. With background access, Android schedules a separate job at roughly 15-minute intervals and can delay it. This is periodic reporting, without instant zone crossing events or stored location history in View.
 
 Updates prefer HTTPS. If only local HTTP is available, location can be sent unencrypted on a matching trusted network. With **Less secure** and no HTTPS alternative, location sharing pauses. Unavailable routes and stale fixes are dropped. User permissions, the registration and the route are rechecked before sending. To stop, choose **Device settings → Location for automations → Do not share my location**. Home Assistant keeps any previous history according to its own settings.
 
@@ -59,18 +40,18 @@ View sends typed questions over the authenticated [Assist WebSocket pipeline](ht
 
 ### Optional Kiosk dashboard capture
 
-This feature is available only in Kiosk mode and starts off. Leaving Kiosk revokes permission and cancels pending captures. Returning to Kiosk requires a new opt-in. On Phone, View reports capture as off and omits the switch. Use SmartQasa View integration 0.2.1 or later.
+This feature is available only in Kiosk mode and starts off. Leaving Kiosk revokes permission and cancels pending captures. Returning to Kiosk requires a new opt-in. On Phone, View reports capture as off and omits the switch. Use SmartQasa View integration 0.3.0 or later.
 
 In **Remote administration**, enable **Dashboard capture** on this device. This requires device status reporting, which includes an on/off diagnostic named `dashboard_capture`. In a compatible SmartQasa View integration, configure this device to expose the capture button and last image. An administrator can press **Capture dashboard** while the authenticated dashboard is visible. View displays a notice when sending the picture. No additional Android permission is needed.
 
 The dashboard may show personal details and camera feeds. Prefer HTTPS. If you enable **Local HTTP access**, people on the trusted network could read or alter images or commands. The server keeps the last image in memory and people with access can save copies. Disable the feature on the device to stop new captures.
 
-View accepts only a fresh confirmed Mobile App request with a successful single-use claim on the same registration and socket. A notification alone cannot request pixels. The reply is a single bounded JPEG (up to 1600 pixels on the long side and 512 KiB) or a decline. No file, polling, arbitrary destination, full-device screenshot or screen recording is involved. A sleeping, covered or background dashboard, PIN, settings, sign-in, unsupported page or interrupted connection can prevent a capture.
+View accepts only a fresh confirmed SmartQasa View request with a successful single-use claim on the same registration and socket. A notification alone cannot request pixels. The reply is a single bounded JPEG (up to 1600 pixels on the long side and 512 KiB) or a decline. No file, polling, arbitrary destination, full-device screenshot or screen recording is involved. A sleeping, covered or background dashboard, PIN, settings, sign-in, unsupported page or interrupted connection can prevent a capture.
 
 ### Alerts
 
-[Remote controls, notifications and Find my phone](../home-assistant/README.md) use the same registered device. Each has a separate local opt-in. The only incoming path is a confirmed event on the authenticated Home Assistant Mobile App WebSocket for this registration. No notification payload is evaluated as code. No background status tracking, public listener, vendor relay or cloud push token is added.
+Remote controls, notifications and Find my phone use the same registered device. Each has a separate local opt-in. The only incoming path is a confirmed event on the authenticated Home Assistant WebSocket for this registration. No notification payload is evaluated as code. No background status tracking, public listener, vendor relay or cloud push token is added.
 
-After the dashboard first loads, the notification sheet can enable ordinary messages. With only HTTP they stay in the foreground until you approve **Local HTTP access** for the selected network. This additional grant lets View use the same registered WebSocket for the features you enable, even without internet. It also covers existing feature choices for that home. HTTP exposes credentials and message contents to interception or alteration. Use [Notifications](../home-assistant/README.md#text-notifications-and-find-my-phone) for background access. Paired homes use HTTPS by default and away from the chosen network.
+After the dashboard first loads, the notification sheet can enable ordinary messages. With only HTTP they stay in the foreground until you approve **Local HTTP access** for the selected network. This additional grant lets View use the same registered WebSocket for the features you enable, even without internet. It also covers existing feature choices for that home. HTTP exposes credentials and message contents to interception or alteration. Use **Notifications** for background access. Paired homes use HTTPS by default and away from the chosen network.
 
 Home notifications show the title and message as text. Notification actions, custom destinations, images, TTS and most Companion-specific commands are outside this implementation. Android controls lock screen visibility. View uses private notification visibility and does not log message bodies. The persistent connection can use power and data. **Disconnect** on the status notification switches off both alert options. Foreground settings and maintenance permissions are separate.

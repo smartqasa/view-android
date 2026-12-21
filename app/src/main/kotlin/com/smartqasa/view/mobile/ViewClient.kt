@@ -12,6 +12,10 @@ import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.R
 import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.connection.Session
+import com.smartqasa.view.connection.withDevice
+import com.smartqasa.view.connection.ViewFailure
+import com.smartqasa.view.connection.ViewError
+import kotlinx.coroutines.channels.Channel
 import com.smartqasa.view.core.Dashboard
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -27,7 +31,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /** Foreground only. New sessions cancel the old subscription and pending updates. */
-internal class MobileApp(
+internal class ViewClient(
     private val activity: AppCompatActivity,
     val routes: HomeRoutes,
     private val execute: (Request, Dashboard) -> Outcome,
@@ -41,10 +45,13 @@ internal class MobileApp(
     private var location: Job? = null
     private val connected get() = Delivery.connected
 
+    private val refresh = Channel<Unit>(Channel.CONFLATED)
+    fun refreshStatus() { refresh.trySend(Unit) }
+
     fun start(session: Session) {
         stop()
         val saved = session.config
-        if (saved.webhook == null || saved.credential.isNullOrEmpty()) {
+        if (saved.installId == null || saved.credential.isNullOrEmpty()) {
             AlertService.sync(activity, saved)
             return
         }
@@ -54,35 +61,53 @@ internal class MobileApp(
                 delay(LocationSharing.INTERVAL)
             }
         }
-        if (saved.reports) updates = activity.lifecycleScope.launch(Dispatchers.IO) {
+        updates = activity.lifecycleScope.launch(Dispatchers.IO) {
             val reporting = currentCoroutineContext().job
+            val store = SettingsStore(activity)
             var previous: Status? = null
             var next = 0L
-            val diagnostics = Diagnostics { type, data ->
-                check(reporting.isActive)
-                session.api.webhook(session.hook(), type, data)
-            }
+            var retry = 2_000L
             while (isActive) {
-                val current = SettingsStore(activity).read() ?: break
-                if (!current.reports || current.webhook != saved.webhook || current.credential != saved.credential) break
-                val sample = Status.read(activity, current, displayState())
+                val current = store.read() ?: break
+                if (!saved.sameDelivery(current)) break
+                val sample = if (current.reports) Status.read(activity, current, displayState()) else null
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (sample != previous || now >= next) {
+                val site = current.reportRoute(routes.currentFor(current.network))
+                val network = routes.activeNetwork
+                var wait = if (current.remoteUpdates || current.overnight) 3_000L else 15_000L
+                if (site != null && network != null && (sample != previous || now >= next)) {
                     try {
-                        diagnostics.report(sample)
+                        val report = Session.guarded(current, site) {
+                            val live = store.read()
+                            check(reporting.isActive && network == routes.activeNetwork && live != null &&
+                                current.sameDelivery(live) && live.reports == current.reports &&
+                                live.shareLocation == current.shareLocation && live.commands == current.commands &&
+                                live.remoteDisplay == current.remoteDisplay && live.remoteAudio == current.remoteAudio &&
+                                live.remoteUpdates == current.remoteUpdates &&
+                                live.reportRoute(routes.currentFor(live.network))?.origin == site.origin)
+                            routes.check(current, site)
+                        }
+                        report.withDevice(routes.app) { protocol ->
+                            val fields = JSONObject().put("status", sample?.fields() ?: JSONObject.NULL)
+                            if (!current.shareLocation || !LocationSharing.permitted(activity))
+                                fields.put("location", JSONObject.NULL)
+                            protocol.report(fields)
+                        }
                         previous = sample
-                        next = now + 300_000
+                        next = if (sample == null) Long.MAX_VALUE else now + 240_000
+                        retry = 2_000L
                     } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        previous = null
+                        if (!isActive) throw e
+                        next = 0
+                    } catch (e: Exception) {
+                        if (e is ViewFailure && e.reason in setOf(ViewError.REVOKED, ViewError.AUTHORIZATION,
+                                ViewError.MISSING, ViewError.REPLACED)) break
+                        next = 0
+                        wait = retry
+                        retry = (retry * 2).coerceAtMost(60_000L)
                     }
                 }
-                delay(when {
-                    previous == null -> 30_000L
-                    current.remoteUpdates || current.overnight -> 3_000L
-                    else -> 15_000L
-                })
+                if (withTimeoutOrNull(wait) { refresh.receive() } != null) next = 0
             }
         }
         AlertService.sync(activity, saved)
@@ -99,9 +124,9 @@ internal class MobileApp(
                 request.fresh(Instant.now().epochSecond) && connected
         }
         if (!authorized()) return
-        val target = dashboard.visible()
+        val target = dashboard.visible() ?: return
         val handler = push.claim(request) ?: return
-        val image = if (target == null) null else try {
+        val image = if (!authorized() || target != dashboard.visible()) null else try {
             withTimeoutOrNull(6_000) { dashboard.render(target, ::authorized) }
         } catch (e: CancellationException) {
             throw e
@@ -128,6 +153,7 @@ internal class MobileApp(
         }
         val status = runCatching { execute(request, source) }.getOrDefault(Outcome.FAILED)
         remember(request.command, status)
+        refreshStatus()
     }
 
     private fun remember(command: Command, result: Outcome) {

@@ -50,6 +50,3 @@ object Vault {
 
 internal fun Configuration.openCredential() =
     Vault.open(checkNotNull(credential), dashboard.origin, remote, internalOrigin)
-
-internal fun Configuration.openWebhook() =
-    Vault.open(checkNotNull(webhook), "hook:" + dashboard.origin, remote, internalOrigin)

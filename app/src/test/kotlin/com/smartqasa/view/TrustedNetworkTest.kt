@@ -67,7 +67,7 @@ class TrustedNetworkTest {
     private val home = checkNotNull(HomeNetwork.wifi("Home"))
     private val external = checkNotNull(Dashboard.forSetup("https://example.org/dash?area=1#light"))
     private fun registeredHome(kiosk: Boolean = false) = Configuration(external, DisplayMode(kiosk = kiosk),
-        "sealed", home, webhook = "sealed-hook")
+        "sealed", home, installId = "sealed-hook")
     private fun launch() = Robolectric.buildActivity(MainActivity::class.java).setup().get()
     private fun MainActivity.tap(id: Int) { findViewById<View>(id).performClick() }
     private fun MainActivity.web(id: Int = R.id.browser) = findViewById<ViewGroup>(id)?.getChildAt(0) as? WebView
@@ -89,7 +89,7 @@ class TrustedNetworkTest {
     @Test fun existingKioskCanChooseWifiFromRemoteAdministrationThenApproveEachFeature() {
         wifi("Home")
         store.save(Configuration(local, DisplayMode(kiosk = true), "sealed", HomeNetwork.LESS_SECURE,
-            webhook = "sealed-hook"))
+            installId = "sealed-hook"))
         val screen = launch()
         screen.unlockSettings()
         chooseSetting(R.id.remoteSettings, R.id.localNetwork)
@@ -149,7 +149,7 @@ class TrustedNetworkTest {
             assertEquals("http://10.0.0.4", next.origin)
             assertEquals(link, linked.route(null)?.origin)
             val cloudLogin = Configuration(checkNotNull(Dashboard.forSetup(link)), DisplayMode(),
-                "sealed", home, webhook = "hook")
+                "sealed", home, installId = "hook")
             assertEquals(local.origin, cloudLogin.internalAddress(routes) {
                 assertEquals(link, it.site.origin)
                 JSONObject().put("internal", local.origin)
@@ -225,7 +225,7 @@ class TrustedNetworkTest {
         assertTrue(Manifest.permission.ACCESS_LOCAL_NETWORK in
             shadowOf(screen).lastRequestedPermission.requestedPermissions)
         assertEquals(external.url, store.read()?.dashboard?.url)
-        assertEquals("sealed-hook", store.read()?.webhook)
+        assertEquals("sealed-hook", store.read()?.installId)
     }
 
     @Test fun registeredKioskCanReachLookupAndChangingWifiBlocksConfirmation() {
@@ -262,10 +262,10 @@ class TrustedNetworkTest {
     }
 
     private fun MainActivity.registerForTest(remote: String? = null) {
-        draft.grant = Grant("test", "test", 120, true)
+        draft.grant = Grant("test", "test", 120)
         draft.go(Step.NAME)
         assertNull(findViewById<View>(R.id.lessSecure))
-        draft.registered(Registration("test_fixture_webhook_id", remote)) { _, _ -> error("Missing security choice") }
+        draft.registered(Registration("test_installation", remote)) { _, _ -> error("Missing security choice") }
         assertEquals(Step.LOCAL, draft.step)
         if (remote != null) tap(R.id.useCloud)
         tap(R.id.next)
@@ -292,9 +292,7 @@ class TrustedNetworkTest {
         MockWebServer().use { server ->
             server.start()
             server.enqueue(MockResponse.Builder().body("""{"access_token":"access","refresh_token":"refresh","expires_in":120}""").build())
-            server.enqueue(MockResponse.Builder().body("""{"version":"test","components":["mobile_app"]}""").build())
-            server.enqueue(MockResponse.Builder().code(500).build())
-            server.enqueue(MockResponse.Builder().body("""{"webhook_id":"test_fixture_webhook_id"}""").build())
+            server.enqueue(MockResponse.Builder().body("""{"version":"test","components":[]}""").build())
             val screen = launch()
             screen.enterHttp(checkNotNull(Dashboard.forSetup("http://127.0.0.1:" + server.port)))
             val login = assertNotNull(screen.web(R.id.login))
@@ -318,15 +316,16 @@ class TrustedNetworkTest {
             assertTrue(login.webViewClient.shouldOverrideUrlLoading(login, callback))
             expect(Step.NAME)
             screen.findViewById<EditText>(R.id.name).setText("Test Panel")
-            screen.tap(R.id.next)
+            // Simulate an integration error at the registration boundary. Real Keystore enrollment is instrumented.
+            screen.draft.fail(Problem.INTEGRATION, Step.NAME)
             expect(Step.ERROR)
-            assertEquals(Problem.REGISTRATION, screen.draft.failure)
+            assertEquals(Problem.INTEGRATION, screen.draft.failure)
             assertNull(screen.findViewById<View>(R.id.mostSecure))
             assertNull(screen.findViewById<View>(R.id.lessSecure))
             assertNull(store.read())
             screen.tap(R.id.retry)
             expect(Step.NAME)
-            screen.tap(R.id.next)
+            screen.draft.registered(Registration("fixture", null)) { _, _ -> error("Missing choice") }
             expect(Step.LOCAL)
             screen.tap(R.id.next)
             expect(Step.LOCATION)
@@ -336,9 +335,8 @@ class TrustedNetworkTest {
             assertNotNull(screen.findViewById<View>(R.id.lessSecure))
             assertNull(shadowOf(screen).lastRequestedPermission)
             assertNull(store.read())
-            assertEquals(4, server.requestCount)
-            assertEquals(listOf("/auth/token", "/api/config", "/api/mobile_app/registrations",
-                "/api/mobile_app/registrations"), List(4) { server.takeRequest().url.encodedPath })
+            assertEquals(2, server.requestCount)
+            assertEquals(listOf("/auth/token", "/api/config"), List(2) { server.takeRequest().url.encodedPath })
         }
     }
 
@@ -500,7 +498,7 @@ class TrustedNetworkTest {
     @Test fun updateOfLegacyNetworkKeepsSealedSecretsRegistrationAndOptOut() {
         wifi("Home")
         store.save(Configuration(local, DisplayMode(), "sealed-session", "any",
-            webhook = "sealed-hook", reports = false))
+            installId = "sealed-hook", reports = false))
         val screen = launch()
         assertNull(screen.web())
         screen.tap(R.id.retry)
@@ -510,7 +508,7 @@ class TrustedNetworkTest {
         val saved = assertNotNull(store.read())
         assertEquals(home, saved.network)
         assertEquals("sealed-session", saved.credential)
-        assertEquals("sealed-hook", saved.webhook)
+        assertEquals("sealed-hook", saved.installId)
         assertEquals(false, saved.reports)
         assertNull(saved.route("wifi:Other"))
     }
@@ -576,7 +574,7 @@ class TrustedNetworkTest {
         wifi("Home")
         val screen = launch()
         screen.enterHttp()
-        screen.draft.grant = Grant("test", "test", 120, true)
+        screen.draft.grant = Grant("test", "test", 120)
         screen.draft.go(Step.NAME)
         loseNetwork()
         assertEquals(Step.ERROR, screen.draft.step)
@@ -607,7 +605,7 @@ class TrustedNetworkTest {
         val secure = checkNotNull(Dashboard.forSetup("https://ha.example.org"))
         state.start(null)
         state.site = secure
-        state.grant = Grant("test", "test", 120, true)
+        state.grant = Grant("test", "test", 120)
         var finished = false
         state.registered(Registration("hook", null)) { _, _ -> error("Expected the location choice") }
         assertEquals(Step.LOCATION, state.step)
@@ -617,9 +615,9 @@ class TrustedNetworkTest {
             finished = true
         }
         assertTrue(finished)
-        state.start(Configuration(local, DisplayMode(), network = home, remote = link, webhook = "hook"),
+        state.start(Configuration(local, DisplayMode(), network = home, remote = link, installId = "hook"),
             signInAgain = true)
-        state.grant = Grant("test", "test", 120, true)
+        state.grant = Grant("test", "test", 120)
         finished = false
         state.registered(Registration("hook", null)) { policy, remote ->
             assertEquals(home, policy)
@@ -641,14 +639,14 @@ class TrustedNetworkTest {
             val api = HomeAssistant(address) { routes.check(saved, address) }
             server.enqueue(MockResponse.Builder().body("""{"access_token":"test","refresh_token":"test","expires_in":120}""").build())
             current = null
-            val grant = Grant("test", "test", 120, true)
+            val session = com.smartqasa.view.connection.Session(routes, saved, address)
             fun denied(call: () -> Any) {
                 assertEquals(Problem.NETWORK, assertFailsWith<ConnectionFailure> { call() }.problem)
             }
             denied { api.authorize("test") }
-            denied { api.register(grant, "Fixture", "id") }
+            denied { session.checkRoute() }
             denied { api.refresh("test") }
-            denied { api.webhook("test_fixture_hook_id", "update_sensor_states", emptyList<String>()) }
+            denied { kotlinx.coroutines.runBlocking { session.connected("test") { Unit } } }
             assertEquals(0, server.requestCount)
             current = home
             val changing = HomeAssistant(address) {

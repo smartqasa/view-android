@@ -16,13 +16,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import com.smartqasa.view.connection.withDevice
+import com.smartqasa.view.connection.ViewError
+import com.smartqasa.view.connection.ViewFailure
 import org.json.JSONObject
 
 /** One subscription per registration. The legacy dashboard-only path can show plain text only. */
 internal fun Configuration.wantsDelivery(inFront: Boolean, service: Boolean, messages: Boolean, find: Boolean) =
-    inFront && (controlsEnabled || foregroundTextOnly && messages) ||
+    inFront && registered ||
         service && deliveryEnabled && (messages || find)
 
 internal enum class Destination { TEXT, ALERT, CONTROL, CAPTURE }
@@ -32,23 +33,21 @@ internal fun Configuration.destination(event: JSONObject, inFront: Boolean, mess
     val kind = notice(event, messages, find)
     if (foregroundTextOnly) return Destination.TEXT.takeIf { inFront && kind == Notice.MESSAGE }
     if (!deliveryEnabled) return null
-    if (message == CaptureRequest.MESSAGE) return Destination.CAPTURE.takeIf { inFront && display.kiosk && capture }
     if (kind != null) return Destination.ALERT
-    // The alarm prelude is part of Find my phone, even when ordinary volume control is enabled.
-    if (notice(event, false, true) == Notice.MAX_ALARM) return null
-    return Destination.CONTROL.takeIf { inFront && controlsEnabled &&
-        (message == "view_maintenance" || message == "command_volume_level") }
+    if (event.opt("kind") != "command" || !inFront || !display.kiosk) return null
+    if (message == CaptureRequest.MESSAGE) return Destination.CAPTURE.takeIf { capture }
+    return Destination.CONTROL.takeIf { controlsEnabled && message == "view_maintenance" }
 }
 
 internal object Delivery {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var worker: Job? = null
-    private var foreground: MobileApp? = null
+    private var foreground: ViewClient? = null
     private var alerts: AlertService? = null
     var connected = false
         private set
 
-    fun attach(client: MobileApp) {
+    fun attach(client: ViewClient) {
         foreground = client
         restart()
     }
@@ -57,7 +56,7 @@ internal object Delivery {
         if (foreground != null) restart()
     }
 
-    fun detach(client: MobileApp) {
+    fun detach(client: ViewClient) {
         if (foreground !== client) return
         foreground = null
         restart()
@@ -83,18 +82,20 @@ internal object Delivery {
         val options = AlertOptions(routes.app)
         fun interested(saved: Configuration): Boolean {
             // Interactive commands work without POST_NOTIFICATIONS or a running alert service.
-            if (client != null && saved.controlsEnabled) return true
+            if (client != null && saved.registered) return true
             return options.permitted() && saved.wantsDelivery(client != null, service != null,
                 options.enabled(saved, "messages"), options.enabled(saved, "find"))
         }
         worker = scope.launch {
             val owner = coroutineContext.job
+            var backoff = 2_000L
             while (isActive) {
                 val saved = store.read() ?: return@launch
                 if (!interested(saved)) return@launch
                 val network = routes.activeNetwork
                 val site = routes.resolve(saved, push = !saved.foregroundTextOnly)
-                if (network == null || site == null) {
+                if (network == null || site == null || saved.foregroundTextOnly &&
+                    saved.reportRoute(routes.currentFor(saved.network))?.origin != site.origin) {
                     delay(5_000)
                     continue
                 }
@@ -103,15 +104,16 @@ internal object Delivery {
                 fun current(): Configuration {
                     val live = store.read()
                     if (!owner.isActive || live == null || !saved.sameDelivery(live) ||
-                        network != routes.activeNetwork || !interested(live)) throw ConnectionFailure(Problem.NETWORK)
+                        network != routes.activeNetwork || !interested(live) ||
+                        live.foregroundTextOnly && live.reportRoute(routes.currentFor(live.network))?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
                     return live
                 }
                 val session = Session.forDelivery(routes, saved, site) { current() }
                 try {
-                    val hook = withContext(Dispatchers.IO) { session.hook() }
-                    session.connected { wire ->
-                        val push = PushChannel(wire, hook)
-                        withTimeout(10_000) { push.subscribe() }
+                    session.withDevice(routes.app, subscribe = true) { protocol ->
+                        val push = PushChannel(protocol)
+                        backoff = 2_000L
+                        client?.refreshStatus()
                         session.checkRoute()
                         connected = saved.deliveryEnabled
                         if (connected) service?.state(true)
@@ -146,15 +148,18 @@ internal object Delivery {
                     }
                 } catch (e: CancellationException) {
                     if (!isActive) throw e
+                } catch (e: ViewFailure) {
+                    if (e.reason != ViewError.UNAVAILABLE && e.reason != ViewError.INVALID) return@launch
                 } catch (_: Exception) {
-                    // No logging of notification payloads, tokens or webhook URLs.
+                    // A transient transport failure discards all receipts and pending work.
                 } finally {
                     if (isActive) {
                         connected = false
                         service?.state(false)
                     }
                 }
-                delay(5_000)
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(60_000L)
             }
         }
     }

@@ -24,9 +24,10 @@ class LocalDeliveryTest {
     private val local = checkNotNull(Dashboard.forSetup("http://192.168.3.4:8123/dashboard-kitchen"))
     private val external = checkNotNull(Dashboard.forSetup("https://outside.example.org"))
     private val home = "wifi:Home"
-    private val old = Configuration(local, DisplayMode(kiosk = true), "session", home, webhook = "hook")
+    private val old = Configuration(local, DisplayMode(kiosk = true), "session", home, installId = "hook")
     private val approved = old.copy(localAccess = true)
     private fun event(message: String) = JSONObject().put("message", message)
+        .put("kind", if (message == "hello") "notification" else "command")
 
     @Test fun legacyAndUnrestrictedConnectionsNeverAuthorizeLocalCommandsOrBackgroundAlerts() {
         val store = SettingsStore(app)
@@ -37,7 +38,7 @@ class LocalDeliveryTest {
         assertFalse(restored.localAccess)
         assertNull(restored.deliveryRoute(home))
         for (rule in listOf(null, "any", "wifi:", "wifi:<unknown ssid>", HomeNetwork.LESS_SECURE)) {
-            val config = Configuration(local, old.display, "session", rule, webhook = "hook",
+            val config = Configuration(local, old.display, "session", rule, installId = "hook",
                 commands = true, remoteAudio = true, remoteDisplay = true, remoteUpdates = true, localAccess = true)
             assertFalse(config.controlsEnabled || config.localAccess)
             assertFalse(config.wantsDelivery(false, true, true, true))
@@ -62,7 +63,7 @@ class LocalDeliveryTest {
         assertNull(live.deliveryRoute("wifi:Guest"))
         assertNull(live.deliveryRoute(null))
         assertTrue(live.copy(dashboard = checkNotNull(local.withPath("/other"))).localAccess)
-        for (changed in listOf(live.copy(credential = "new"), live.copy(webhook = "new"),
+        for (changed in listOf(live.copy(credential = "new"), live.copy(installId = "new"),
             live.copy(network = "wifi:Guest"), live.copy(localAccess = false),
             live.copy(dashboard = checkNotNull(Dashboard.forSetup("http://192.168.3.5"))))) {
             assertFalse(changed.sameDelivery(live))
@@ -70,7 +71,7 @@ class LocalDeliveryTest {
             assertFalse(UpdateLog(app).report(changed).remote)
         }
         for (rule in listOf(home, HomeNetwork.ETHERNET, HomeNetwork.VPN, HomeNetwork.wired("10.0.0.0/24", "10.0.0.1"))) {
-            val https = Configuration(external, old.display, "session", rule, webhook = "hook",
+            val https = Configuration(external, old.display, "session", rule, installId = "hook",
                 commands = true, internalOrigin = local.origin, shareLocation = true)
             val link = Configuration(local, old.display, "session", rule, "https://fixture.ui.nabu.casa",
                 "hook", commands = true, shareLocation = true)
@@ -106,7 +107,7 @@ class LocalDeliveryTest {
             val alarm = event("command_volume_level").put("data", JSONObject()
                 .put("priority", "high").put("ttl", 0).put("media_stream", "alarm_stream").put("command", 100))
             assertNull(config.destination(alarm, true, true, false))
-            assertEquals(Destination.ALERT, config.destination(alarm, false, false, true))
+            assertNull(config.destination(alarm, false, false, true))
             assertFalse(LocationSharing.enabled(config))
         }
         assertNull(approved.destination(event("view_maintenance"), true, true, true))
@@ -135,7 +136,7 @@ class LocalDeliveryTest {
         assertNull(phone.destination(event(CaptureRequest.MESSAGE), true, true, true))
         val alarm = event("command_volume_level").put("data", JSONObject()
             .put("priority", "high").put("ttl", 0).put("media_stream", "alarm_stream").put("command", 100))
-        assertEquals(Destination.ALERT, phone.destination(alarm, false, false, true))
+        assertNull(phone.destination(alarm, false, false, true))
         assertNull(phone.destination(alarm, true, true, false))
         for (msg in listOf("view_find_phone", "view_stop_ring", "hello"))
             assertEquals(Destination.ALERT, phone.destination(event(msg), false, true, true))
@@ -163,7 +164,7 @@ class LocalDeliveryTest {
             assertFailsWith<ConnectionFailure> { session.checkRoute() }
         }
         wifi = home
-        current = approved.copy(webhook = "other")
+        current = approved.copy(installId = "other")
         assertFailsWith<IllegalStateException> { session.checkRoute() }
         current = approved.copy(localAccess = false)
         assertFailsWith<IllegalStateException> { session.checkRoute() }

@@ -1,6 +1,9 @@
 package com.smartqasa.view.mobile
 
-import com.smartqasa.view.connection.ChannelIO
+import com.smartqasa.view.connection.ViewProtocol
+import com.smartqasa.view.connection.ViewError
+import com.smartqasa.view.connection.ViewFailure
+import android.os.SystemClock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
@@ -22,7 +25,7 @@ internal data class CaptureRequest(val id: String, val receipt: String, val issu
         const val MAX_EDGE = 1600
         private val identifier = Regex("[0-9a-f]{32}")
         fun parse(event: JSONObject, now: Long): CaptureRequest? {
-            if (event.opt("message") != MESSAGE) return null
+            if (event.opt("kind") != "command" || event.opt("message") != MESSAGE) return null
             val data = event.optJSONObject("data") ?: return null
             if (data.length() != 2) return null
             val id = data.opt("request_id") as? String ?: return null
@@ -36,37 +39,44 @@ internal data class CaptureRequest(val id: String, val receipt: String, val issu
 }
 
 /** Receipts and capture claims share one sequence on this authenticated subscription. */
-internal class PushChannel(private val wire: ChannelIO, private val hook: String) {
-    private var sequence = 1
-    private val pending = mutableMapOf<Int, JSONObject>()
+internal class PushChannel(private val protocol: ViewProtocol,
+    private val clock: () -> Long = SystemClock::elapsedRealtime) {
+    private data class Pending(val event: JSONObject, val deadline: Long)
+    private val pending = mutableMapOf<Int, Pending>()
     private val confirmed = ArrayDeque<JSONObject>()
     private val seen = linkedSetOf<String>()
+    private val receipts = linkedSetOf<String>()
 
-    suspend fun subscribe() {
-        wire.send(JSONObject().put("id", 1).put("type", "mobile_app/push_notification_channel")
-            .put("webhook_id", hook).put("support_confirm", true))
-        val result = wire.read()
-        check(result.optString("type") == "result" && result.optInt("id") == 1 && result.optBoolean("success"))
-    }
+    init { require(protocol.subscription > 0) }
 
     private suspend fun receive(claim: Int? = null): JSONObject? {
-        val packet = wire.read()
+        val deadline = pending.values.minOfOrNull { it.deadline }
+        val packet = if (deadline == null) protocol.wire.read() else
+            withTimeoutOrNull(deadline - clock()) { protocol.wire.read() }
+                ?: throw ViewFailure(ViewError.UNAVAILABLE)
         val id = packet.opt("id") as? Int ?: return null
         when (packet.opt("type")) {
             "event" -> {
-                if (id != 1) return null
+                if (id != protocol.subscription) return null
                 val event = packet.optJSONObject("event") ?: return null
+                when (event.opt("kind")) {
+                    "revoked" -> throw ViewFailure(ViewError.REVOKED)
+                    "unavailable" -> throw ViewFailure(ViewError.UNAVAILABLE)
+                    "replaced" -> throw ViewFailure(ViewError.REPLACED)
+                    "command", "notification" -> Unit
+                    else -> return null
+                }
                 val receipt = event.opt("hass_confirm_id") as? String ?: return null
-                if (!receipt.matches(Regex("[a-fA-F0-9]{32}"))) return null
+                if (!receipt.matches(Regex("[a-f0-9]{32}")) || !receipts.add(receipt)) return null
+                if (receipts.size > 128) receipts.remove(receipts.first())
                 check(pending.size + confirmed.size < 16)
-                pending[++sequence] = event
-                wire.send(JSONObject().put("type", "mobile_app/push_notification_confirm")
-                    .put("id", sequence).put("webhook_id", hook).put("confirm_id", receipt))
+                val entry = Pending(event, clock() + 10_000)
+                pending[protocol.send("confirm", JSONObject().put("confirm_id", receipt))] = entry
             }
             "result" -> {
                 if (id == claim) return packet
-                val event = pending.remove(id) ?: return null
-                if (packet.opt("success") == true) confirmed.addLast(event)
+                val entry = pending.remove(id) ?: return null
+                if (packet.opt("success") == true && clock() < entry.deadline) confirmed.addLast(entry.event)
             }
         }
         return null
@@ -81,9 +91,8 @@ internal class PushChannel(private val wire: ChannelIO, private val hook: String
     suspend fun claim(request: CaptureRequest): Int? {
         if (!seen.add(request.id)) return null
         if (seen.size > 128) seen.remove(seen.first())
-        val id = ++sequence
-        wire.send(JSONObject().put("type", "smartqasa_view/capture_claim").put("id", id)
-            .put("webhook_id", hook).put("request_id", request.id).put("confirm_id", request.receipt))
+        val id = protocol.send("capture_claim", JSONObject()
+            .put("request_id", request.id).put("confirm_id", request.receipt))
         val packet = withTimeoutOrNull(5_000) {
             var response = receive(id)
             while (response == null) response = receive(id)
@@ -96,6 +105,6 @@ internal class PushChannel(private val wire: ChannelIO, private val hook: String
     }
 
     fun reply(request: CaptureRequest, handler: Int, jpeg: ByteArray?) {
-        wire.binary(request.frame(handler, jpeg))
+        protocol.wire.binary(request.frame(handler, jpeg))
     }
 }

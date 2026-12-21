@@ -33,8 +33,8 @@ class HttpLevelPreviewTest {
         val activity = controller.get()
         val draft = ViewModelProvider(activity)[SetupState::class.java]
         draft.site = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123"))
-        draft.grant = Grant("test", "test", 120, true)
-        draft.registered(Registration("test_fixture_webhook_id", null)) { _, _ -> error("Missing choice") }
+        draft.grant = Grant("test", "test", 120)
+        draft.registered(Registration("test_installation", null)) { _, _ -> error("Missing choice") }
         activity.findViewById<View>(R.id.next).performClick()
         activity.findViewById<View>(R.id.skipLocation).performClick()
         if (selected != null) activity.findViewById<RadioButton>(selected).apply {

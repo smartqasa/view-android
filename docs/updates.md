@@ -8,7 +8,7 @@ View 0.1.0-beta.2 introduces in-place updates for Android 12+ tablets enrolled w
 2. Swipe left from the middle of the right edge or press Android **Back**. Enter the kiosk PIN and choose **View updates** in the drawer. On releases through 0.1.0-beta.5, it is under **Device settings**.
 3. Select **Stable** for routine use. **Beta** follows the newest approved build across both channels. It can receive previews. Returning to Stable waits for a newer stable build. The app never downgrades. A channel with no published version shows **No release**.
 4. **View updates** shows the installed build, channel, latest release and live status. Tap **Check for updates** to refresh the result. **Update View** checks again and asks for confirmation before starting a local update.
-5. To manage updates from Home Assistant, opt into **Remote updates** on this tablet. This grants anyone with the ability to send the relevant Mobile App commands permission to choose either channel, enable or disable overnight installs and request an immediate update. Limit access to trusted administrators. The regular Remote maintenance switch does not authorize updates. Home Assistant cannot grant itself access.
+5. To manage updates from Home Assistant, opt into **Remote updates** on this tablet. An authorized Home Assistant administrator can choose either channel, enable or disable overnight installs and request an immediate update. Limit access to trusted administrators. The regular Remote maintenance switch does not authorize updates. Home Assistant cannot grant itself access.
 6. **Automatic updates** is a separate opt-in. View requests installation between 2 and 5 AM in tablet time. The first eligible check that finds no update or verifies a download consumes that night's attempt. Android can defer background jobs. A missed window waits for a later night. A manual request can install at any hour. Turning off Remote updates leaves the overnight setting unchanged. Switching to Phone turns both permissions off.
 
 With either option enabled View checks for new releases periodically while open, typically every six hours. The automatic option also requests a persistent hourly network job from Android. Force-stop, sleep restrictions, power loss or lack of connectivity may delay checks. Use a test tablet on Beta before approving a release for other tablets.
@@ -25,24 +25,9 @@ While internet is down, an approved local connection can still receive update co
 
 ## Set up the Home Assistant controls
 
-Use **Settings → Automations & scenes → Blueprints → Import blueprint**. No custom integration is needed.
+Open **Settings → Devices & services → SmartQasa View** in Home Assistant. Choose the registered tablet. With the tablet reporting from Kiosk and **Remote updates** enabled locally, use its configuration gear to allow the supported update controls. Keep View on the dashboard with no settings panel open.
 
-1. Import [View tablet updates](https://github.com/smartqasa/view-android/blob/main/home-assistant/view-updates.yaml). Make one script for each registered View tablet. Name them clearly, such as *Hall View updates* and *Kitchen View updates*.
-2. Run a script and pick **Check for updates**, **Update View now**, **Use Stable**, **Use Beta**, **Enable overnight updates** or **Disable overnight updates**. Allow a check to finish after switching channels.
-3. For a group, import [Update all tablets](https://github.com/smartqasa/view-android/blob/main/home-assistant/view-fleet.yaml). Select only the View update scripts created in step 1. Running the group calls them three seconds apart and preserves each tablet's selected channel. It continues after a failed dispatch. It does not wait for each installation to complete.
-4. Optionally use [dashboard controls](../home-assistant/update-buttons.yaml). Replace example script and sensor IDs with the ones in your home. The installed version sensor reflects the running build. The software version on the original registration can be older.
-
-The tablet needs an active secure Mobile App connection with View in front and no settings dialog open. Requests expire after a minute. A script returning successfully indicates dispatch only. Check **View installed version**, **View update status** and **Last check-in** on each device. A completed replacement reopens the saved Kiosk dashboard. Fast downloads may finish between sensor reports. Recheck an offline tablet individually.
-
-To request the signed APK remotely, use **Update View now** in the script. The tablet fetches the release from the selected channel. Keep View installed and leave the tablet on the dashboard. No file transfer or provisioning QR is needed.
-
-Example action for one script
-
-```yaml
-action: script.view_hall_updates
-data:
-  command: update_view
-```
+Use the device's update, channel and overnight controls. Check the installed version and progress on that device after each request. Delivery confirms receipt only. A disconnected tablet may need a new request. Older Mobile App blueprints target previous clients. The Play distribution uses Google Play for updates and has no remote APK installation.
 
 ## Verification and recovery
 

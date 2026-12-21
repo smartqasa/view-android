@@ -7,7 +7,7 @@ import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.core.linkOrigin
-import java.util.UUID
+import com.smartqasa.view.connection.ViewError
 
 class Configuration(
     val dashboard: Dashboard,
@@ -15,7 +15,7 @@ class Configuration(
     val credential: String? = null,
     val network: String? = null,
     val remote: String? = null,
-    val webhook: String? = null,
+    val installId: String? = null,
     val reports: Boolean = false,
     commands: Boolean = false,
     remoteDisplay: Boolean = false,
@@ -33,7 +33,7 @@ class Configuration(
         display: DisplayMode = this.display,
         credential: String? = this.credential,
         network: String? = this.network,
-        webhook: String? = this.webhook,
+        installId: String? = this.installId,
         reports: Boolean = this.reports,
         commands: Boolean = this.commands,
         remoteDisplay: Boolean = this.remoteDisplay,
@@ -45,21 +45,21 @@ class Configuration(
         shareLocation: Boolean = this.shareLocation,
         localAccess: Boolean = this.localAccess,
         capture: Boolean = this.capture,
-    ) = Configuration(dashboard, display, credential, network, remote, webhook, reports,
+    ) = Configuration(dashboard, display, credential, network, remote, installId, reports,
         this.display.kiosk && commands, this.display.kiosk && remoteDisplay,
         this.display.kiosk && remoteAudio, this.display.kiosk && remoteUpdates,
         beta, display.kiosk && overnight, internalOrigin, shareLocation,
         localAccess && network == this.network && dashboard.origin == this.dashboard.origin &&
-            internalOrigin == this.internalOrigin && webhook == this.webhook && credential == this.credential,
+            internalOrigin == this.internalOrigin && installId == this.installId && credential == this.credential,
         capture && this.display.kiosk && display.kiosk && network == this.network && dashboard.url == this.dashboard.url &&
-            internalOrigin == this.internalOrigin && webhook == this.webhook && credential == this.credential)
+            internalOrigin == this.internalOrigin && installId == this.installId && credential == this.credential)
 
     val needsSecurityChoice get() = dashboard.usesHttp && !HomeNetwork.hasSecurityChoice(network) && linkOrigin(remote) == null
 
-    val canEditInternal get() = !dashboard.usesHttp && !credential.isNullOrBlank() && !webhook.isNullOrBlank()
+    val canEditInternal get() = !dashboard.usesHttp && !credential.isNullOrBlank() && !installId.isNullOrBlank()
     val canEditConnection get() = dashboard.usesHttp || remote != null || canEditInternal
     val httpOnly get() = dashboard.usesHttp && linkOrigin(remote) == null
-    val registered get() = !webhook.isNullOrBlank() && !credential.isNullOrBlank()
+    val registered get() = !installId.isNullOrBlank() && !credential.isNullOrBlank()
     val localHttp get() = (if (dashboard.usesHttp) dashboard else internalUrl(internalOrigin))
         ?.takeIf { it.local && it.usesHttp }
     // An independent grant for this registration, HTTP origin and home rule. A dashboard
@@ -81,7 +81,7 @@ class Configuration(
     fun sameDelivery(other: Configuration) = dashboard.origin == other.dashboard.origin &&
         display.kiosk == other.display.kiosk && capture == other.capture &&
         internalOrigin == other.internalOrigin && remote == other.remote && network == other.network &&
-        credential == other.credential && webhook == other.webhook && localAccess == other.localAccess
+        credential == other.credential && installId == other.installId && localAccess == other.localAccess
 
     fun route(current: String?): Dashboard? {
         if (internalOrigin != null && !dashboard.usesHttp && HomeNetwork.trusted(network) && network == current) {
@@ -89,6 +89,11 @@ class Configuration(
         }
         return HomeNetwork.route(dashboard, network, current, remote)
     }
+
+    /** Registration and reports require the selected home network for local HTTP. */
+    fun reportRoute(current: String?): Dashboard? = route(current)?.takeIf {
+        !it.usesHttp || it.local && HomeNetwork.trusted(network) && current == network
+    } ?: controlRoute(current)
 
     /** The secure route is also used by location sharing. Local delivery cannot change that policy. */
     fun controlRoute(current: String?): Dashboard? {
@@ -110,26 +115,38 @@ class SettingsStore(context: Context) {
     fun read(): Configuration? {
         val home = Dashboard.forSetup(prefs.getString("address", null) ?: return null) ?: return null
         val brightness = prefs.getInt("brightness", 0).takeIf { it in 0..100 } ?: 0
+        val id = prefs.getString("installId", null)?.takeUnless(::revoked)
         return Configuration(home, DisplayMode(
             kiosk = prefs.getBoolean("kiosk", false),
             keepAwake = prefs.getBoolean("awake", true),
             brightness = brightness,
         ), prefs.getString("credential", null), prefs.getString("network", null),
-            linkOrigin(prefs.getString("remote", null)), prefs.getString("webhook", null),
-            prefs.getBoolean("reports", false), prefs.getBoolean("commands", false),
-            prefs.getBoolean("remoteDisplay", false), prefs.getBoolean("remoteAudio", false),
-            prefs.getBoolean("remoteUpdates", false), prefs.getBoolean("beta", false),
+            linkOrigin(prefs.getString("remote", null)), id,
+            prefs.getBoolean("reports", false), id != null && prefs.getBoolean("commands", false),
+            id != null && prefs.getBoolean("remoteDisplay", false), id != null && prefs.getBoolean("remoteAudio", false),
+            id != null && prefs.getBoolean("remoteUpdates", false), prefs.getBoolean("beta", false),
             prefs.getBoolean("overnight", false), internalUrl(prefs.getString("internalOrigin", null))?.origin,
-            prefs.getBoolean("shareLocation", false), prefs.getBoolean("localAccess", false),
-            prefs.getBoolean("dashboardCapture", false))
+            id != null && prefs.getBoolean("shareLocation", false), id != null && prefs.getBoolean("localAccess", false),
+            id != null && prefs.getBoolean("dashboardCapture", false))
     }
 
-    fun installationId(origin: String): String {
-        val key = "installation:$origin"
-        return prefs.getString(key, null) ?: UUID.randomUUID().toString().also {
-            prefs.edit { putString(key, it) }
-        }
+    internal fun revoked(id: String) = prefs.getBoolean("removed:$id", false)
+
+    // Remember deletion even across process death or a late settings callback. Never
+    // reuse a removed identity, even when returning to an earlier server.
+    internal fun revoke(id: String) {
+        prefs.edit(commit = true) { putBoolean("removed:$id", true) }
     }
+
+    internal fun issue(id: String, error: ViewError?) = prefs.edit {
+        putString("issue:$id", error?.name)
+    }
+
+    internal fun issue(id: String?) = id?.let { prefs.getString("issue:$it", null) }
+    internal fun observe(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    internal fun stopObserving(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
 
     fun save(config: Configuration) = prefs.edit {
         putString("address", config.dashboard.url)
@@ -143,7 +160,8 @@ class SettingsStore(context: Context) {
         putString("credential", config.credential)
         putString("network", config.network)
         putString("remote", config.remote)
-        putString("webhook", config.webhook)
+        remove("webhook")
+        putString("installId", config.installId?.takeUnless(::revoked))
         putBoolean("reports", config.reports)
         putBoolean("commands", config.commands)
         putBoolean("remoteDisplay", config.remoteDisplay)

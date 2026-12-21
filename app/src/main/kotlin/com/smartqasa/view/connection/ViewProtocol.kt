@@ -1,0 +1,187 @@
+package com.smartqasa.view.connection
+
+import android.content.Context
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import com.smartqasa.view.BuildConfig
+import com.smartqasa.view.SettingsStore
+import com.smartqasa.view.mobile.AlertOptions
+import com.smartqasa.view.mobile.AlertService
+import com.smartqasa.view.mobile.LocationSharing
+import com.smartqasa.view.core.linkOrigin
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+
+internal const val VIEW_API = "smartqasa_view/v1/"
+internal class Registration(val installId: String, val remote: String?)
+internal enum class ViewError { REVOKED, AUTHORIZATION, MISSING, REPLACED, UNAVAILABLE, INVALID }
+internal class ViewFailure(val reason: ViewError) : java.io.IOException()
+
+internal fun JSONObject.viewResult(id: Int): JSONObject {
+    if (opt("type") != "result" || opt("id") != id) throw ViewFailure(ViewError.INVALID)
+    if (opt("success") != true) throw ViewFailure(when (optJSONObject("error")?.optString("code")) {
+        "revoked", "not_registered" -> ViewError.REVOKED
+        "not_authorized", "unauthorized" -> ViewError.AUTHORIZATION
+        "unknown_command" -> ViewError.MISSING
+        "unavailable" -> ViewError.UNAVAILABLE
+        else -> ViewError.INVALID
+    })
+    return optJSONObject("result") ?: JSONObject()
+}
+
+private fun fingerprint(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
+    .digest(bytes).joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
+
+/** The key remains in Android Keystore. Only an explicit Register action can create one. */
+internal class DeviceIdentity(private val pair: KeyPair) {
+    val id = fingerprint(pair.public.encoded)
+
+    fun proof(nonce: String, enroll: Boolean): JSONObject {
+        require(nonce.matches(Regex("[a-f0-9]{64}")))
+        val purpose = if (enroll) "enroll" else "open"
+        val signature = Signature.getInstance("SHA256withECDSA").run {
+            initSign(pair.private)
+            update("smartqasa_view/v1:$nonce:$purpose".toByteArray(Charsets.UTF_8))
+            sign()
+        }
+        return JSONObject().put("public_key", Base64.getEncoder().encodeToString(pair.public.encoded))
+            .put("signature", Base64.getEncoder().encodeToString(signature)).put("enroll", enroll)
+    }
+
+    companion object {
+        private const val STORE = "AndroidKeyStore"
+        @Synchronized
+        fun load(context: Context, home: String, expected: String?): DeviceIdentity {
+            val alias = "view.install." + fingerprint(home.toByteArray(Charsets.UTF_8))
+            val keys = KeyStore.getInstance(STORE).apply { load(null) }
+            val entry = keys.getEntry(alias, null) as? KeyStore.PrivateKeyEntry
+            if (entry != null) {
+                val identity = DeviceIdentity(KeyPair(entry.certificate.publicKey, entry.privateKey))
+                if (!SettingsStore(context).revoked(identity.id)) {
+                    if (expected != null && identity.id != expected) throw ViewFailure(ViewError.REVOKED)
+                    return identity
+                }
+            }
+            if (expected != null) throw ViewFailure(ViewError.REVOKED)
+            // Only replace a revoked identity. A lost enrollment response reuses the existing key.
+            if (entry != null) keys.deleteEntry(alias)
+            val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256).build()
+            return DeviceIdentity(KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE)
+                .apply { initialize(spec) }.generateKeyPair())
+        }
+    }
+}
+
+/** One authenticated socket, one device, one sequence. Only setup supplies enrollment metadata. */
+internal class ViewProtocol(val wire: ChannelIO) {
+    private var sequence = 0
+    var subscription = 0
+        private set
+
+    fun send(command: String, fields: JSONObject = JSONObject()): Int {
+        val id = ++sequence
+        wire.send(fields.put("id", id).put("type", VIEW_API + command))
+        return id
+    }
+
+    private suspend fun request(command: String, fields: JSONObject = JSONObject()): JSONObject {
+        val id = send(command, fields)
+        return withTimeoutOrNull(12_000) { wire.read().viewResult(id) } ?: throw ViewFailure(ViewError.UNAVAILABLE)
+    }
+
+    suspend fun open(identity: DeviceIdentity, subscribe: Boolean, name: String? = null) {
+        check(sequence == 0)
+        val nonce = request("challenge").opt("nonce") as? String ?: throw ViewFailure(ViewError.INVALID)
+        val fields = withContext(Dispatchers.IO) { identity.proof(nonce, name != null) }
+            .put("subscribe", subscribe)
+        if (name != null) {
+            require(name.isNotBlank() && name.length <= 80)
+            fun String?.deviceField() = this?.trim()?.take(80).orEmpty().ifBlank { "Unknown" }
+            fields.put("name", name).put("manufacturer", Build.MANUFACTURER.deviceField())
+                .put("model", Build.MODEL.deviceField()).put("platform", "Android")
+                .put("os_version", Build.VERSION.RELEASE.deviceField())
+                .put("app_version", BuildConfig.VERSION_NAME.deviceField())
+        }
+        if (request("open", fields).opt("install_id") != identity.id) throw ViewFailure(ViewError.AUTHORIZATION)
+        if (subscribe) subscription = sequence
+    }
+
+    suspend fun report(fields: JSONObject) {
+        check(sequence >= 2 && subscription == 0)
+        request("report", fields)
+    }
+
+    suspend fun suggestedLink(): String? {
+        check(subscription == 0)
+        val id = ++sequence
+        wire.send(JSONObject().put("id", id).put("type", "network/url"))
+        val packet = withTimeoutOrNull(4_000) { wire.read() } ?: return null
+        if (packet.opt("type") != "result" || packet.opt("id") != id || packet.opt("success") != true) return null
+        return linkOrigin(packet.optJSONObject("result")?.optString("cloud"))
+    }
+}
+
+internal suspend fun Session.enroll(context: Context, origin: String, name: String, access: String? = null): Registration {
+    checkRoute()
+    val key = DeviceIdentity.load(context, origin, expected = null)
+    try {
+        return connected(access) { wire ->
+            val protocol = ViewProtocol(wire)
+            protocol.open(key, subscribe = false, name = name)
+            val link = if (site.local) protocol.suggestedLink() else null
+            checkRoute()
+            Registration(key.id, link)
+        }
+    } catch (e: ViewFailure) {
+        if (e.reason == ViewError.REVOKED) SettingsStore(context).revoke(key.id)
+        throw e
+    }
+}
+
+internal suspend fun <T> Session.withDevice(
+    context: Context, subscribe: Boolean = false, action: suspend (ViewProtocol) -> T,
+): T {
+    val store = SettingsStore(context)
+    val id = config.installId ?: throw ViewFailure(ViewError.REVOKED)
+    checkRoute()
+    try {
+        val key = withContext(Dispatchers.IO) { DeviceIdentity.load(context, config.dashboard.origin, id) }
+        return connected { wire ->
+            val protocol = ViewProtocol(wire)
+            protocol.open(key, subscribe)
+            store.issue(id, null)
+            action(protocol)
+        }
+    } catch (e: ViewFailure) {
+        when (e.reason) {
+            ViewError.REVOKED -> {
+                val active = store.read()?.installId == id
+                store.revoke(id)
+                // Revocation notifies the Activity, which may cancel this worker immediately.
+                if (active) withContext(NonCancellable + Dispatchers.Main.immediate) {
+                    store.read()?.takeIf { it.installId == null && it.dashboard.origin == config.dashboard.origin }?.let {
+                        AlertOptions(context).clear()
+                        AlertService.sync(context, it)
+                        LocationSharing.schedule(context, it)
+                    }
+                }
+            }
+            ViewError.MISSING, ViewError.AUTHORIZATION -> store.issue(id, e.reason)
+            else -> Unit
+        }
+        throw e
+    }
+}

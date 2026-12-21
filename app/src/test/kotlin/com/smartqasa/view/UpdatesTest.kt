@@ -32,7 +32,7 @@ import kotlin.test.*
 class UpdatesTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val kiosk = Configuration(checkNotNull(Dashboard.forSetup("https://example.org")),
-        DisplayMode(kiosk = true), commands = true, remoteDisplay = true)
+        DisplayMode(kiosk = true), credential = "session", installId = "fixture", commands = true, remoteDisplay = true)
     private val allowed = kiosk.copy(remoteUpdates = true)
     private val digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     private val release = Release("7.0.0-beta.3", BuildConfig.VERSION_CODE + 1, 3, digest)
@@ -56,13 +56,13 @@ class UpdatesTest {
     @Test fun signedInHttpsKeepsItsOwnExternalUrlWithoutCloudOrInstallationAliases() {
         val wifi = HomeNetwork.wifi("test")
         val original = checkNotNull(Dashboard.forSetup("https://example.org/dash/main"))
-        val saved = Configuration(original, kiosk.display, "sealed", wifi, webhook = "hook")
+        val saved = Configuration(original, kiosk.display, "sealed", wifi, installId = "hook")
         val local = checkNotNull(saved.internalCandidate("http://homeassistant.local:8123/"))
         assertEquals("http://homeassistant.local:8123/dash/main", local.url)
         assertNull(saved.copy(network = null).internalCandidate(local.origin))
         assertNull(saved.copy(network = HomeNetwork.LESS_SECURE).internalCandidate(local.origin))
         assertNull(saved.copy(credential = "").internalCandidate(local.origin))
-        assertNull(saved.copy(webhook = null).internalCandidate(local.origin))
+        assertNull(saved.copy(installId = null).internalCandidate(local.origin))
         for (rule in listOf(wifi, HomeNetwork.ETHERNET, HomeNetwork.VPN)) {
             val dual = saved.copy(network = rule, internalOrigin = local.origin)
             assertEquals(local.url, dual.route(rule)?.url)
@@ -71,12 +71,9 @@ class UpdatesTest {
             assertEquals(original.origin, dual.controlRoute(rule)?.origin)
             assertEquals(original.origin, dual.controlRoute(null)?.origin)
             val store = SettingsStore(app)
-            val id = store.installationId(original.origin)
-            val other = store.installationId(local.origin)
             store.save(dual)
             val restored = checkNotNull(store.read())
-            assertEquals(id, store.installationId(restored.dashboard.origin))
-            assertEquals(other, store.installationId(local.origin))
+            assertEquals(saved.installId, restored.installId)
             assertEquals(local.url, restored.route(rule)?.url)
             assertEquals("http://homeassistant.local:8123/new", restored.copy(
                 dashboard = checkNotNull(original.withPath("/new"))).route(rule)?.url)
@@ -171,7 +168,7 @@ class UpdatesTest {
         val names = listOf("check_update", "update_view", "channel_stable", "channel_beta", "overnight_on", "overnight_off")
         names.forEachIndexed { i, name ->
             val data = JSONObject().put("request_id", "fixture_$i").put("command", name).put("issued_at", now)
-            val event = JSONObject().put("message", "view_maintenance").put("data", data)
+            val event = JSONObject().put("kind", "command").put("message", "view_maintenance").put("data", data)
             assertNull(gate.accept(event, now, kiosk))
             assertNull(gate.accept(event, now, allowed.copy(display = DisplayMode(kiosk = false))))
             assertNull(gate.accept(event, now + 61, allowed))
@@ -262,12 +259,12 @@ class UpdatesTest {
         }
         Updates.run(app, config, Trigger.CHECK, true, mock)
         assertEquals(0, downloads)
-        val sensors = Status.read(app, config, "Dashboard").sensors().associateBy { it.getString("unique_id") }
-        assertEquals(BuildConfig.VERSION_NAME, sensors["view_installed"]?.getString("state"))
-        assertTrue(sensors.getValue("view_available").getBoolean("state"))
-        assertEquals("Beta", sensors["view_channel"]?.getString("state"))
-        assertEquals("Update available", sensors["view_update_status"]?.getString("state"))
-        assertEquals(release.name, sensors["view_latest"]?.getString("state"))
+        val sensors = Status.read(app, config, "Dashboard").fields()
+        assertEquals(BuildConfig.VERSION_NAME, sensors.getString("view_installed"))
+        assertTrue(sensors.getBoolean("view_available"))
+        assertEquals("Beta", sensors.getString("view_channel"))
+        assertEquals("Update available", sensors.getString("view_update_status"))
+        assertEquals(release.name, sensors.getString("view_latest"))
         assertFalse(log.report(allowed).available)
         Updates.run(app, config, Trigger.INSTALL, true, mock)
         assertEquals(1, downloads)

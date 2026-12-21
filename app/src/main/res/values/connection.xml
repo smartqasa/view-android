@@ -27,9 +27,9 @@
     <string name="next">Next</string>
     <string name="device_title">What would you like to name this device?</string>
     <string name="device_label">Device name</string>
-    <string name="device_info">View requires registration with your Home Assistant server. It sends the name below, manufacturer, model, Android version, app name, ID and version, and a random ID specific to this installation and server.</string>
+    <string name="device_info">Register with SmartQasa View on your Home Assistant server. View sends the name below, manufacturer, model, Android and app versions, and a public key unique to this installation and home.</string>
     <string name="register_failed">Couldn’t register this device</string>
-    <string name="register_failed_help">Registration is required for a new connection. Check the Mobile App integration in Home Assistant and try again. Any previous connection stays saved.</string>
+    <string name="register_failed_help">Registration is required for a new connection. Check that SmartQasa View 0.3.0 or later is set up in Home Assistant and try again. Any previous connection stays saved.</string>
     <string name="local_title">Local by default</string>
     <string name="local_info">You’re connected to Home Assistant on your home network. You can set up remote access later in View settings.</string>
     <string name="got_it">Got it</string>

@@ -27,36 +27,33 @@ import com.smartqasa.view.kiosk.Levels
 import com.smartqasa.view.kiosk.Sound
 import org.json.JSONObject
 
-internal enum class Notice { MESSAGE, RING, STOP, MAX_ALARM }
+internal enum class Notice { MESSAGE, RING, STOP }
 
 /** Ordinary notification data is text, never a link, intent, script or executable command. */
 internal fun notice(event: JSONObject, messages: Boolean, finder: Boolean): Notice? {
     val message = event.opt("message") as? String ?: return null
-    val data = event.optJSONObject("data")
-    if (message == "view_maintenance" || message == CaptureRequest.MESSAGE || message.isBlank()) return null
-    if (message == "command_volume_level") {
-        // Support the existing two-message Android locator automation without general volume access.
-        return Notice.MAX_ALARM.takeIf { finder && data?.optString("media_stream") == "alarm_stream" &&
-            data.optString("command") == "100" && data.optString("ttl") == "0" &&
-            data.optString("priority") == "high" }
+    if (message.isBlank()) return null
+    return when (event.opt("kind")) {
+        "notification" -> Notice.MESSAGE.takeIf { messages }
+        "command" -> when (message) {
+            "view_find_phone" -> Notice.RING.takeIf { finder }
+            "view_stop_ring" -> Notice.STOP.takeIf { finder }
+            else -> null
+        }
+        else -> null
     }
-    if (message == "view_stop_ring") return Notice.STOP.takeIf { finder }
-    if (message.startsWith("command_") || message == "clear_notification") return null
-    if (message == "view_find_phone" || data?.optString("channel") == "alarm_stream")
-        return Notice.RING.takeIf { finder }
-    return Notice.MESSAGE.takeIf { messages }
 }
 
 internal class AlertOptions(private val context: Context) {
     private val prefs = context.getSharedPreferences("alerts", Context.MODE_PRIVATE)
     fun enabled(config: Configuration, key: String) = (key != "find" || config.deliveryEnabled) &&
         prefs.getString("origin", null) == config.dashboard.origin &&
-        prefs.getString("registration", null) == config.webhook && config.webhook != null &&
+        prefs.getString("registration", null) == config.installId && config.installId != null &&
         prefs.getBoolean(key, false)
     fun any(config: Configuration) = enabled(config, "messages") || enabled(config, "find")
-    fun offerAfterLoad(config: Configuration) = prefs.edit { putString("offer", config.webhook) }
+    fun offerAfterLoad(config: Configuration) = prefs.edit { putString("offer", config.installId) }
     fun takeOffer(config: Configuration): Boolean {
-        if (config.webhook == null || config.webhook != prefs.getString("offer", null) ||
+        if (config.installId == null || config.installId != prefs.getString("offer", null) ||
             config.credential.isNullOrBlank()) return false
         prefs.edit { remove("offer") }
         return !enabled(config, "messages")
@@ -77,20 +74,13 @@ internal class AlertOptions(private val context: Context) {
                 PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build()
         manager.notify(100 + (event.optString("hass_confirm_id").hashCode() and 0x3fffffff), notification)
     }
-    /** A URL edit re-encrypts the same registration. Never transfer options across registrations. */
-    fun rebindInternalUrl(previous: Configuration, updated: Configuration) {
-        if (previous.dashboard.origin == updated.dashboard.origin && previous.webhook != updated.webhook &&
-            updated.webhook != null && any(previous)) {
-            prefs.edit { putString("registration", updated.webhook) }
-        }
-    }
     fun set(config: Configuration, key: String, active: Boolean) {
         val reset = prefs.getString("origin", null) != config.dashboard.origin ||
-            prefs.getString("registration", null) != config.webhook
+            prefs.getString("registration", null) != config.installId
         prefs.edit {
             if (reset) clear()
             putString("origin", config.dashboard.origin)
-            putString("registration", config.webhook)
+            putString("registration", config.installId)
             putBoolean(key, active)
         }
     }
@@ -174,8 +164,6 @@ class AlertService : Service() {
         val text = event.optString("message").take(1800)
         when (type) {
             Notice.STOP -> manager.cancel(RING)
-            Notice.MAX_ALARM -> if (now - lastRing >= 35_000 && audibleChannel())
-                Levels(this).apply(Sound.ALARM, 100)
             Notice.RING -> {
                 if (now - lastRing < 35_000 || !audibleChannel()) return
                 lastRing = now

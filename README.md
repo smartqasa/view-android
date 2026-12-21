@@ -9,7 +9,7 @@
 1. Choose **Phone** for regular browsing or **Kiosk** for a dedicated display. Kiosk asks for confirmation. **Go back** cancels without starting setup.
 2. Tap **Connect to my Home Assistant server**. Allow nearby access when Android asks. Check the server name and address in the discovery sheet and tap **Connect**. You can also choose **Enter address manually** and paste an address with a dashboard path. An external HTTPS address can be your own domain or a Home Assistant Link URL.
 3. For local HTTP, review the unencrypted connection warning. Sign in on Home Assistant’s page. If the network changes during sign-in or registration, verify the address and restart sign-in.
-4. Name the device. Tap **Register and share status**, or clear **Share device status with this home** and tap **Register device**. New connections require successful Mobile App registration. A failure leaves your previous home saved.
+4. Name the device. Tap **Register and share status**, or clear **Share device status with this home** and tap **Register device**. New connections require the **SmartQasa View 0.3.0 or later** integration in Home Assistant. On an existing signed-in device, choose **Register device** from the View drawer to switch over. A failure leaves your previous home saved.
 5. For a local server, **Local by default** confirms the local connection. If Home Assistant offers an HTTPS Link address, you can check it and opt in here. Tap **Got it** to continue. No Link subscription or second sign-in is required for local access.
 6. Choose **Share my location** or **Do not share my location**. Sharing can power automations. Android first asks for foreground location, then you can choose whether to allow background updates. This is separate from status reports and Wi-Fi recognition. See [location for automations](docs/mobile-app.md#location-for-automations).
 7. For HTTP, choose a [connection security level](#local-http). **Most secure** asks for your home network. Check or edit the suggested Wi-Fi name and tap **Next**. HTTPS skips these screens.
@@ -55,7 +55,7 @@ In Phone or Kiosk mode, tap the **Assist** microphone between **Media** and **Mo
 
 Type a question or choose **Tap to talk**. Allow microphone access only if you want voice. Use **Stop listening** to finish or **Cancel** to stop the active request. Your home’s preferred Assist pipeline controls speech processing, actions and responses unless the dashboard specifies a pipeline. A pipeline may use a cloud provider chosen by the owner.
 
-A registered device can report battery, charging, screen activity, display mode and last check-in. Clear the status option during naming or turn off **Dashboard settings → Share with this home** on a phone. Optional location sharing has its own controls, including separate Android permission for background updates. See [Mobile App setup and reporting](docs/mobile-app.md).
+A registered device can report battery, charging, screen activity, display mode and last check-in. Clear the status option during naming or turn off **Dashboard settings → Share with this home** on a phone. Optional location sharing has its own controls, including separate Android permission for background updates. See [View registration, migration and reporting](docs/mobile-app.md).
 
 ### Device settings
 
@@ -65,13 +65,13 @@ The default kiosk screensaver starts after five idle minutes. It uses your home'
 
 Choose **Device settings** for volume and optional location sharing, **Notifications** for alerts and Find my phone. In Kiosk, use **Remote administration** for Home Assistant controls. On a wall tablet, **Display and power**, **Screensaver** and **Kiosk mode** cover brightness, the idle clock, motion wake, PIN and recovery. See the [full list and offline recovery steps](docs/tablets.md).
 
-**Remote controls, home notifications and Find my phone are off by default.** Choose them separately on the device. The [optional Home Assistant scripts and dashboard buttons](home-assistant/README.md) adjust sound and display settings, ring a phone, restart View, clear the web cache or request an authorized Android reboot. They use the existing Mobile App registration. No extra integration is required.
+**Remote controls, home notifications and Find my phone are off by default.** Choose them separately on the device. Use the native SmartQasa View device in Home Assistant to manage a Kiosk, send an alert or ring a phone. Each installation registers directly. The app leaves old Mobile App entries and automations alone.
 
 On a local HTTP home, swipe left from the right edge, unlock Kiosk and open **Remote administration**. If asked, choose **Connection security → Most secure**, confirm your trusted home network and tap **Next**. Turn on **Local HTTP access**, check the server and network, then enable each feature you want. This setting also appears under **Notifications** and, on supported managed tablets, **View updates**. It applies to features already enabled for this home. HTTP is unencrypted. Someone on the network could read credentials or change commands. A Wi-Fi name can be copied. Only choose Ethernet or VPN if you trust every connection of that kind.
 
 Remote volume, display, maintenance, [dashboard capture](docs/mobile-app.md#optional-kiosk-dashboard-capture) and managed updates are Kiosk-only. Leaving Kiosk clears those permissions. Each needs a new opt-in if you return. Capture requires a compatible SmartQasa View integration and device status sharing.
 
-Settings commands need View’s dashboard in the foreground. Notifications and Find my phone use a visible background service with Android notification permission. For local Wi-Fi delivery while View is in the background, Android must let View read the exact network name. See [notification setup](home-assistant/README.md#text-notifications-and-find-my-phone). With only HTTP and no local grant, ordinary messages work while the dashboard is open. Find my phone can leave alarm volume at maximum.
+Settings commands need View’s dashboard in the foreground. Notifications and Find my phone use a visible background service with Android notification permission. For local Wi-Fi delivery while View is in the background, Android must let View read the exact network name. See [notification setup](docs/mobile-app.md#alerts). With only HTTP and no local grant, ordinary messages work while the dashboard is open. Find my phone can leave alarm volume at maximum.
 
 ### Update managed tablets
 

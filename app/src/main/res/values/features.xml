@@ -18,8 +18,11 @@
     <string name="report_detail">Optional. While the dashboard is active, View sends battery level, charging, screen activity, display mode, check-in time and whether remote maintenance and dashboard capture are enabled. Remote volume or display adds those settings if enabled. Reports contain no images. Turning reports off also disables capture and keeps the device registered.</string>
     <string name="register_device">Register device</string>
     <string name="register_with_status">Register and share status</string>
-    <string name="no_mobile">Device registration isn’t available</string>
-    <string name="no_mobile_help">View requires device registration for a new connection. Ask your Home Assistant administrator to enable the Mobile App integration, then try signing in again.</string>
+    <string name="no_view">SmartQasa View integration needed</string>
+    <string name="no_view_help">Ask your Home Assistant administrator to install or update SmartQasa View to 0.3.0 or later and add it under Devices &amp; services. Then try again.</string>
+    <string name="view_register_hint">Connect to the SmartQasa View integration with your current sign-in.</string>
+    <string name="view_pair_network">Join your home network. For local HTTP, select Most secure in Connection security and save your home network before registering.</string>
+    <string name="device_name_error">Enter a name with 1 to 80 characters.</string>
     <string name="maintenance">Remote maintenance</string>
     <string name="maintenance_title">Allow remote maintenance?</string>
     <string name="maintenance_consent">While View is open, anyone who can send notifications to this device in Home Assistant could restart View or clear its web cache. On managed devices they could also request a reboot. Only enable this for a home you trust.</string>
@@ -53,4 +56,5 @@
     <string name="capture_explain">A Home Assistant administrator can request one picture at a time while your dashboard is visible. The image may include private details or camera views. Anyone with access to the image in Home Assistant may see it.\n\nView sends it straight to this home and keeps no copy. Local HTTP is unencrypted. Others on that network could see or change the image or request.\n\nTurn this off here at any time.</string>
     <string name="capture_allow">Allow capture</string>
     <string name="capture_sent">Dashboard image sent to Home Assistant</string>
+    <string name="view_removed">Device removed from SmartQasa View. Choose Register device in Settings to connect again.</string>
 </resources>

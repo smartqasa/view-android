@@ -85,7 +85,7 @@ internal object Updates {
             fun authorized(): Boolean {
                 work.ensureActive()
                 val live = SettingsStore(app).read() ?: return false
-                return supported(app, live) && saved.beta == live.beta && saved.webhook == live.webhook &&
+                return supported(app, live) && saved.beta == live.beta && saved.installId == live.installId &&
                     saved.dashboard.origin == live.dashboard.origin &&
                     (!remote || live.remoteUpdates && saved.sameDelivery(live)) &&
                     (!automatic || live.overnight && ZonedDateTime.now().hour in 2..4) &&

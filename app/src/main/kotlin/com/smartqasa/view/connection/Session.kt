@@ -24,6 +24,8 @@ internal class Session private constructor(val config: Configuration, val site: 
         this(config, site, { routes.check(config, site, push) })
 
     companion object {
+        fun guarded(config: Configuration, site: Dashboard, guard: () -> Unit) = Session(config, site, guard)
+
         fun forDelivery(routes: HomeRoutes, config: Configuration, site: Dashboard, guard: () -> Unit) =
             Session(config, site) {
                 guard()
@@ -38,13 +40,8 @@ internal class Session private constructor(val config: Configuration, val site: 
     val api = HomeAssistant(site, ::checkRoute)
     fun checkRoute() = guard()
 
-    fun hook(): String {
-        checkRoute()
-        return config.openWebhook()
-    }
-
-    suspend fun <T> connected(block: suspend (Wire) -> T): T {
-        val token = withContext(Dispatchers.IO) {
+    suspend fun <T> connected(access: String? = null, block: suspend (Wire) -> T): T {
+        val token = access ?: withContext(Dispatchers.IO) {
             val secret = config.openCredential()
             checkRoute()
             api.refresh(secret).getString("access_token")

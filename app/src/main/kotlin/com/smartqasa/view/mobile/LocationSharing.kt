@@ -18,9 +18,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.SettingsStore
-import com.smartqasa.view.connection.HomeAssistant
+import com.smartqasa.view.connection.Session
 import com.smartqasa.view.connection.HomeRoutes
-import com.smartqasa.view.connection.openWebhook
+import com.smartqasa.view.connection.withDevice
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.discovery.canReachLocalHomes
@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
+import java.time.Instant
 import org.json.JSONObject
 import kotlin.coroutines.resume
 
@@ -51,7 +51,7 @@ internal object LocationSharing {
         app.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED)
 
     fun enabled(saved: Configuration) =
-        saved.shareLocation && !saved.webhook.isNullOrBlank() && !saved.credential.isNullOrBlank() &&
+        saved.shareLocation && !saved.installId.isNullOrBlank() && !saved.credential.isNullOrBlank() &&
             (!saved.httpOnly || HomeNetwork.trusted(saved.network))
 
     fun schedule(app: Context, saved: Configuration) {
@@ -77,8 +77,9 @@ internal object LocationSharing {
         val age = SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos
         if (age !in 0..120_000_000_000L || !fix.hasAccuracy() || !fix.accuracy.isFinite() || fix.accuracy < 0 ||
             fix.latitude !in -90.0..90.0 || fix.longitude !in -180.0..180.0) return null
-        return JSONObject().put("gps", JSONArray().put(fix.latitude).put(fix.longitude))
-            .put("gps_accuracy", fix.accuracy.toDouble())
+        val timestamp = if (fix.time > 0) Instant.ofEpochMilli(fix.time) else Instant.now()
+        return JSONObject().put("latitude", fix.latitude).put("longitude", fix.longitude)
+            .put("accuracy", fix.accuracy.toDouble()).put("timestamp", timestamp.toString())
     }
 
     @SuppressLint("MissingPermission") // Rechecked immediately before the request and each transmission.
@@ -115,15 +116,17 @@ internal object LocationSharing {
             work.ensureActive()
             if (!permitted(app) || inBackground && !background(app)) return null
             val live = store.read() ?: return null
-            if (live.webhook != saved.webhook || live.credential != saved.credential ||
+            if (live.installId != saved.installId || live.credential != saved.credential ||
                 live.dashboard.origin != saved.dashboard.origin || !enabled(live)) return null
             return destination(live, routes.currentFor(live.network))?.takeIf { !it.local || app.canReachLocalHomes() }
         }
         try {
             val site = target() ?: return
             val data = payload(currentFix(app) ?: return) ?: return
-            val api = HomeAssistant(site) { check(target()?.origin == site.origin) }
-            api.webhook(saved.openWebhook(), "update_location", data)
+            val network = routes.activeNetwork ?: return
+            Session.guarded(saved, site) {
+                check(network == routes.activeNetwork && target()?.origin == site.origin)
+            }.withDevice(app) { it.report(JSONObject().put("location", data)) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

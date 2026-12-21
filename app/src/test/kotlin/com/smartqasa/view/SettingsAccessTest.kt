@@ -51,7 +51,7 @@ class SettingsAccessTest {
                 setDeviceOwner(admin)
             }
         }
-        store.save(Configuration(site, DisplayMode(kiosk), "sealed", webhook = "fixture"))
+        store.save(Configuration(site, DisplayMode(kiosk), "sealed", installId = "fixture"))
         return Robolectric.buildActivity(MainActivity::class.java).setup().get()
     }
 
@@ -285,7 +285,7 @@ class SettingsAccessTest {
         phone.onBackPressedDispatcher.onBackPressed()
         assertNotNull(settingsPage().findViewById<View>(R.id.dashboardPath))
         settingsPage().dismiss()
-        store.save(Configuration(site, DisplayMode(kiosk = true), "sealed", webhook = "fixture"))
+        store.save(Configuration(site, DisplayMode(kiosk = true), "sealed", installId = "fixture"))
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val kiosk = controller.get()
         kiosk.unlockSettings()

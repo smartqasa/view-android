@@ -7,6 +7,10 @@ import android.widget.TextView
 import com.smartqasa.view.assist.Assist
 import com.smartqasa.view.assist.Pipeline
 import com.smartqasa.view.connection.ChannelIO
+import com.smartqasa.view.connection.DeviceIdentity
+import com.smartqasa.view.connection.ViewProtocol
+import com.smartqasa.view.connection.ViewFailure
+import com.smartqasa.view.connection.ViewError
 import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.core.Dashboard
@@ -48,51 +52,69 @@ class ChannelTest {
         override fun close() = Unit
     }
 
+    private suspend fun subscribed(wire: Fixture): PushChannel {
+        val pair = java.security.KeyPairGenerator.getInstance("EC").apply {
+            initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair()
+        val key = DeviceIdentity(pair)
+        wire.replies.addFirst(JSONObject("""{"id":2,"type":"result","success":true,"result":{"install_id":"${key.id}"}}"""))
+        wire.replies.addFirst(JSONObject("""{"id":1,"type":"result","success":true,"result":{"nonce":"${"a".repeat(64)}"}}"""))
+        val protocol = ViewProtocol(wire)
+        protocol.open(key, true)
+        assertTrue(wire.sent[1].getBoolean("subscribe"))
+        assertTrue(!wire.sent[1].getBoolean("enroll"))
+        return PushChannel(protocol)
+    }
+
     @Test fun subscriptionIsDeviceSpecificAndWaitsForMatchedPositiveConfirmation() = runBlocking {
         val wire = Fixture(
-            """{"id":1,"type":"result","success":true}""",
-            """{"id":3,"type":"event","event":{"message":"wrong subscription"}}""",
-            """{"id":1,"type":"event","event":{"message":"no receipt"}}""",
-            """{"id":1,"type":"event","event":{"message":"denied","hass_confirm_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}""",
-            """{"id":2,"type":"result","success":false}""",
-            """{"id":1,"type":"event","event":{"message":"accepted","hass_confirm_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}""",
+            """{"id":3,"type":"event","event":{"kind":"revoked"}}""",
+            """{"id":2,"type":"event","event":{"kind":"command","message":"no receipt"}}""",
+            """{"id":2,"type":"event","event":{"kind":"notification","message":"denied","hass_confirm_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}""",
+            """{"id":3,"type":"result","success":false}""",
+            """{"id":2,"type":"event","event":{"kind":"command","message":"replay","hass_confirm_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}""",
+            """{"id":2,"type":"event","event":{"kind":"notification","message":"accepted","hass_confirm_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}""",
             """{"id":9,"type":"result","success":true}""",
-            """{"id":3,"type":"result","success":true}""",
+            """{"id":4,"type":"result","success":true}""",
         )
-        val push = PushChannel(wire, "mock_device")
-        push.subscribe()
+        val push = subscribed(wire)
         assertEquals("accepted", push.nextConfirmed().getString("message"))
-        assertEquals("mobile_app/push_notification_channel", wire.sent.first().getString("type"))
-        assertTrue(wire.sent.first().getBoolean("support_confirm"))
-        assertEquals(3, wire.sent.size)
-        assertTrue(wire.sent.all { it.getString("webhook_id") == "mock_device" })
-        assertEquals("mobile_app/push_notification_confirm", wire.sent.last().getString("type"))
+        assertEquals(4, wire.sent.size)
+        assertTrue(wire.sent.all { !it.has("webhook_id") })
+        assertEquals("smartqasa_view/v1/confirm", wire.sent.last().getString("type"))
         assertEquals("b".repeat(32), wire.sent.last().getString("confirm_id"))
-        val rejected = PushChannel(Fixture("""{"id":1,"type":"result","success":false}"""), "test")
-        assertFailsWith<IllegalStateException> { rejected.subscribe() }
-        Unit
+    }
+
+    @Test fun terminalEventsInterruptPendingCommandsWithoutAReceipt() = runBlocking {
+        for (error in listOf(ViewError.REPLACED, ViewError.UNAVAILABLE, ViewError.REVOKED)) {
+            val push = subscribed(Fixture(
+                """{"type":"event","id":2,"event":${capture()}}""",
+                """{"type":"event","id":2,"event":{"kind":"${error.name.lowercase()}"}}""",
+                """{"type":"result","id":3,"success":true}"""))
+            assertEquals(error, assertFailsWith<ViewFailure> { push.nextConfirmed() }.reason)
+        }
     }
 
     private val site = checkNotNull(Dashboard.forSetup("https://test.example.org"))
     private val rid = "1234567890abcdef".repeat(2)
     private val receipt = "b".repeat(32)
     private val issued = 1_800_000_000L
-    private fun capture() = JSONObject().put("message", CaptureRequest.MESSAGE).put("hass_confirm_id", receipt)
+    private fun capture() = JSONObject().put("kind", "command").put("message", CaptureRequest.MESSAGE).put("hass_confirm_id", receipt)
         .put("data", JSONObject().put("request_id", rid).put("issued_at", issued))
 
     @Test fun screenshotsRequireFreshStrictInputAndIndependentCurrentConsent() {
         val message = capture()
         val config = Configuration(site, DisplayMode(kiosk = true), "sealed", "wifi:Home",
-            webhook = "hook", reports = true, commands = true)
+            installId = "hook", reports = true, commands = true)
         assertNull(config.destination(message, true, true, true))
         val enabled = config.copy(capture = true)
         assertEquals(Destination.CAPTURE, enabled.destination(message, true, false, false))
         assertNull(enabled.destination(message, false, true, true))
-        for (off in listOf(enabled.copy(webhook = "other"), enabled.copy(dashboard = site.withPath("/admin")!!),
+        for (off in listOf(enabled.copy(installId = "other"), enabled.copy(dashboard = site.withPath("/admin")!!),
             enabled.copy(credential = ""), enabled.copy(network = null), enabled.copy(reports = false),
             enabled.copy(capture = false))) assertNull(off.destination(message, true, true, true))
         val http = Configuration(checkNotNull(Dashboard.forSetup("http://10.0.0.5")), DisplayMode(kiosk = true),
-            "sealed", "wifi:Home", webhook = "hook", reports = true, capture = true)
+            "sealed", "wifi:Home", installId = "hook", reports = true, capture = true)
         assertNull(http.destination(message, true, true, true))
         assertEquals(Destination.CAPTURE, http.copy(localAccess = true, capture = true)
             .destination(message, true, false, false))
@@ -106,16 +128,14 @@ class ChannelTest {
             assertNull(CaptureRequest.parse(invalid, issued))
         }
         for (active in listOf(true, false)) {
-            val sensor = Status(null, null, true, true, capture = active).sensors()
-                .single { it.getString("unique_id") == "dashboard_capture" }
-            assertEquals("binary_sensor", sensor.getString("type"))
-            assertEquals(active, sensor.getBoolean("state"))
+            val fields = Status(null, null, true, true, capture = active).fields()
+            assertEquals(active, fields.getBoolean("dashboard_capture"))
         }
     }
 
     @Test fun leavingKioskRevokesCaptureAndInvalidatesPendingRequestsEvenWithStalePrefs() {
         val kiosk = DisplayMode(kiosk = true)
-        val saved = Configuration(site, kiosk, "session", "wifi:home", webhook = "hook",
+        val saved = Configuration(site, kiosk, "session", "wifi:home", installId = "hook",
             reports = true, commands = true, capture = true)
         val phone = saved.copy(display = DisplayMode())
         assertTrue(saved.capture)
@@ -138,22 +158,20 @@ class ChannelTest {
 
     @Test fun captureClaimCorrelatesResultAndPreservesInterleavedMessages() = runBlocking {
         val wire = Fixture(
-            """{"type":"result","id":1,"success":true}""",
-            """{"type":"event","id":1,"event":${capture()}}""",
-            """{"type":"result","id":2,"success":true}""",
-            """{"type":"event","id":1,"event":{"message":"other","hass_confirm_id":"${"c".repeat(32)}"}}""",
-            """{"type":"result","id":4,"success":true}""",
+            """{"type":"event","id":2,"event":${capture()}}""",
+            """{"type":"result","id":3,"success":true}""",
+            """{"type":"event","id":2,"event":{"kind":"notification","message":"other","hass_confirm_id":"${"c".repeat(32)}"}}""",
+            """{"type":"result","id":5,"success":true}""",
             """{"type":"result","id":9,"success":true,"result":{"handler_id":4,"request_id":"$rid"}}""",
-            """{"type":"result","id":3,"success":true,"result":{"handler_id":255,"request_id":"$rid"}}""")
-        val push = PushChannel(wire, "own")
-        push.subscribe()
+            """{"type":"result","id":4,"success":true,"result":{"handler_id":255,"request_id":"$rid"}}""")
+        val push = subscribed(wire)
         val request = checkNotNull(CaptureRequest.parse(push.nextConfirmed(), issued))
         val handler = checkNotNull(push.claim(request))
         assertEquals(255, handler)
-        assertEquals("smartqasa_view/capture_claim", wire.sent[2].getString("type"))
-        assertEquals(receipt, wire.sent[2].getString("confirm_id"))
-        assertEquals("own", wire.sent[2].getString("webhook_id"))
-        assertEquals(listOf(1, 2, 3, 4), wire.sent.map { it.getInt("id") })
+        assertEquals("smartqasa_view/v1/capture_claim", wire.sent[3].getString("type"))
+        assertEquals(receipt, wire.sent[3].getString("confirm_id"))
+        assertTrue(!wire.sent[3].has("webhook_id"))
+        assertEquals(listOf(1, 2, 3, 4, 5), wire.sent.map { it.getInt("id") })
         assertNull(push.claim(request))
         assertEquals("other", push.nextConfirmed().getString("message"))
         val header = byteArrayOf(255.toByte()) + rid.toByteArray()
@@ -168,8 +186,8 @@ class ChannelTest {
         for (answer in listOf("""{"handler_id":1,"request_id":"other"}""",
             """{"handler_id":256,"request_id":"$rid"}""", """{"handler_id":0,"request_id":"$rid"}""",
             """{"handler_id":"1","request_id":"$rid"}""", "null")) {
-            val wire = Fixture("""{"type":"result","id":2,"success":${answer != "null"},"result":$answer}""")
-            assertNull(PushChannel(wire, "own").claim(checkNotNull(CaptureRequest.parse(capture(), issued))))
+            val wire = Fixture("""{"type":"result","id":3,"success":${answer != "null"},"result":$answer}""")
+            assertNull(subscribed(wire).claim(checkNotNull(CaptureRequest.parse(capture(), issued))))
             assertTrue(wire.audio.isEmpty())
         }
     }

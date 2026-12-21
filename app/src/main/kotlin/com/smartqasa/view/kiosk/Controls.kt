@@ -98,6 +98,9 @@ internal class Controls(
     private val changeServer: () -> Unit,
     private val connection: (Int?) -> Unit,
     private val location: () -> Unit,
+    private val register: () -> Unit,
+    private val retryRegistration: () -> Unit,
+    private val signIn: () -> Unit,
     private val reload: () -> Unit,
 ) {
     val levels = Levels(activity)
@@ -115,7 +118,7 @@ internal class Controls(
         val choice = pending
         pending = null
         val saved = read()
-        if (granted && choice != null && saved != null && choice.registration == saved.webhook)
+        if (granted && choice != null && saved != null && choice.registration == saved.installId)
             alerts(saved, choice.key, true, choice.fromSetup)
         else if (choice?.fromSetup == false) activity.note(R.string.notice_unavailable)
     }
@@ -140,7 +143,26 @@ internal class Controls(
         page = DeviceSettings(activity, kiosk) {
             val saved = read() ?: return@DeviceSettings
             val mode = saved.display
-            val registered = saved.webhook != null && !saved.credential.isNullOrEmpty()
+            val registered = saved.registered
+            if (!registered && !saved.credential.isNullOrBlank()) {
+                link(R.string.register_device, R.string.view_register_hint, R.drawable.ic_server, R.id.registerView) {
+                    close()
+                    register()
+                }
+            } else if (registered) {
+                when (com.smartqasa.view.SettingsStore(activity).issue(saved.installId)) {
+                    com.smartqasa.view.connection.ViewError.MISSING.name ->
+                        link(R.string.no_view, R.string.no_view_help, R.drawable.ic_server, R.id.registerView) {
+                            close()
+                            retryRegistration()
+                        }
+                    com.smartqasa.view.connection.ViewError.AUTHORIZATION.name ->
+                        link(R.string.session, R.string.session_help, R.drawable.ic_server, R.id.registerView) {
+                            close()
+                            signIn()
+                        }
+                }
+            }
             if (!kiosk) category(R.string.dashboard_settings, R.string.dashboard_summary,
                 R.drawable.ic_server, R.id.dashboardSettings) {
                 section(R.string.home_server)
@@ -151,24 +173,7 @@ internal class Controls(
                 addressRow(R.string.dashboard_path, saved.dashboard.path, R.id.dashboardPath) {
                     form.path(saved) { save(it); refresh() }
                 }
-                if (saved.webhook != null) {
-                    section(R.string.status_sharing)
-                    fun toggleReports() {
-                        val latest = read() ?: return
-                        if (latest.webhook != saved.webhook || latest.display.kiosk) return
-                        save(latest.copy(reports = !saved.reports))
-                        refresh()
-                    }
-                    toggleRow(R.string.share_status, saved.reports, R.id.reports, R.string.status_summary) {
-                        if (saved.reports) toggleReports()
-                        else confirm(R.string.reports, R.string.report_detail, ::toggleReports)
-                    }
-                    row(R.string.status_disclosure, id = R.id.reportDetail) {
-                        MaterialAlertDialogBuilder(activity).setTitle(R.string.status_disclosure)
-                            .setMessage(R.string.report_detail).setPositiveButton(R.string.close, null)
-                            .show().inControls(activity)
-                    }
-                }
+                if (registered) statusRows(saved)
             }
             if (saved.canEditConnection) link(R.string.connection_security, R.string.connection_summary,
                 R.drawable.ic_connection, R.id.editNetwork) {
@@ -204,6 +209,7 @@ internal class Controls(
                     activity.menu(R.string.other_channels, others.map(::soundItem))
                 }
                 if (registered) {
+                    if (kiosk) statusRows(saved)
                     section(R.string.automations_section)
                     val state = when {
                         !saved.shareLocation || !LocationSharing.permitted(activity) -> R.string.option_off
@@ -384,6 +390,25 @@ internal class Controls(
             Uri.parse("package:" + activity.packageName))) }.onFailure { activity.note(R.string.not_supported) }
     }
 
+    private fun DeviceSettings.statusRows(saved: Configuration) {
+        section(R.string.status_sharing)
+        fun toggleReports() {
+            val latest = read() ?: return
+            if (latest.installId != saved.installId || latest.display.kiosk != saved.display.kiosk) return
+            save(latest.copy(reports = !saved.reports))
+            refresh()
+        }
+        toggleRow(R.string.share_status, saved.reports, R.id.reports, R.string.status_summary) {
+            if (saved.reports) toggleReports()
+            else confirm(R.string.reports, R.string.report_detail, ::toggleReports)
+        }
+        row(R.string.status_disclosure, id = R.id.reportDetail) {
+            MaterialAlertDialogBuilder(activity).setTitle(R.string.status_disclosure)
+                .setMessage(R.string.report_detail).setPositiveButton(R.string.close, null)
+                .show().inControls(activity)
+        }
+    }
+
     private fun DeviceSettings.localRows(saved: Configuration, category: Int) {
         if (!saved.registered || saved.localHttp == null) return
         val trusted = HomeNetwork.trusted(saved.network)
@@ -468,7 +493,7 @@ internal class Controls(
     }
 
     fun offerNotifications(saved: Configuration) = activity.notificationOffer(saved) {
-        if (read()?.webhook == saved.webhook) requestNotifications(saved, "messages", fromSetup = true)
+        if (read()?.installId == saved.installId) requestNotifications(saved, "messages", fromSetup = true)
     }
 
     private fun toggle(saved: Configuration, key: String) {
@@ -486,7 +511,7 @@ internal class Controls(
     private fun requestNotifications(saved: Configuration, key: String, fromSetup: Boolean) {
         if (Build.VERSION.SDK_INT >= 33 &&
             activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            pending = Pending(key, saved.webhook, fromSetup)
+            pending = Pending(key, saved.installId, fromSetup)
             notices.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else alerts(saved, key, true, fromSetup)
     }

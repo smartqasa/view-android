@@ -39,7 +39,7 @@ class CompanionSetupTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val home = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123"))
     private val wifi = checkNotNull(HomeNetwork.wifi("Test network"))
-    private val saved = Configuration(home, DisplayMode(), "sealed", wifi, webhook = "hook")
+    private val saved = Configuration(home, DisplayMode(), "sealed", wifi, installId = "hook")
     private fun MainActivity.tap(id: Int) = findViewById<View>(id).performClick()
     private val MainActivity.draft get() = ViewModelProvider(this)[SetupState::class.java]
     private fun setup(kiosk: Boolean = false, offeredLink: String? = null): MainActivity {
@@ -47,7 +47,7 @@ class CompanionSetupTest {
         val draft = screen.draft
         draft.mode = DisplayMode(kiosk)
         draft.site = home
-        draft.grant = Grant("test", "test", 120, true)
+        draft.grant = Grant("test", "test", 120)
         draft.registered(Registration("fixture", offeredLink)) { _, _ -> error("Unexpected shortcut") }
         assertEquals(Step.LOCAL, draft.step)
         assertNull(shadowOf(screen).lastRequestedPermission)
@@ -63,7 +63,7 @@ class CompanionSetupTest {
             screen.tap(R.id.skipLocation)
             assertEquals(Step.SECURITY, screen.draft.step)
             assertFalse(screen.draft.shareLocation)
-            assertEquals("fixture", screen.draft.webhook)
+            assertEquals("fixture", screen.draft.installId)
             assertNull(shadowOf(screen).lastRequestedPermission)
             assertNotNull(screen.findViewById<View>(R.id.mostSecure))
             assertNotNull(screen.findViewById<View>(R.id.lessSecure))
@@ -137,7 +137,7 @@ class CompanionSetupTest {
         state.afterLocation(false) { _, _ -> error("Unexpected registration") }
         val updated = assertNotNull(state.result)
         assertFalse(updated.shareLocation)
-        assertEquals(enabled.webhook, updated.webhook)
+        assertEquals(enabled.installId, updated.installId)
         LocationSharing.schedule(app, updated)
         assertFalse(scheduled())
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
@@ -154,10 +154,11 @@ class CompanionSetupTest {
         assertNull(LocationSharing.payload(fix))
         fix.accuracy = 50f
         val body = assertNotNull(LocationSharing.payload(fix))
-        assertEquals(2, body.length())
-        assertEquals(12.34, body.getJSONArray("gps").getDouble(0))
-        assertEquals(56.78, body.getJSONArray("gps").getDouble(1))
-        assertEquals(50, body.getInt("gps_accuracy"))
+        assertEquals(4, body.length())
+        java.time.Instant.parse(body.getString("timestamp"))
+        assertEquals(12.34, body.getDouble("latitude"))
+        assertEquals(56.78, body.getDouble("longitude"))
+        assertEquals(50, body.getInt("accuracy"))
         fix.elapsedRealtimeNanos -= 121_000_000_000L
         assertNull(LocationSharing.payload(fix))
     }
@@ -167,7 +168,7 @@ class CompanionSetupTest {
         val account = saved.copy(dashboard = external, network = null)
         val options = AlertOptions(app)
         options.offerAfterLoad(account)
-        assertFalse(options.takeOffer(account.copy(webhook = "other")))
+        assertFalse(options.takeOffer(account.copy(installId = "other")))
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         assertNull(shadowOf(screen).lastRequestedPermission)
         screen.notificationOffer(account) { error("Declining should not ask Android for permission") }
@@ -187,10 +188,10 @@ class CompanionSetupTest {
         options.set(saved, "messages", true)
         val before = manager.activeNotifications.size
         for (message in listOf("view_maintenance", "view_find_phone", "command_volume_level", "command_reboot")) {
-            options.localMessage(saved, JSONObject().put("message", message))
+            options.localMessage(saved, JSONObject().put("kind", "command").put("message", message))
         }
         assertEquals(before, manager.activeNotifications.size)
-        options.localMessage(saved, JSONObject().put("message", "Door opened"))
+        options.localMessage(saved, JSONObject().put("kind", "notification").put("message", "Door opened"))
         assertEquals(before + 1, manager.activeNotifications.size)
         assertFalse(options.enabled(saved, "find"))
     }

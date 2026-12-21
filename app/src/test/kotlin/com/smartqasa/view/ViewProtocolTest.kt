@@ -9,7 +9,12 @@ import com.smartqasa.view.connection.HomeAssistant
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.mobile.Command
-import com.smartqasa.view.mobile.Diagnostics
+import com.smartqasa.view.connection.*
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import kotlinx.coroutines.runBlocking
 import com.smartqasa.view.mobile.Gate
 import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.mobile.Status
@@ -32,107 +37,111 @@ import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
-class MobileAppTest {
+class ViewProtocolTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val site = checkNotNull(Dashboard.forSetup("https://example.org/"))
     private val store get() = SettingsStore(app)
 
-    @Test fun identityIsStableAcrossModeChangesAndDistinctPerServer() {
-        val first = store.installationId(site.origin)
-        store.save(Configuration(site, DisplayMode(kiosk = true)))
-        assertEquals(first, SettingsStore(app).installationId(site.origin))
-        assertNotEquals(first, store.installationId("https://another.example.org"))
-        assertFalse(checkNotNull(store.read()).commands)
+    @Test fun oldAndRemovedIdentitiesNeverCarryOverWhileLoginAndLocalPreferencesSurvive() {
+        val config = Configuration(site, DisplayMode(kiosk = true), "credential", reports = true,
+            remoteDisplay = true, remoteAudio = true, commands = true, shareLocation = true, beta = true)
+        store.save(config)
+        val prefs = app.getSharedPreferences("view", 0)
+        prefs.edit().putString("webhook", "old").apply()
+        val before = checkNotNull(store.read())
+        assertFalse(before.registered || before.commands || before.remoteDisplay || before.shareLocation)
+        assertTrue(before.reports && before.beta && before.display.kiosk)
+        val connected = config.copy(installId = "first")
+        store.save(connected)
+        assertFalse(prefs.contains("webhook"))
+        assertTrue(checkNotNull(store.read()).controlsEnabled)
+        store.revoke("first")
+        store.save(connected) // a late preferences callback
+        val removed = checkNotNull(store.read())
+        assertFalse(removed.registered || removed.commands || removed.remoteAudio || removed.shareLocation)
+        assertEquals("credential", removed.credential)
+        store.save(removed.copy(installId = "next"))
+        assertTrue(checkNotNull(store.read()).registered)
+        assertFalse(checkNotNull(store.read()).controlsEnabled)
+        assertTrue(store.revoked("first"))
     }
 
-    @Test fun codeExchangeVerifiesServerAndRegistersTheSameDeviceOnRetry() {
+    @Test fun ordinaryCodeExchangeDoesNotDependOnAnyOtherIntegration() {
         MockWebServer().use { server ->
             server.start()
-            fun reply(body: String, status: Int = 200) {
-                server.enqueue(MockResponse.Builder().code(status).body(body).build())
-            }
+            server.enqueue(MockResponse.Builder().body("""{"access_token":"fixture","refresh_token":"test","expires_in":1800}""").build())
+            server.enqueue(MockResponse.Builder().body("""{"version":"2026.12","components":[]}""").build())
             val local = checkNotNull(Dashboard.forSetup("http://127.0.0.1:" + server.port))
-            val api = HomeAssistant(local) {} // Isolated loopback fixture.
-            reply("""{"access_token":"fixture","refresh_token":"only-test-data","expires_in":1800}""")
-            reply("""{"version":"2026.12","components":["mobile_app"]}""")
-            val grant = api.authorize("synthetic code")
-            assertTrue(grant.canRegister)
-            assertEquals("/auth/token", server.takeRequest().url.encodedPath)
-            assertEquals("Bearer fixture", server.takeRequest().headers["Authorization"])
-            reply("{}", 503)
-            assertEquals(Problem.REGISTRATION, assertFailsWith<ConnectionFailure> {
-                api.register(grant, "Hall", store.installationId(local.origin))
-            }.problem)
-            assertNull(store.read())
-            val first = server.takeRequest()
-            assertEquals("/api/mobile_app/registrations", first.url.encodedPath)
-            val registration = JSONObject(checkNotNull(first.body).utf8())
-            assertEquals("com.smartqasa.view", registration.getString("app_id"))
-            assertEquals("Hall", registration.getString("device_name"))
-            assertEquals(BuildConfig.VERSION_NAME, registration.getString("app_version"))
-            assertTrue(registration.getJSONObject("app_data").getBoolean("push_websocket_channel"))
-            reply("""{"webhook_id":"fixture_hook_identifier","remote_ui_url":"https://example.ui.nabu.casa"}""", 201)
-            val retried = api.register(grant, "Hall", store.installationId(local.origin))
-            assertEquals("https://example.ui.nabu.casa", retried.remote)
-            assertEquals(registration.getString("device_id"),
-                JSONObject(checkNotNull(server.takeRequest().body).utf8()).getString("device_id"))
-            reply("""{"access_token":"fixture","refresh_token":"only-test-data","expires_in":1800}""")
-            reply("""{"version":"2026.12","components":[]}""")
-            assertFalse(api.authorize("again").canRegister)
-            reply("{}", 400)
-            assertEquals(Problem.SESSION, assertFailsWith<ConnectionFailure> { api.authorize("invalid") }.problem)
-            assertNull(store.read())
+            assertEquals("fixture", HomeAssistant(local) {}.authorize("test").access)
+            assertEquals(2, server.requestCount)
+            assertEquals(listOf("/auth/token", "/api/config"), List(2) { server.takeRequest().url.encodedPath })
         }
     }
 
-    @Test fun disabledSensorsAreSkippedAndReenabledWithoutReregistering() {
-        val entities = JSONObject()
-        val batches = mutableListOf<Set<String>>()
-        val registrations = mutableListOf<String>()
-        val mock = Diagnostics { type, data ->
-            when (type) {
-                "get_config" -> JSONObject().put("entities", entities)
-                "register_sensor" -> {
-                    val item = data as JSONObject
-                    val id = item.getString("unique_id")
-                    registrations += id
-                    entities.put(id, JSONObject().put("disabled", false))
-                    assertEquals("diagnostic", item.getString("entity_category"))
-                    JSONObject().put("success", true)
-                }
-                "update_sensor_states" -> {
-                    val array = data as JSONArray
-                    val ids = (0 until array.length()).map { array.getJSONObject(it).getString("unique_id") }.toSet()
-                    batches.add(ids)
-                    JSONObject().apply { ids.forEach { put(it, JSONObject().put("success", true)) } }
-                }
-                else -> error("Unexpected request")
+    @Test fun signedOpeningUsesDistinctPurposesAndOnlyExplicitEnrollmentSendsMetadata() = runBlocking {
+        val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        val key = DeviceIdentity(pair)
+        assertTrue(key.id.matches(Regex("[0-9a-f]{64}")))
+        assertFailsWith<IllegalArgumentException> { key.proof("bad", false) }
+        val nonce = "ab".repeat(32)
+        for (enroll in listOf(true, false)) {
+            val sent = mutableListOf<JSONObject>()
+            val wire = object : ChannelIO {
+                override fun close() = Unit
+                override fun binary(data: ByteArray) = error("Unexpected binary")
+                override fun send(message: JSONObject) { sent.add(message) }
+                override suspend fun read() = JSONObject().put("type", "result").put("success", true)
+                    .put("id", sent.size).put("result", when (sent.size) {
+                        1 -> JSONObject().put("nonce", nonce)
+                        2 -> JSONObject().put("install_id", key.id)
+                        else -> JSONObject()
+                    })
             }
+            val protocol = ViewProtocol(wire)
+            protocol.open(key, false, if (enroll) "Hall" else null)
+            val open = sent[1]
+            assertEquals(enroll, open.getBoolean("enroll"))
+            assertFalse(open.getBoolean("subscribe"))
+            for (field in listOf("name", "manufacturer", "platform", "model", "os_version", "app_version"))
+                assertEquals(enroll, open.has(field))
+            assertContentEquals(pair.public.encoded, Base64.getDecoder().decode(open.getString("public_key")))
+            val purpose = if (enroll) "enroll" else "open"
+            assertTrue(Signature.getInstance("SHA256withECDSA").run {
+                initVerify(pair.public)
+                update("smartqasa_view/v1:$nonce:$purpose".toByteArray())
+                verify(Base64.getDecoder().decode(open.getString("signature")))
+            })
+            protocol.report(JSONObject().put("status", JSONObject.NULL))
+            assertEquals(listOf("challenge", "open", "report").map { VIEW_API + it }, sent.map { it.getString("type") })
+            assertTrue(sent[2].isNull("status") && sent[2].has("status") && !sent[2].has("location"))
         }
-        val sample = Status(55, true, true, false)
-        mock.report(sample)
-        entities.getJSONObject("charging").put("disabled", true)
-        mock.report(sample.copy(kiosk = true))
-        entities.getJSONObject("charging").put("disabled", false)
-        mock.report(sample.copy(interactive = false))
-        assertEquals(7, registrations.size)
-        assertEquals(setOf("battery_level", "charging", "interactive", "last_check_in", "display_mode",
-            "dashboard_capture", "view_remote_maintenance"), batches[0])
-        assertEquals(batches[0] - "charging", batches[1])
-        assertEquals(batches[0], batches[2])
-        assertEquals(5, sample.copy(battery = null, charging = null).sensors().size)
+    }
+
+    @Test fun errorRepliesCannotBecomeRegistrations() {
+        for ((code, reason) in mapOf("unknown_command" to ViewError.MISSING, "not_authorized" to ViewError.AUTHORIZATION,
+            "revoked" to ViewError.REVOKED, "not_registered" to ViewError.REVOKED, "unavailable" to ViewError.UNAVAILABLE)) {
+            val packet = JSONObject().put("type", "result").put("id", 1).put("success", false)
+                .put("error", JSONObject().put("code", code))
+            assertEquals(reason, assertFailsWith<ViewFailure> { packet.viewResult(1) }.reason)
+            assertEquals(ViewError.INVALID, assertFailsWith<ViewFailure> { packet.viewResult(2) }.reason)
+        }
+    }
+
+    @Test fun flatStatusContainsOnlyAvailablePermittedReadingsAndNoIdentity() {
         for (kiosk in listOf(false, true)) for (permission in listOf(false, true)) {
-            val sensor = sample.copy(kiosk = kiosk, maintenance = permission).sensors()
-                .single { it.getString("unique_id") == "view_remote_maintenance" }
-            assertEquals("binary_sensor", sensor.getString("type"))
-            assertEquals(kiosk && permission, sensor.getBoolean("state"))
+            val batch = Status(null, null, true, kiosk, maintenance = permission).fields()
+            assertEquals(kiosk && permission, batch.getBoolean("view_remote_maintenance"))
+            assertEquals(if (kiosk) "Kiosk" else "Phone", batch.getString("display_mode"))
+            java.time.Instant.parse(batch.getString("last_check_in"))
+            assertEquals(5, batch.length())
+            assertFalse(batch.has("install_id") || batch.has("battery_level"))
         }
     }
 
     @Test fun onlyExplicitFreshCommandsCanPassThePersistentGate() {
         val prefs = app.getSharedPreferences("gate-test", 0)
         val gate = Gate(prefs)
-        fun event(action: String, id: String, issued: Long) = JSONObject().put("message", "view_maintenance")
+        fun event(action: String, id: String, issued: Long) = JSONObject().put("kind", "command").put("message", "view_maintenance")
             .put("data", JSONObject().put("command", action).put("request_id", id).put("issued_at", issued))
         val start = 1_800_000_000L
         val restart = event("restart", "fixture_1", start)

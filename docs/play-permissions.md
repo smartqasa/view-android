@@ -8,7 +8,7 @@ This review covers the changes after 0.1.0-beta.6. Enabling control and alert de
 
 Play Console saved the [public privacy policy](https://www.smartqasa.com/view-privacy) as a draft change on December 20, 2026. The [bundled policy](../app/src/main/res/raw/privacy_policy.html) now covers the new location and notification features. The public copy predates these changes. Review, approve and synchronize both versions before distributing the new flow.
 
-New connections require successful Home Assistant Mobile App registration. Existing connections keep their saved choices. For a new home, the status option starts checked. The action reads **Register and share status** until the user unchecks reporting, then **Register device**. No status report should be sent just because the box is checked. Confirm the disclosure and affirmative action before transmission on the final build. See [Google Play’s consent requirements](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en).
+New connections require successful registration with SmartQasa View 0.3.0 or later. Earlier connections require explicit registration with the new integration. For a new home, the status option starts checked. The action reads **Register and share status** until the user unchecks reporting, then **Register device**. No status report should be sent just because the box is checked. Confirm the disclosure and affirmative action before transmission on the final build. See [Google Play’s consent requirements](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en).
 
 ## Keep the two update paths separate
 
@@ -62,7 +62,7 @@ Treat data sent to a user-selected Home Assistant server as off-device for the i
 | Flow | Candidate disclosure and purpose | Choice and retention |
 | --- | --- | --- |
 | Sign-in and dashboard | Account identifiers, authentication, dashboard interactions and commands for account access and app functionality. Consider embedded pages, IP handling and external resources. | Existing Home Assistant account. View does not provide separate SmartQasa account creation. Administrator and provider retention varies. |
-| Registration | Device or other IDs, device name and platform metadata for identification and delivery | Required for new connections. A registration can exist even if later setup is canceled. Remove obsolete devices on the server. |
+| Registration | Public key and per-home installation ID, device name and platform metadata for identification and delivery | Required for new connections. A registration can exist even if later setup is canceled. Remove obsolete devices on the server. |
 | Device reports | Diagnostics, device activity and check-in times. Inspect how status and command receipts are classified. | Optional, preselected for a new home. Uncheck before registering or turn off **Share with this home** under Dashboard settings. Prior readings may remain on the server. |
 | Location | Approximate or precise device coordinates and accuracy sent for Home Assistant automations, including periodic background updates with permission | Separate opt-in. View keeps no location history. Server history may persist. Wi-Fi recognition alone never sends coordinates or the network name. |
 | Assist | Voice recordings and typed user content for processing a request | Optional. Home Assistant may use cloud speech or AI providers. Do not assume ephemeral processing without confirming the entire path. |
@@ -71,11 +71,11 @@ Treat data sent to a user-selected Home Assistant server as off-device for the i
 | On-device features | Trusted Wi-Fi name or wired subnet and gateway, motion frames, selected screensaver picture, kiosk PIN verifier and list of launchable apps | No automatic transfer to the home for these features. Camera frames are discarded. Wallpaper, managed policies and original photos are separate from View storage. |
 | Support correspondence | Email address, message and voluntary attachments for responding to requests | Kept as needed for support and legal obligations. Deletion requests go to support@smartqasa.net. Distinguish direct email from app transmission. |
 
-Home Assistant authenticates the user before [device registration](https://contributors.home-assistant.io/companion/mobile-app-api/setup/). Registration identifies the installation. Home Assistant account permissions still control access. Do not use registration as proof that a particular device or user was approved by an administrator.
+Home Assistant authenticates the user before [device registration](mobile-app.md). Registration identifies the installation. Home Assistant account permissions still control access. Do not use registration as proof that a particular device or user was approved by an administrator.
 
 ## Before submission
 
 - Before each release, compare the [public policy](https://www.smartqasa.com/view-privacy) in a signed-out browser with the copy in the app. Google requires [public access and in-app text or a link](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en).
-- Verify opt-out on a dedicated test home. Registration should succeed with no sensor updates when unchecked. Test existing opt-outs, denied permissions, disabled Mobile App integration, a failed retry, changing networks and clearing local data. Confirm a stored installation continues after an update.
+- Verify opt-out on a dedicated test home. Registration should succeed with no sensor updates when unchecked. Test existing opt-outs, denied permissions, a missing or outdated View integration, removal and deliberate re-registration, a failed retry, changing networks and clearing local data. Confirm a stored installation continues after an update.
 - Use a demonstration home for policy videos. Keep personal dashboards, sign-in secrets and recovery codes out of recordings. Supply reviewer access privately in Play Console.
 - Inspect the exact signed distribution artifact and exercise it on a phone and managed tablet. The local build and automated tests do not establish policy approval or hardware behavior.

@@ -90,6 +90,8 @@ internal class Onboarding(
         draft.start(saved, networkOnly, signInAgain, locationOnly)
     }
 
+    fun pair(saved: Configuration) = draft.pair(saved)
+
     fun render() {
         release()
         when (draft.step) {
@@ -104,11 +106,6 @@ internal class Onboarding(
             Step.CHECKING -> page(R.string.checking).progress()
             Step.ERROR -> failure()
             Step.NAME -> nameDevice()
-            Step.UNAVAILABLE -> page(R.string.no_mobile).apply {
-                copy(text(R.string.no_mobile_help))
-                action(R.id.retry, R.string.retry, true) { go(Step.LOGIN) }
-                link(R.id.back, R.string.go_back) { back() }
-            }
             Step.LOCAL -> page(R.string.local_title).apply {
                 copy(text(R.string.local_info))
                 draft.remote?.let { link ->
@@ -116,7 +113,7 @@ internal class Onboarding(
                         .setOnCheckedChangeListener { _, checked -> draft.auto = checked }
                 }
                 action(R.id.next, R.string.got_it, true) {
-                    if (draft.webhook.isNullOrBlank()) draft.fail(Problem.REGISTRATION)
+                    if (draft.installId.isNullOrBlank()) draft.fail(Problem.REGISTRATION)
                     else go(Step.LOCATION)
                 }
             }
@@ -284,10 +281,10 @@ internal class Onboarding(
             draft.fromManual = manual
             if (draft.site?.origin != home.origin) {
                 val saved = draft.saved
-                draft.reports = if (saved?.webhook != null &&
+                draft.reports = if (saved?.installId != null &&
                     (saved.dashboard.origin == home.origin || saved.remote == home.origin)) saved.reports else true
             }
-            draft.webhook = null
+            draft.installId = null
             draft.grant = null
             draft.shareLocation = false
             draft.authOrigin = null
@@ -321,7 +318,7 @@ internal class Onboarding(
         if (home.local && !activity.canReachLocalHomes()) return draft.fail(Problem.PERMISSION)
         draft.authOrigin = home.origin
         draft.grant = null
-        draft.webhook = null
+        draft.installId = null
         val request = Authorization(home)
         val ui = SignInBinding.inflate(activity.layoutInflater)
         activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
@@ -366,25 +363,24 @@ internal class Onboarding(
         draft.run(Step.LOGIN, { api.authorize(code) }) { grant ->
             if (target.resolve()?.origin != site.origin) return@run draft.fail(Problem.NETWORK)
             draft.grant = grant
-            if (draft.legacySignIn) finish(draft.saved?.network, draft.saved?.remote)
-            else if (grant.canRegister) draft.go(Step.NAME)
-            else draft.go(Step.UNAVAILABLE)
+            if (draft.reauth) finish(draft.saved?.network, draft.saved?.remote)
+            else draft.go(Step.NAME)
         }
     }
 
     private fun failure() = page(draft.failure.title).apply {
-        val interrupted = draft.failure == Problem.NETWORK && !draft.reauth && !draft.networkEdit
+        val interrupted = draft.failure == Problem.NETWORK && !draft.pairing && !draft.reauth && !draft.networkEdit
         if (interrupted) heading(R.string.setup_interrupted)
         copy(text(if (interrupted) R.string.setup_interrupted_detail else draft.failure.detail), R.color.error)
         draft.site?.let { copy(it.origin) }
         action(R.id.retry, R.string.retry, true) {
             val site = draft.site
-            if (!draft.reauth && !draft.networkEdit && site?.usesHttp == true &&
+            if (!draft.pairing && !draft.reauth && !draft.networkEdit && site?.usesHttp == true &&
                 draft.retry == Step.LOGIN && loginTarget().resolve() == null) {
                 connect(site, draft.fromManual)
             } else go(draft.retry)
         }
-        if (!draft.reauth && !draft.networkEdit) action(R.id.manual, R.string.manual) {
+        if (!draft.pairing && !draft.reauth && !draft.networkEdit) action(R.id.manual, R.string.manual) {
             draft.grant = null
             draft.manual = draft.site?.url.orEmpty()
             go(Step.MANUAL)
@@ -400,23 +396,39 @@ internal class Onboarding(
         fun registerLabel() = if (draft.reports) R.string.register_with_status else R.string.register_device
         val register = action(R.id.next, registerLabel(), true) {
             val name = draft.name.trim()
-            if (name.isBlank()) {
-                input.error = text(R.string.device_label)
+            if (name.isBlank() || name.length > 80) {
+                input.error = text(R.string.device_name_error)
                 return@action
             }
-            val grant = checkNotNull(draft.grant)
             val original = checkNotNull(draft.site)
-            val target = loginTarget()
+            val saved = draft.saved?.takeIf { draft.pairing }
+            val target = LoginRoute(routes, original, saved, draft.setupNetwork)
             val selected = target.resolve()
-            if (selected == null || selected.origin != draft.authOrigin) {
-                draft.fail(Problem.NETWORK)
+            val access = if (saved == null) checkNotNull(draft.grant).access else null
+            fun approved() = selected != null && target.resolve()?.origin == selected.origin &&
+                if (saved == null) selected.origin == draft.authOrigin
+                else store.read()?.let { saved.sameDelivery(it) && !it.registered &&
+                    it.reportRoute(routes.currentFor(it.network))?.origin == selected.origin } == true
+            if (selected == null || !approved()) {
+                draft.fail(if (saved != null) Problem.PAIR_NETWORK else Problem.NETWORK,
+                    if (saved != null) Step.NAME else Step.LOGIN)
                 return@action
             }
-            val api = HomeAssistant(selected) { target.check(selected) }
-            val id = store.installationId(original.origin)
-            draft.run(Step.NAME, { api.register(grant, name, id) }) {
-                if (target.resolve()?.origin != selected.origin) draft.fail(Problem.NETWORK)
-                else draft.registered(it, ::finish)
+            val session = Session.guarded(saved ?: Configuration(original, checkNotNull(draft.mode)), selected) {
+                target.check(selected)
+                if (!approved()) throw ConnectionFailure(Problem.NETWORK)
+            }
+            draft.run(Step.NAME, { session.enroll(routes.app, original.origin, name, access) }) { result ->
+                if (!approved()) draft.fail(Problem.NETWORK, if (saved != null) Step.NAME else Step.LOGIN)
+                else if (saved == null) draft.registered(result, ::finish)
+                else {
+                    val updated = saved.copy(installId = result.installId, reports = draft.reports,
+                        commands = false, remoteDisplay = false, remoteAudio = false, remoteUpdates = false,
+                        capture = false, localAccess = false, shareLocation = false)
+                    AlertOptions(routes.app).offerAfterLoad(updated)
+                    draft.result = updated
+                    go(Step.DONE)
+                }
             }
         }
         reporting.setOnCheckedChangeListener { _, checked ->
@@ -584,7 +596,6 @@ internal class Onboarding(
         if (!ready()) return
         draft.run(Step.ADDRESSES, { home.forInternalAddress(candidate) }) { updated ->
             if (!ready()) return@run
-            AlertOptions(routes.app).rebindInternalUrl(saved, updated)
             draft.result = updated
             go(Step.DONE)
         }
@@ -645,7 +656,7 @@ internal class Onboarding(
             }
             return
         }
-        if (draft.networkEdit || draft.webhook != null) return
+        if (draft.pairing || draft.networkEdit || draft.installId != null) return
         when (draft.step) {
             Step.LOGIN, Step.CHECKING, Step.NAME -> Unit
             else -> return
@@ -663,11 +674,11 @@ internal class Onboarding(
         val mode = checkNotNull(draft.mode)
         val grant = draft.grant
         val edit = draft.networkEdit
-        val registration = draft.webhook
+        val registration = draft.installId
         val shareLocation = draft.shareLocation
         val newConnection = !edit && !draft.reauth
         val internal = saved?.internalOrigin?.takeIf { draft.reauth && saved.dashboard.origin == home.origin }
-        if (!edit && !draft.legacySignIn && registration.isNullOrBlank()) {
+        if (newConnection && registration.isNullOrBlank()) {
             draft.fail(Problem.REGISTRATION, Step.LOGIN)
             return
         }
@@ -701,10 +712,10 @@ internal class Onboarding(
             }
             val credential = secret?.let { Vault.seal(it, home.origin, remote, internal) }
                 ?: saved?.credential?.takeIf { edit && it.isEmpty() }
-            val hook = registration ?: saved?.webhook?.takeIf { edit }?.let { saved.openWebhook() }
-            val sealedHook = hook?.let { Vault.seal(it, "hook:" + home.origin, remote, internal) }
-            Configuration(home, mode, credential, policy, remote, sealedHook,
-                hook != null && reports, edit && saved?.commands == true,
+            val id = registration ?: saved?.installId?.takeIf { !newConnection && !store.revoked(it) }
+            if (draft.reauth && saved != null) saved.copy(credential = credential, installId = id)
+            else Configuration(home, mode, credential, policy, remote, id,
+                reports, edit && saved?.commands == true,
                 edit && saved?.remoteDisplay == true, edit && saved?.remoteAudio == true,
                 edit && saved?.remoteUpdates == true, saved?.beta == true, saved?.overnight == true, internal, shareLocation)
         }) {
@@ -721,7 +732,7 @@ internal class Onboarding(
         }
         fun previousServer() {
             draft.grant = null
-            if (draft.reauth || draft.networkEdit) exit()
+            if (draft.pairing || draft.reauth || draft.networkEdit) exit()
             else go(if (draft.fromManual) Step.MANUAL else Step.SEARCH)
         }
         when (draft.step) {
@@ -729,7 +740,7 @@ internal class Onboarding(
             Step.WELCOME -> if (draft.saved == null) go(Step.MODE) else exit()
             Step.SEARCH -> go(Step.WELCOME)
             Step.MANUAL -> go(if (draft.directEntry || draft.denied) Step.WELCOME else Step.SEARCH)
-            Step.LOGIN, Step.NAME, Step.UNAVAILABLE, Step.LOCAL -> previousServer()
+            Step.LOGIN, Step.NAME, Step.LOCAL -> previousServer()
             Step.SECURITY -> if (draft.networkEdit) exit() else go(Step.LOCATION)
             Step.BACKGROUND -> go(Step.LOCATION)
             Step.LOCATION -> if (draft.locationEdit || draft.site?.local != true) exit() else go(Step.LOCAL)

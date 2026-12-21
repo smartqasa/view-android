@@ -33,7 +33,7 @@ class TabletTest {
     private val saved = Configuration(site, DisplayMode(kiosk = true), commands = true)
     private val now = 1_800_000_000L
     private fun packet(command: String, value: Any? = null, channel: String? = null, id: String = "request_001") =
-        JSONObject().put("message", "view_maintenance").put("data", JSONObject()
+        JSONObject().put("kind", "command").put("message", "view_maintenance").put("data", JSONObject()
             .put("command", command).put("request_id", id).put("issued_at", now)
             .put("value", value).put("channel", channel))
 
@@ -41,7 +41,7 @@ class TabletTest {
         val old = app.getSharedPreferences("view", 0)
         old.edit().putString("address", site.url).putBoolean("kiosk", true).putBoolean("commands", true).apply()
         val original = checkNotNull(SettingsStore(app).read())
-        assertTrue(original.commands)
+        assertFalse(original.commands) // Unpaired grants from a previous version are inert.
         assertFalse(original.remoteDisplay || original.remoteAudio || AlertOptions(app).any(original))
         val gate = Gate(app.getSharedPreferences("gate", 0))
         for (item in listOf(packet("volume", 100, "alarm"), packet("brightness", 80),
@@ -85,7 +85,7 @@ class TabletTest {
         val display = saved.copy(remoteDisplay = true, display = DisplayMode(true, true, 60))
         val sample = Status.read(app, display, "Blank")
             .copy(levels = mapOf(Sound.ALARM to 85, Sound.MEDIA to 40))
-        val values = sample.sensors().associate { it.getString("unique_id") to it.get("state") }
+        val values = sample.fields()
         assertEquals("Blank", values["screen_content"])
         assertEquals(60, values["brightness"])
         assertEquals(true, values["keep_awake"])
@@ -118,37 +118,23 @@ class TabletTest {
         assertEquals(9, Sound.entries.size)
     }
 
-    @Test fun companionVolumeUsesAndroidStepsForMusicAndAlarmOnlyWithExplicitConsent() {
-        val gate = Gate(app.getSharedPreferences("companion", 0))
-        val optIn = saved.copy(remoteAudio = true)
-        for ((name, channel) in listOf("music_stream" to Sound.MEDIA, "alarm_stream" to Sound.ALARM)) {
-            val receipt = (if (channel == Sound.MEDIA) "a" else "b").repeat(32)
-            val message = JSONObject().put("message", "command_volume_level").put("hass_confirm_id", receipt)
-                .put("data", JSONObject().put("media_stream", name).put("command", 7))
-            assertNull(gate.accept(message, now, saved))
-            val request = checkNotNull(gate.accept(message, now, optIn))
-            assertTrue(request.steps)
-            assertEquals(channel, request.channel)
-            assertEquals(7, request.value)
-            assertNull(gate.accept(message, now + 20, optIn))
+    @Test fun notificationsCannotTriggerFinderOrGeneralCommands() {
+        val gate = Gate(app.getSharedPreferences("commands", 0))
+        val cfg = saved.copy(remoteAudio = true)
+        val volume = packet("volume", 70, "media")
+        volume.put("kind", "notification")
+        assertNull(gate.accept(volume, now, cfg))
+        assertEquals(Notice.MESSAGE, notice(volume, true, true))
+        assertNull(notice(volume, false, true))
+        for (name in listOf("view_find_phone", "view_stop_ring")) {
+            val event = JSONObject().put("message", name)
+            assertNull(notice(event, true, true))
+            event.put("kind", "command")
+            assertNull(notice(event, true, false))
+            assertEquals(if (name.endsWith("phone")) Notice.RING else Notice.STOP, notice(event, false, true))
+            event.put("kind", "notification")
+            assertEquals(Notice.MESSAGE, notice(event, true, true))
         }
-    }
-
-    @Test fun existingTwoMessageAlarmSequenceAndOrdinaryMessagesAreIndependent() {
-        val boost = JSONObject("""{"message":"command_volume_level","data":{"command":100,"media_stream":"alarm_stream","priority":"high","ttl":0}}""")
-        val ring = JSONObject("""{"title":"Test","message":"Here","data":{"channel":"alarm_stream","priority":"high","ttl":0}}""")
-        assertNull(notice(boost, true, false))
-        assertNull(notice(ring, true, false))
-        assertEquals(Notice.MAX_ALARM, notice(boost, false, true))
-        assertEquals(Notice.RING, notice(ring, false, true))
-        boost.getJSONObject("data").put("media_stream", "music_stream")
-        assertNull(notice(boost, true, true))
-        assertNull(notice(packet("reboot"), true, true))
-        assertNull(notice(JSONObject("""{"message":"command_launch_app"}"""), true, true))
-        assertEquals(Notice.STOP, notice(JSONObject("""{"message":"view_stop_ring"}"""), false, true))
-        val text = JSONObject("""{"message":"Hello"}""")
-        assertEquals(Notice.MESSAGE, notice(text, true, false))
-        assertNull(notice(text, false, true))
     }
 
     @Test fun simulatedAlertsRequireConsentAndProvideAnAudibleBoundedStopAction() {
@@ -159,10 +145,10 @@ class TabletTest {
         val notifications = shadowOf(manager)
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         instance.createChannels()
-        val cfg = saved.copy(webhook = "fixture", credential = "test-session")
+        val cfg = saved.copy(installId = "fixture", credential = "test-session")
         val options = AlertOptions(app)
-        val message = JSONObject().put("message", "Delivery").put("title", "Notice")
-        val find = JSONObject().put("message", "view_find_phone").put("hass_confirm_id", "f".repeat(32))
+        val message = JSONObject().put("kind", "notification").put("message", "Delivery").put("title", "Notice")
+        val find = JSONObject().put("kind", "command").put("message", "view_find_phone").put("hass_confirm_id", "f".repeat(32))
         instance.receive(cfg, message)
         instance.receive(cfg, find)
         assertEquals(0, notifications.size())
@@ -182,7 +168,7 @@ class TabletTest {
         val channel = manager.getNotificationChannel(alarm.channelId)
         assertEquals(AudioAttributes.USAGE_ALARM, channel.audioAttributes.usage)
         assertEquals(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), channel.sound)
-        instance.receive(cfg, JSONObject().put("message", "view_stop_ring"))
+        instance.receive(cfg, JSONObject().put("kind", "command").put("message", "view_stop_ring"))
         instance.receive(cfg, find)
         assertEquals(1, notifications.size())
         service.destroy()
@@ -190,11 +176,11 @@ class TabletTest {
 
     @Test fun finderConsentIsBoundToTheCurrentRegistration() {
         val options = AlertOptions(app)
-        val first = saved.copy(webhook = "synthetic1", credential = "test-session")
+        val first = saved.copy(installId = "synthetic1", credential = "test-session")
         options.set(first, "find", true)
         assertTrue(options.enabled(first, "find"))
         assertFalse(options.enabled(first, "messages"))
-        assertFalse(options.any(first.copy(webhook = "synthetic2")))
+        assertFalse(options.any(first.copy(installId = "synthetic2")))
         val other = first.copy(dashboard = checkNotNull(Dashboard.forSetup("https://two.example.org")))
         assertFalse(options.any(other))
         options.set(other, "messages", true)

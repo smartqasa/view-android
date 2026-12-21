@@ -68,6 +68,5 @@ internal fun Configuration.forInternalAddress(candidate: Dashboard?): Configurat
     return copy(
         internalOrigin = origin,
         credential = Vault.seal(openCredential(), dashboard.origin, remote, origin),
-        webhook = Vault.seal(openWebhook(), "hook:" + dashboard.origin, remote, origin),
     )
 }

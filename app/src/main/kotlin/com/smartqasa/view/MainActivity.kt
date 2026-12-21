@@ -36,7 +36,7 @@ import com.smartqasa.view.mobile.AlertService
 import com.smartqasa.view.mobile.Command
 import com.smartqasa.view.mobile.Outcome
 import com.smartqasa.view.mobile.Request
-import com.smartqasa.view.mobile.MobileApp
+import com.smartqasa.view.mobile.ViewClient
 import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.core.Dashboard
@@ -74,6 +74,23 @@ class MainActivity : AppCompatActivity() {
         retry = ::loadHome, failed = { showProblem(Problem.WEBVIEW) },
     )
     private val store by lazy { SettingsStore(this) }
+    private val registrationChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        val id = config?.installId
+        if (id != null && key == "removed:$id" && store.revoked(id)) {
+            val saved = store.read()
+            if (saved != null && saved.installId == null) {
+                capture.invalidate()
+                client.stop()
+                device.close()
+                config = saved
+                store.save(saved)
+                AlertOptions(this).clear()
+                LocationSharing.schedule(this, saved)
+                AlertService.sync(this, saved)
+                Toast.makeText(this, R.string.view_removed, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     private var config: Configuration? = null
     private var web: WebView? = null
     private val inKiosk get() = config?.display?.kiosk == true
@@ -93,7 +110,7 @@ class MainActivity : AppCompatActivity() {
             !screen.covered && !setup.active && !device.showing && !protection.pin.showing &&
             Dashboard.parse(it.url.orEmpty())?.origin == site.origin }
     }
-    private val mobile by lazy { MobileApp(this, routes, ::maintenance, capture) { screen.state } }
+    private val client by lazy { ViewClient(this, routes, ::maintenance, capture) { screen.state } }
     private val watcher = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = recheck()
         override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = recheck()
@@ -133,6 +150,9 @@ class MainActivity : AppCompatActivity() {
                 fromSettings(category) { setup.start(config, networkOnly = true) }
             },
             location = { fromSettings(R.id.deviceControls) { setup.start(config, locationOnly = true) } },
+            register = { fromSettings { setup.pair(checkNotNull(config)) } },
+            retryRegistration = { startClient() },
+            signIn = ::reauthenticate,
             reload = { web?.reload() ?: loadHome() })
         ui.root.openSettings = ::controls
 
@@ -164,6 +184,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        store.observe(registrationChanged)
         config = store.read()
         UpdateLog(this).reconcile(System.currentTimeMillis())
         lifecycleScope.launch {
@@ -235,11 +256,11 @@ class MainActivity : AppCompatActivity() {
         returnAfterNetwork = false
         returnToSettings = null
         val enteringKiosk = saved.display.kiosk && !inKiosk
-        if (saved.foregroundTextOnly && config?.localAccess == true && config?.webhook == saved.webhook) {
+        if (saved.foregroundTextOnly && config?.localAccess == true && config?.installId == saved.installId) {
             AlertOptions(this).set(saved, "find", false)
         }
         store.save(saved)
-        open(saved)
+        open(store.read() ?: saved)
         if (enteringKiosk) device.offerMotion()
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) back?.invoke()
     }
@@ -326,7 +347,7 @@ class MainActivity : AppCompatActivity() {
         }
         loading(true)
         view.loadUrl(if (saved.credential == null) home.url else home.forFrontend())
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startMobile()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startClient()
     }
 
     private fun openHomeAssist(pipeline: String?) {
@@ -339,19 +360,20 @@ class MainActivity : AppCompatActivity() {
         } else assist.show(Session(routes, saved, site), pipeline)
     }
 
-    private fun startMobile() {
+    private fun startClient() {
         val saved = config ?: return
         val site = selected ?: return
-        if (web != null && !setup.active) mobile.start(Session(routes, saved, site))
+        if (web != null && !setup.active) client.start(Session(routes, saved, site))
     }
 
     private fun maintenanceSettings() {
         val saved = config ?: return
-        mobile.settings(saved) { enabled -> updateControls(saved.copy(commands = enabled)) }
+        client.settings(saved) { enabled -> updateControls(saved.copy(commands = enabled)) }
     }
 
     private fun updateControls(updated: Configuration) {
         val previous = config ?: return
+        if (previous.installId != updated.installId || updated.installId?.let(store::revoked) == true) return
         config = updated
         store.save(updated)
         if (previous.display != updated.display) screen.configure(updated.display)
@@ -364,7 +386,7 @@ class MainActivity : AppCompatActivity() {
             previous.reports != updated.reports || previous.remoteAudio != updated.remoteAudio ||
             previous.remoteDisplay != updated.remoteDisplay ||
             previous.remoteUpdates != updated.remoteUpdates) {
-            if (web != null) startMobile() else AlertService.sync(this, updated)
+            if (web != null) startClient() else AlertService.sync(this, updated)
         }
     }
 
@@ -423,7 +445,7 @@ class MainActivity : AppCompatActivity() {
                 Outcome.APPLIED
             }
             Command.VOLUME -> device.levels.apply(request.channel ?: return Outcome.DENIED,
-                request.value ?: return Outcome.DENIED, request.steps)
+                request.value ?: return Outcome.DENIED)
         }
     }
 
@@ -552,7 +574,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(watcher)
-        startMobile()
+        startClient()
     }
 
     override fun onPause() {
@@ -570,7 +592,7 @@ class MainActivity : AppCompatActivity() {
         dismissLaunchBrand()
         if (inKiosk) closeKioskSettings()
         assist.close()
-        mobile.stop()
+        client.stop()
         // A paused WebView may retain active sockets. Recreate HTTP sessions only after
         // checking the foreground network again, including after the device sleeps.
         if (selected?.usesHttp == true) disposeBrowser()
@@ -581,7 +603,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun disposeBrowser() {
         screen.releaseHome()
-        mobile.stop()
+        client.stop()
         assist.close()
         selected = null
         loading(false)
@@ -594,6 +616,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        store.stopObserving(registrationChanged)
         device.close()
         screen.close()
         draft.changed = null

@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class Step {
-    MODE, WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, NAME, UNAVAILABLE, LOCAL, SECURITY, LINK, NETWORK,
+    MODE, WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, NAME, LOCAL, SECURITY, LINK, NETWORK,
     LOCATION, BACKGROUND, ADDRESSES, CONFIRM_LOCAL, DONE
 }
 
@@ -32,9 +32,10 @@ internal class SetupState : ViewModel() {
     var networkEdit = false
     var locationEdit = false
     var shareLocation = false
+    var pairing = false
     var reauth = false
     // Only renewing a working pre-registration profile can keep its original access.
-    val legacySignIn get() = reauth && saved != null && saved?.webhook == null &&
+    val legacySignIn get() = reauth && saved != null && saved?.installId == null &&
         saved?.dashboard?.origin == site?.origin
     var manual = ""
     var name = Build.MODEL.orEmpty().take(60)
@@ -44,7 +45,7 @@ internal class SetupState : ViewModel() {
     var site: Dashboard? = null
     var grant: Grant? = null
     var authOrigin: String? = null
-    var webhook: String? = null
+    var installId: String? = null
     var reports = true
     var remote: String? = null
     var homeRule: String? = null
@@ -65,7 +66,7 @@ internal class SetupState : ViewModel() {
         locationOnly: Boolean = false) {
         clear()
         mode = existing?.display
-        if (existing?.webhook != null) reports = existing.reports
+        if (existing != null) reports = existing.reports
         saved = existing
         networkEdit = networkOnly
         locationEdit = locationOnly
@@ -107,9 +108,10 @@ internal class SetupState : ViewModel() {
         homeRule = null
         internalText = ""
         site = null
+        pairing = false
         grant = null
         authOrigin = null
-        webhook = null
+        installId = null
         reports = true
         shareLocation = false
         locationEdit = false
@@ -125,10 +127,22 @@ internal class SetupState : ViewModel() {
         auto = false
     }
 
+    fun pair(existing: Configuration) {
+        clear()
+        saved = existing
+        site = existing.dashboard
+        mode = existing.display
+        reports = existing.reports
+        pairing = true
+        reauth = false
+        networkEdit = false
+        go(Step.NAME)
+    }
+
     fun registered(registration: Registration, finish: (String?, String?) -> Unit) {
         val home = checkNotNull(site)
-        check(!networkEdit && grant != null && registration.webhook.isNotBlank())
-        webhook = registration.webhook
+        check(!networkEdit && grant != null && registration.installId.isNotBlank())
+        installId = registration.installId
         setupNetwork = null
         if (reauth) return finish(saved?.network, saved?.remote)
         remote = registration.remote?.takeIf { it != home.origin }
