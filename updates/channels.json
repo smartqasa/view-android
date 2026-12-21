@@ -2,9 +2,9 @@
   "schema": 1,
   "stable": null,
   "beta": {
-    "name": "0.1.0-beta.4",
-    "code": 5,
+    "name": "0.1.0-beta.5",
+    "code": 6,
     "bytes": 7725244,
-    "sha256": "c7d226505aebacf0075aee56044961678eeb2a37b2ed60828aa4b97687bf514d"
+    "sha256": "660521befc3a37232a30036bc8fa43b12e092da38940de9322837e3bfee29d35"
   }
 }
