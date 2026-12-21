@@ -79,7 +79,9 @@ internal class Gate(private val prefs: SharedPreferences) {
         val update = command == Command.UPDATE_VIEW || command == Command.CHECK_UPDATE
         val key = if (setting) "level:" + (channel?.name ?: command.name) else "last"
         if (update && now - prefs.getLong(key, 0) < 30) return null
-        if (id in seen || now - prefs.getLong(key, 0) < (if (setting) 2 else 10)) return null
+        if (id in seen) return null
+        // HA can send several independent slider values in one second, including the final one.
+        if (command != Command.BRIGHTNESS && now - prefs.getLong(key, 0) < (if (setting) 2 else 10)) return null
         if (command == Command.REBOOT && now - prefs.getLong("reboot", 0) < 300) return null
         val next = (seen + id).takeLast(640).joinToString(",")
         // Record before the action so a restart cannot replay it. Only one receiver is active.

@@ -91,7 +91,9 @@ internal class ViewClient(
             } else null
             session.checkRoute()
             val live = current()
-            if (!home.sameDelivery(live) || home.reports != live.reports || home.commands != live.commands ||
+            // A brightness command may have changed the display while we sampled it on IO.
+            if (!home.sameDelivery(live) || home.display != live.display ||
+                home.reports != live.reports || home.commands != live.commands ||
                 home.remoteAudio != live.remoteAudio || home.remoteDisplay != live.remoteDisplay ||
                 home.remoteReboot != live.remoteReboot || home.remoteUpdates != live.remoteUpdates || home.shareLocation != live.shareLocation) continue
             if (sample != null && push.supportsProtection && home.display.kiosk && protection().owned)
