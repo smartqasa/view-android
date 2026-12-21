@@ -25,7 +25,7 @@ internal class MotionWake(private val activity: AppCompatActivity) {
     private val main = ContextCompat.getMainExecutor(activity)
     private val worker = Executors.newSingleThreadExecutor()
 
-    fun start(wake: () -> Unit, failed: () -> Unit) {
+    fun start(sensitivity: Motion.Sensitivity, wake: () -> Unit, failed: () -> Unit) {
         stop()
         if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
             return failed()
@@ -40,7 +40,7 @@ internal class MotionWake(private val activity: AppCompatActivity) {
                 val analysis = ImageAnalysis.Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
                 useCase = analysis
-                val motion = Motion()
+                val motion = Motion(sensitivity)
                 analysis.setAnalyzer(worker) { frame ->
                     try {
                         val plane = frame.planes.first()

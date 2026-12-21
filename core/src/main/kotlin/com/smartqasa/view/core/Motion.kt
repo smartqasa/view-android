@@ -4,7 +4,14 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 
 /** Sample a coarse brightness grid at 5 Hz. Compensate for whole-frame exposure changes. */
-class Motion {
+class Motion(private val sensitivity: Sensitivity = Sensitivity.NORMAL) {
+    // Count changed samples out of 192 after subtracting the global exposure shift.
+    enum class Sensitivity(val contrast: Int, val minCells: Int) {
+        LOW(32, 24),
+        NORMAL(24, 14),
+        HIGH(16, 8),
+    }
+
     private var last: IntArray? = null
     private var time = Long.MIN_VALUE
     private var streak = 0
@@ -26,8 +33,10 @@ class Motion {
         time = now
         if (previous == null) return false
         val shift = (cells.sum() - previous.sum()) / cells.size
-        val changed = cells.indices.count { abs(cells[it] - previous[it] - shift) > 24 }
-        streak = if (changed >= 14) streak + 1 else 0
+        val changed = cells.indices.count {
+            abs(cells[it] - previous[it] - shift) > sensitivity.contrast
+        }
+        streak = if (changed >= sensitivity.minCells) streak + 1 else 0
         return streak >= 2
     }
 }

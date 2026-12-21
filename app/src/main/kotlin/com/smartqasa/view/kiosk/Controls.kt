@@ -220,6 +220,8 @@ internal class Controls(
                         save(saved.copy(display = mode.copy(keepAwake = !mode.keepAwake)))
                         refresh()
                     }
+                    if (Product.kiosk) tabletDisplayRows()
+                    row(R.string.screen_black, id = R.id.blankDisplay) { close(); screen.blank() }
                 }
                 if (registered) {
                     if (kiosk) statusRows(saved)
@@ -248,8 +250,6 @@ internal class Controls(
                 apps.rows(this)
                 if (Product.managed) packages.rows(this)
             }
-            if (kiosk) category(R.string.screen_saver, R.string.saver_summary, R.drawable.ic_saver,
-                R.id.saverSettings) { saverRows() }
             if (kiosk) category(R.string.kiosk_settings, when {
                 protection.lock.active -> R.string.protection_enabled
                 !protection.lock.owned || protection.lock.pinned -> R.string.protection_drawer_unavailable
@@ -668,13 +668,12 @@ internal class Controls(
 
     private fun motion(enabled: Boolean) {
         prefs.edit { putBoolean("motion", enabled) }
-        screen.reset()
         page?.refresh()
     }
 
     fun offerMotion() {
         if (read()?.display?.kiosk != true || prefs.contains("motion") || !screen.hasCamera ||
-            screen.delay == 0 || activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) return
+            activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) return
         // A dismissal or an interrupted permission request never opts a camera in.
         motion(false)
         askForCamera()
@@ -689,41 +688,22 @@ internal class Controls(
             }.show().inControls(activity) { cameraPrompt = null }
     }
 
-    private fun timerLabel(minutes: Int = screen.delay) = if (minutes == 0) label(R.string.option_off)
-        else activity.resources.getQuantityString(R.plurals.saver_delay, minutes, minutes)
-
-    private fun DeviceSettings.saverRows() {
-        section(R.string.idle_section)
-        row(R.string.saver_timer, timerLabel(), R.id.saverTimer) {
-            val delays = listOf(0, 1, 2, 5, 10, 15, 30, 60)
-            var choice = screen.delay
-            MaterialAlertDialogBuilder(activity).setTitle(R.string.saver_timer)
-                .setSingleChoiceItems(delays.map(::timerLabel).toTypedArray(), delays.indexOf(choice)) { _, index ->
-                    choice = delays[index]
-                }.setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.apply_value) { _, _ ->
-                    prefs.edit { putInt("minutes", choice) }
-                    screen.reset()
-                    refresh()
-                }.show().inControls(activity)
-        }
+    private fun DeviceSettings.tabletDisplayRows() {
         val camera = screen.hasCamera
         val needsAccess = screen.useMotion && !screen.motionApproved
         val motionInfo = when {
             !camera -> R.string.no_front_camera
-            screen.delay == 0 -> R.string.motion_idle_off
             needsAccess -> R.string.motion_needs_permission
             else -> R.string.motion_summary
         }
         toggleRow(R.string.motion_wake, screen.useMotion && camera, R.id.wakeOnMotion,
-            motionInfo, enabled = camera && screen.delay > 0) {
+            motionInfo, enabled = camera) {
             if (screen.useMotion) motion(false) else askForCamera()
         }
-        if (camera && screen.delay > 0 && needsAccess)
+        if (camera && needsAccess)
             row(R.string.allow_motion) { askForCamera() }
-        section(R.string.saver_content)
         row(R.string.background_photo, label(if (screen.customPhoto) R.string.custom_photo else R.string.default_art),
-            detail = if (screen.customPhoto) R.string.photo_summary else R.string.dash_summary) {
+            detail = R.string.photo_summary) {
             activity.menu(R.string.background_photo, listOf(
                 label(R.string.choose_photo) to {
                     if (protection.locked) activity.note(R.string.stop_first)
@@ -732,7 +712,7 @@ internal class Controls(
                 label(R.string.default_art) to { screen.picture(null) { refresh() } },
             ))
         }
-        if (Product.kiosk) row(R.string.wallpaper) {
+        row(R.string.wallpaper) {
             activity.menu(R.string.wallpaper, listOf(
                 R.string.wallpaper_home to WallpaperManager.FLAG_SYSTEM,
                 R.string.wallpaper_lock to WallpaperManager.FLAG_LOCK,
@@ -743,8 +723,5 @@ internal class Controls(
                 } }
             })
         }
-        section(R.string.saver_preview)
-        row(R.string.saver_now) { close(); screen.show(false) }
-        row(R.string.screen_black) { close(); screen.show(true) }
     }
 }

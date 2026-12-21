@@ -9,6 +9,7 @@ import android.webkit.WebView
 import com.smartqasa.view.browser.DashboardSurface
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
+import com.smartqasa.view.core.Motion.Sensitivity
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,76 +38,109 @@ class DashboardSurfaceTest {
         var address = home.url
         var state = "ready"
         var permitted = true
-        var want = true
-        var revealed = false
+        var motionAllowed = true
         var ready = 0
-        var settled = 0
         var failures = 0
+        var defer = false
+        var pending: ValueCallback<String>? = null
         val scripts = mutableListOf<String>()
-        var frame: VisualStateCallback? = null
+        val camera = mutableListOf<Sensitivity?>()
+        var signal: (() -> Unit)? = null
         val observer = DashboardSurface(this, CoroutineScope(Dispatchers.Main.immediate), home,
-            { permitted }, { want }, { revealed = it }, { settled++ }, { ready++ }, { failures++ })
+            current = { permitted }, ready = { ready++ }, failed = { failures++ },
+            motionAllowed = { motionAllowed },
+            monitor = { level, listener -> camera += level; signal = listener })
 
         override fun getUrl() = address
         override fun evaluateJavascript(script: String, callback: ValueCallback<String>?) {
             scripts += script
-            callback?.onReceiveValue(if (script == DashboardSurface.STATUS) "\"$state\"" else "null")
-        }
-        override fun postVisualStateCallback(id: Long, callback: VisualStateCallback) { frame = callback }
-        fun draw() {
-            val pending = checkNotNull(frame)
-            frame = null
-            pending.onComplete(0)
-            advance(1)
+            if (defer) pending = callback else callback?.onReceiveValue("\"$state\"")
         }
     }
 
-    @Test fun onlyRevealAfterRenderAndKeepShieldUntilADismissedFrame() = with(Page()) {
+    @Test fun liveSensitivityChangesRebindOnlyWhenNeededAndSendOneLocalEvent() = with(Page()) {
+        state = "+normal"
         observer.refresh()
-        advance(5)
-        assertEquals(1, scripts.count { it == DashboardSurface.SHOW })
-        assertFalse(revealed)
-        state = "active"
-        advance(120)
-        assertFalse(revealed)
-        draw()
-        assertTrue(revealed)
-        want = false
-        observer.refresh()
-        advance(120)
-        assertFalse(revealed)
+        advance(1_200)
         assertTrue(observer.engaged)
-        assertEquals(1, scripts.count { it == DashboardSurface.HIDE })
+        assertEquals(listOf<Sensitivity?>(Sensitivity.NORMAL), camera)
+        val old = checkNotNull(signal)
+        state = "low"
+        advance(500)
+        state = "high"
+        advance(500)
+        assertEquals(listOf(Sensitivity.NORMAL, null, Sensitivity.LOW, null, Sensitivity.HIGH), camera)
+        old()
+        assertTrue(scripts.all { it == DashboardSurface.STATUS })
+        val motion = checkNotNull(signal)
+        motion()
+        motion()
+        assertNull(camera.last())
+        assertEquals(1, scripts.count { it == DashboardSurface.event(home.origin, Sensitivity.HIGH) })
+        assertTrue(scripts.none { "setActive" in it || "timeoutMinutes" in it })
         state = "ready"
-        advance(125)
-        assertEquals(0, settled)
-        draw()
+        advance(600)
         assertFalse(observer.engaged)
-        assertEquals(1, settled)
-        assertEquals(1, ready)
         observer.stop()
     }
 
-    @Test fun neverRevealFromAReplacedDocumentOrDelayedCallback() {
-        for (change in listOf("paused", "route", "url", "wake")) with(Page()) {
+    @Test fun neverSignalFromALateCameraCallback() {
+        for (change in listOf("paused", "route", "url", "auth", "focus", "changed")) with(Page()) {
+            state = "normal"
             observer.refresh()
             advance(5)
-            state = "active"
-            advance(130)
+            val motion = checkNotNull(signal)
             when (change) {
                 "paused" -> observer.stop()
                 "route" -> permitted = false
                 "url" -> address = "https://other.example.org/"
-                "wake" -> want = false
+                "auth" -> motionAllowed = false
+                "focus" -> observer.stopMotion()
+                "changed" -> address = home.url + "/other"
             }
-            draw()
-            assertFalse(revealed)
+            motion()
+            assertNull(camera.last())
+            assertTrue(scripts.all { it == DashboardSurface.STATUS })
             observer.stop()
         }
     }
 
+    @Test fun neverStartFromALateRendererReply() {
+        for (change in listOf("paused", "route", "url", "focus")) with(Page()) {
+            defer = true
+            observer.refresh()
+            advance(5)
+            val js = checkNotNull(pending)
+            when (change) {
+                "paused" -> observer.stop()
+                "route" -> permitted = false
+                "url" -> address = home.url + "/other"
+                "focus" -> observer.stopMotion()
+            }
+            js.onReceiveValue("\"normal\"")
+            advance(50)
+            assertTrue(camera.isEmpty())
+            observer.stop()
+        }
+    }
+
+    @Test fun stalledRendererDisarmsMotionAndIgnoresLateReplies() = with(Page()) {
+        state = "low"
+        observer.refresh()
+        advance(5)
+        val motion = checkNotNull(signal)
+        defer = true
+        advance(1_100)
+        assertEquals(listOf(Sensitivity.LOW, null), camera)
+        checkNotNull(pending).onReceiveValue("\"low\"")
+        motion()
+        advance(10)
+        assertEquals(2, camera.size)
+        assertTrue(scripts.all { it == DashboardSurface.STATUS })
+        observer.stop()
+    }
+
     @Test fun resumeAfterAndroidDialogRearmsOfflineCheckWithoutDuplicatingIt() = with(Page()) {
-        want = false
         observer.refresh()
         advance(30)
         observer.stop()
@@ -125,27 +159,39 @@ class DashboardSurfaceTest {
         observer.stop()
     }
 
-    @Test fun unavailableSaversStayNativeAndForeignDocumentsReceiveNothing() {
-        with(Page()) {
-            address = "https://other.example.org/"
+    @Test fun offLegacyOtherAndForeignDocumentsNeverStartCamera() {
+        for (value in listOf("ready", "active", "community", "off", "offline", "other", "HIGH")) with(Page()) {
+            state = value
             observer.refresh()
             advance(500)
-            assertTrue(scripts.isEmpty())
+            assertTrue(camera.isEmpty())
+            assertEquals(value == "active", observer.engaged)
             observer.stop()
         }
-        for (initial in listOf("other", "ready")) with(Page()) {
-            state = initial
+        for (url in listOf("https://other.example.org/", home.url + "-fake", home.origin + "/profile")) with(Page()) {
+            address = url
+            state = "high"
             observer.refresh()
-            advance(6_000)
-            assertFalse(revealed)
-            assertEquals(if (initial == "ready") 1 else 0, scripts.count { it == DashboardSurface.SHOW })
-            assertEquals(0, failures)
+            advance(500)
+            assertTrue(camera.isEmpty())
+            if (!url.startsWith(home.origin)) assertTrue(scripts.isEmpty())
             observer.stop()
         }
     }
 
-    @Test fun detectLossAfterGraceWithoutEverStartingASaverOnPhone() = with(Page()) {
-        want = false
+    @Test fun losingSupportOrConsentReleasesTheCamera() {
+        for (value in listOf("ready", "active", "community", "offline", "private", "other", "revoked")) with(Page()) {
+            state = "normal"
+            observer.refresh()
+            advance(10)
+            if (value == "revoked") motionAllowed = false else state = value
+            advance(500)
+            assertEquals(listOf(Sensitivity.NORMAL, null), camera)
+            observer.stop()
+        }
+    }
+
+    @Test fun detectLossAfterGraceWithoutIssuingPageCommands() = with(Page()) {
         observer.refresh()
         advance(100)
         assertEquals(1, ready)
@@ -173,21 +219,6 @@ class DashboardSurfaceTest {
         advance(600)
         assertEquals(1, ready)
         assertEquals(0, failures)
-        observer.stop()
-    }
-
-    @Test fun undismissedOverlayNeverUnlocksThePage() = with(Page()) {
-        observer.refresh()
-        advance(5)
-        state = "active"
-        advance(120)
-        draw()
-        want = false
-        observer.refresh()
-        advance(4_000)
-        assertEquals(1, failures)
-        assertEquals(0, settled)
-        assertFalse(revealed)
         observer.stop()
     }
 

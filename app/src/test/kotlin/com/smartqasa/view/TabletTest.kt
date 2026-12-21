@@ -7,7 +7,6 @@ import android.app.NotificationManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Looper
-import android.view.ViewGroup
 import java.util.concurrent.TimeUnit
 import org.robolectric.Shadows.shadowOf
 import android.content.pm.PackageManager
@@ -75,9 +74,8 @@ class TabletTest {
             assertNull(tryLevel(command, 2))
             for (flag in 0..1) assertEquals(flag.takeIf { Product.kiosk }, tryLevel(command, flag)?.value)
         }
-        for (minutes in listOf(0, 1, 2, 5, 10, 15, 30, 60))
-            assertEquals(minutes.takeIf { Product.kiosk }, tryLevel("saver_minutes", minutes)?.value)
-        for (minutes in listOf(-1, 3, 6, 90)) assertNull(tryLevel("saver_minutes", minutes))
+        assertNull(gate.accept(packet("screensaver"), now, config))
+        for (minutes in listOf(-1, 0, 1, 2, 5, 10, 15, 30, 60, 90)) assertNull(tryLevel("saver_minutes", minutes))
         for (name in listOf("motion", "pin", "ownerRecovery", "lock_task", "home", "camera", "remote_audio"))
             assertNull(tryLevel(name, 1))
     }
@@ -97,7 +95,8 @@ class TabletTest {
         assertEquals("Blank", values["screen_content"])
         assertEquals(60, values["brightness"])
         assertEquals(true, values["keep_awake"])
-        assertEquals(5, values["saver_minutes"])
+        assertFalse(values.has("saver_minutes"))
+        assertEquals("Screensaver", Status.read(app, display, "Screensaver").fields()["screen_content"])
         assertEquals(false, values["browser_recovery"])
         assertEquals(85, values["volume_alarm"])
         assertEquals(40, values["volume_media"])
@@ -319,22 +318,22 @@ class TabletTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun cameraDenialLeavesTheClockDismissibleAndBackgroundingStopsTheCover() {
+    @Test fun cameraDenialLeavesManualBlankDismissibleAndBackgroundingStopsTheCover() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         val display = KioskScreen(activity, KioskController(activity.window))
         display.prefs.edit().putBoolean("motion", true).apply()
         display.configure(DisplayMode(kiosk = true))
         display.resume()
-        display.show(false)
-        assertEquals("Screensaver", display.state)
+        display.blank()
+        assertEquals("Blank", display.state)
         assertEquals(PackageManager.PERMISSION_DENIED, activity.checkSelfPermission(Manifest.permission.CAMERA))
         val root = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
             root.getChildAt(0).importantForAccessibility)
         root.getChildAt(root.childCount - 1).performClick()
         assertFalse(display.covered)
-        display.show(false)
+        display.blank()
         display.pause()
         assertEquals("Dashboard", display.state)
         assertFalse(display.covered)
@@ -342,49 +341,17 @@ class TabletTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun timerStartsAfterActualInactivityAndOnlyInKiosk() {
+    @Test fun noNativeTimerRunsEvenWithLegacySettings() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().windowFocusChanged(true)
         val activity = controller.get()
         val display = KioskScreen(activity, KioskController(activity.window))
-        fun waitSeconds(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(seconds, TimeUnit.SECONDS)
         display.resume()
-        assertEquals(5, display.delay)
-        assertTrue(display.useMotion)
-        assertFalse(display.motionReady)
-        waitSeconds(301)
-        assertFalse(display.covered)
         display.configure(DisplayMode(kiosk = true))
-        waitSeconds(299)
-        assertFalse(display.covered)
-        display.reset()
-        waitSeconds(299)
-        assertFalse(display.covered)
-        display.touch(true)
-        waitSeconds(301)
-        assertFalse(display.covered)
-        display.touch(false)
-        waitSeconds(299)
-        assertFalse(display.covered)
-        waitSeconds(1)
-        assertEquals("Screensaver", display.state)
-        val root = activity.findViewById<ViewGroup>(android.R.id.content)
-        root.getChildAt(root.childCount - 1).performClick()
-        assertEquals("Dashboard", display.state)
-        display.prefs.edit().putInt("minutes", 0).putBoolean("motion", false).apply()
-        display.configure(DisplayMode())
-        display.configure(DisplayMode(kiosk = true))
-        waitSeconds(301)
+        display.prefs.edit().putInt("minutes", 1).putBoolean("motion", false).apply()
+        shadowOf(Looper.getMainLooper()).idleFor(6, TimeUnit.MINUTES)
         assertFalse(display.covered || display.useMotion)
-        assertEquals(0.takeIf { Product.kiosk }, Status.read(app, saved.copy(remoteDisplay = true), display.state).display?.minutes)
-        display.prefs.edit().putInt("minutes", 2).apply()
-        display.reset()
-        waitSeconds(119)
-        assertFalse(display.covered)
-        waitSeconds(1)
-        assertTrue(display.covered)
-        display.configure(DisplayMode())
-        assertFalse(display.covered)
-        assertEquals(2, display.delay)
+        assertEquals("Dashboard", display.state)
+        assertEquals(1, display.prefs.getInt("minutes", -1))
         display.close()
         controller.pause().stop().destroy()
     }
@@ -433,10 +400,10 @@ class TabletTest {
         val activity = controller.get()
         val cover = KioskScreen(activity, KioskController(activity.window))
         cover.resume()
-        cover.show(true)
+        cover.blank()
         assertFalse(cover.covered)
         cover.configure(DisplayMode(true, true, 67))
-        cover.show(true)
+        cover.blank()
         assertTrue(cover.covered)
         assertEquals(0.01f, activity.window.attributes.screenBrightness)
         cover.configure(DisplayMode(true, false, 50))

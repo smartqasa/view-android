@@ -1,6 +1,6 @@
 # Set up a dedicated display
 
-Install **View Kiosk** from Google Play, or enroll a tablet with **[View Managed](provisioning.md)**. Use a separate, non-admin Home Assistant account on a shared screen. A standard Play installation supports the dedicated layout, screensaver and PIN without enrollment. Only View Managed can enforce Android restrictions. Neither the launcher choice nor the protection switch changes the installed product.
+Install **View Kiosk** from Google Play, or enroll a tablet with **[View Managed](provisioning.md)**. Use a separate, non-admin Home Assistant account on a shared screen. A standard Play installation supports the dedicated layout, Dash motion wake and PIN without enrollment. Only View Managed can enforce Android restrictions. Neither the launcher choice nor the protection switch changes the installed product.
 
 If View needs device-owner privileges for remote reboot or managed-device recovery, read the [QR enrollment guide](provisioning.md) before initial Android setup. Existing tablets may already have an owner.
 
@@ -26,34 +26,33 @@ Choose **View settings** on the Home Assistant sidebar. An administrator can als
 
 Select a category in the right drawer to open its full-screen settings. Back returns to the drawer. Swipe it right, tap outside it or press Back to close it. The next kiosk session requires a fresh unlock. A focused kiosk settings page closes after five minutes of inactivity.
 
-Choose **Device settings** for volume, brightness, keep-awake, location and device ownership, **Screensaver** for the idle timer, image and motion wake, and **Kiosk protection** for Android restrictions, the PIN and Home app. Choose **Remote administration** for Home Assistant controls or **Software updates** for the [managed tablet updater](updates.md). Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
+Choose **Device settings** for volume, brightness, keep-awake, motion wake, location and device ownership. Open **Kiosk protection** for Android restrictions, the PIN and Home app. Choose **Remote administration** for Home Assistant controls or **Software updates** for the [managed tablet updater](updates.md). Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
 
 | Feature | What it does | Limits and defaults |
 | --- | --- | --- |
 | Full screen | Hides the system bars in Kiosk. | System navigation can reappear. |
 | Keep screen awake | Prevents Android sleep while the dashboard is visible. | On by default in Kiosk. Turning it off uses Android's timeout. |
 | Brightness | Drag to preview 1–100%. Choose **Apply** to keep it or **Cancel** to restore the previous level. | **Use system** follows Android. The slider starts at the saved level or an estimate from Android. This affects only View. |
-| Screensaver | Shows the Dash clock when available after five idle minutes. Choose Off or 1, 2, 5, 10, 15, 30 or 60 minutes. Tap to return. | Keep the display awake so Android does not sleep first. The local clock works without Dash or a connection. |
-| Picture and wallpaper | Pick a picture or choose **Dash** to remove it. A chosen picture takes priority. | View saves a resized local copy. Applying a picture or the built-in design to Android wallpaper requires confirmation. To undo, choose your previous wallpaper in Android. |
-| Wake on motion | Offered by default when entering Kiosk. Only a visible screensaver can use the front camera. | Requires your consent and Android camera permission. Choose **Tap only** to decline. To enable later, use **Screensaver**. |
-| Blank display | Covers View with black at 1% requested brightness. Tap or request **Show dashboard** to return. | Keeps Android awake. It cannot power down hardware, unlock Android or wake a sleeping device. Motion runs only on the clock screensaver. |
+| Android wallpaper | Choose **Wallpaper picture** under **Display**, then **SmartQasa wallpaper** to apply it to the Android home screen, lock screen or both. | Choose the target and confirm. Restore a previous wallpaper in Android. |
+| Wake on motion | Signals movement to the active Dash screensaver. | Requires your consent and Android camera permission. Choose **Tap only** to decline. To change your choice later, open **Device settings → Display**. |
+| Blank display | Covers View with black at 1% requested brightness. Tap or request **Show dashboard** to return. | Keeps Android awake. Blanking stops motion detection. It cannot power down hardware, unlock Android or wake a sleeping device. |
 | Sound | Adjust Android output levels in Phone or Kiosk. | Manual changes affect all apps using the same output. Android can link, round, limit or deny levels. |
 | Home notifications and Find my phone | Receive text alerts or a short alarm on a connected device. | Separate choices with Android notification permission. See [Managed defaults](#managed-tablet-permissions). For background delivery, use HTTPS or [approve local HTTP](../home-assistant/README.md#text-notifications-and-find-my-phone) on a trusted network. |
 | [Software updates](updates.md) | Install signed Stable or Beta releases locally, overnight or from Home Assistant. | Android 12+ Device Owner kiosk. The overnight schedule stays off until enabled separately. |
 | Browser recovery | Replaces a crashed or unresponsive Kiosk browser. Connection retries work independently of this setting. | Off by default. A stalled probe times out after 60 seconds. On API 29+ View can request renderer termination. |
 | Restart recovery | Allows View to reopen after a restart, package update or foreground crash. | Separate local opt-in under Kiosk protection, available only if View is the device owner. Crash attempts use an inexact alarm and a ten-minute cooldown. Android may delay or prevent relaunch. |
 
-The five-minute default applies when there is no saved delay. An existing Off or custom delay, picture or motion choice is preserved. An upgraded tablet with no recorded motion choice still needs camera approval in **Screensaver**. If you never changed the previous default of Off, View has no saved value and starts using five minutes.
+Set the screensaver delay and content in the layout editor in a compatible Pro Dash. Dash starts the screensaver and consumes the first tap to wake the dashboard. Leave **Keep screen awake** on so Android does not sleep first. After upgrading, View ignores any old local screensaver delay and picture. Without a compatible Dash, including during an outage, there is no automatic screensaver.
 
 View Kiosk and View Managed show **Low battery** once when Android reports a low, unplugged battery. On devices without a low-battery flag, the fallback is 15% or less. Tap **Dismiss** or connect power. The alert clears automatically after about a minute and can appear again after recovery or another unplug. It also works offline and over the screensaver. It waits through setup, PIN entry and intentional blanking. No notification permission, account registration or diagnostic sharing is required.
 
 In compatible Dash versions, the battery icon in **Top Bar** shows the percentage when unplugged. Hiding that icon leaves the native low-battery warning on. The active signed-in Dash page can read the local percentage and power connection over HTTPS or on your selected trusted local network. This display works with **Share with this home** off. It does not create a Home Assistant sensor. Personal View does not provide this tablet display.
 
-Compatible Pro Dash homes show the clock, available weather and dedication in the signed-in dashboard. View uses the page’s local `smartqasaDashSaverV1` interface to request visibility and check the result. No separate screensaver page, public data files or external weather service are required. Until the page is ready, on other dashboards or during an outage, View uses the local clock. The native cover consumes the entire wake gesture. The next touch controls the dashboard. A blank display stays black until woken.
-
 When Home Assistant stops responding, View shows its own offline screen on both Phone and Kiosk. It checks the selected home and the dashboard’s connection. Local operation does not need public internet access, notifications or device reports. Temporary failures retry after 10 seconds, increasing to five minutes. **Retry now** starts an immediate attempt. **View settings** keeps its usual access checks. Login, URL, network trust, permission and certificate errors have separate instructions. Reconnection leaves registration and permissions unchanged.
 
-Motion detection samples changes in small grids of brightness values. Frames are closed after local analysis. No image, audio or motion stream goes to Home Assistant. Leaving the screensaver or pausing View stops analysis. A camera in use, low light or a revoked permission can prevent detection. Tap to wake always remains available.
+Enable **Wake on motion** on the tablet and in Dash. Start with **Normal** sensitivity in Dash. Try **Low** if the screen wakes too easily or **High** if smaller movements go unnoticed. The timer and tap to wake work even with motion off.
+
+View checks the front camera only while the signed-in Dash screensaver is visible and requesting motion. It discards each frame after local analysis. Movement triggers a local `smartqasa-view-motion-v1` event on the page. View sends no images, audio or motion reports to Home Assistant. Leaving the screensaver or pausing View stops analysis.
 
 ## Sound choices
 

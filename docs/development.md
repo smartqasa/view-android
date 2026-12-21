@@ -23,6 +23,12 @@ The activity is recreated on a system night-mode change, reads the same preferen
 - **Internal URL** follows [Companion’s connection settings](https://companion.home-assistant.io/docs/troubleshooting/networking/). Select one home network before entering a base URL. The optional View lookup sends one authenticated [network/url](https://github.com/home-assistant/core/blob/dev/homeassistant/components/network/websocket.py) request to the original HTTPS login. Only the internal field is used. Confirm the proposed address before sending anything to it. The original origin remains the installation key. An internal address edit binds the existing credential to the updated set of origins. An empty internal URL uses the earlier Keystore format.
 - **Browser boundaries** keep main-frame navigation on the chosen origin. Phone can confirm an outside HTTPS link initiated by a user. Kiosk stays in View. Home Assistant controls account roles and admin pages. Use a non-admin account on shared displays. A kiosk is not a substitute for access control.
 
+## Local motion events
+
+View Kiosk and View Managed advertise `smartqasaDashMotion: true` in the external app configuration even when camera access is off. Compatible Dash versions own the idle timer, presentation and dismissal. Personal View has no camera integration.
+
+With the user's motion setting and camera permission, the active, signed-in Dash panel can request `low`, `normal` or `high` sensitivity through `smartqasaDashSaverV1.motionSensitivity()`. Missing, invalid or unavailable settings and `off` keep the camera off. View samples a 16 × 12 brightness grid up to five times per second, compensates for whole-frame lighting changes and requires movement on two consecutive samples. It dispatches a local `smartqasa-view-motion-v1` event with no payload. There is no motion sensor report to Home Assistant.
+
 ## Verification
 
 Use the [build commands](../README.md#build-and-run) and run `python3 home-assistant/check_examples.py` with PyYAML installed. JVM tests use Robolectric, loopback HTTP, simulated Android discovery, synthetic voice packets and scripted push messages. They do not need a microphone, account or administrator permissions.
@@ -52,7 +58,7 @@ All products use the same activity, authentication, Home Assistant protocol and 
 | Gradle flavor | App and ID | Local artifact task | Capabilities |
 | --- | --- | --- | --- |
 | `personal` | View · `com.smartqasa.view` | `:app:bundlePersonalRelease` | Personal Play app. No camera, kiosk enrollment, Home alias or APK installer. |
-| `kiosk` | View Kiosk · `com.smartqasa.view.kiosk` | `:app:bundleKioskRelease` | Ordinary Play install. Full-screen display, PIN, sensors, saver and Home option. No Device Owner enrollment or APK installer. |
+| `kiosk` | View Kiosk · `com.smartqasa.view.kiosk` | `:app:bundleKioskRelease` | Ordinary Play install. Full-screen display, PIN, sensors, local motion events for Dash and Home option. No Device Owner enrollment or APK installer. |
 | `managed` | View Managed · `com.smartqasa.view` | `:app:assembleManagedRelease` | Original managed identity. Only this APK includes the device-admin receiver, provisioning flow and managed updates. |
 
 The two Play products can coexist. The new View Kiosk package is a local proposal. Availability and listing remain unverified. View Managed and the personal View app use the same package with **different distribution signers**. They cannot replace one another or coexist on a device. Keep the historical managed certificate, component and update route. Never use a Play bundle for provisioning or mix debug and release signatures. The local versions are development baselines. Assign new release codes only for an authorized release.

@@ -6,7 +6,6 @@ import android.os.PowerManager
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.kiosk.Levels
 import com.smartqasa.view.kiosk.Sound
-import com.smartqasa.view.kiosk.saverMinutes
 import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.updates.Distribution
 import com.smartqasa.view.updates.UpdateReport
@@ -25,7 +24,7 @@ internal data class Status(
     val protection: Boolean? = null,
     val remoteProtection: Boolean = false,
 ) {
-    data class DisplayReport(val brightness: Int, val awake: Boolean, val minutes: Int,
+    data class DisplayReport(val brightness: Int, val awake: Boolean,
         val recovery: Boolean, val state: String)
     fun fields(): JSONObject = JSONObject().apply {
         put("last_check_in", Instant.now().toString())
@@ -53,7 +52,6 @@ internal data class Status(
         display?.let {
             put("brightness", it.brightness)
             put("keep_awake", it.awake)
-            put("saver_minutes", it.minutes)
             put("browser_recovery", it.recovery)
             put("screen_content", it.state)
         }
@@ -71,7 +69,7 @@ internal data class Status(
                 levels.read(sound)?.let { sound to it.percent }
             }.toMap() else emptyMap()
             val screen = if (mode.kiosk && saved.remoteDisplay) DisplayReport(mode.brightness,
-                mode.keepAwake, prefs.saverMinutes, prefs.getBoolean("recovery", false), content) else null
+                mode.keepAwake, prefs.getBoolean("recovery", false), content) else null
             return Status(level, level?.let { runCatching { battery.isCharging }.getOrNull() },
                 context.getSystemService(PowerManager::class.java).isInteractive, mode.kiosk, audio, screen,
                 Distribution.report(context, saved),

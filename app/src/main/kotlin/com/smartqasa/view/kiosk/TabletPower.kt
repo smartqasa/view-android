@@ -120,7 +120,7 @@ internal class TabletPower(
         warned = true
         prompt.show()
         prompt.window?.let { KioskController(it).hideBars() }
-        // An unattended tablet must be able to return to its normal idle timer.
+        // Return focus to the dashboard even on an unattended tablet.
         val timeout = if (Build.VERSION.SDK_INT >= 29)
             host.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(60_000,
                 AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)

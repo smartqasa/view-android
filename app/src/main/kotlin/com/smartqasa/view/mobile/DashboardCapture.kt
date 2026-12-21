@@ -86,6 +86,11 @@ internal class DashboardCapture(
               !root?.hass?.connected || !root.hass.user ||
               /^\/(auth|api|config|onboarding|profile|admin|developer-tools)(\/|$)/i.test(location.pathname))
             return false;
+          // Recheck inside the renderer, including before the next native status poll.
+          if (location.pathname.split('/')[1] === 'smartqasa-dash') {
+            try { if (window.smartqasaDashSaverV1?.status?.()?.active === true) return false; }
+            catch (_) { return false; }
+          }
           const trees = [document];
           let dashboard = false, count = 0;
           while (trees.length) {

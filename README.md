@@ -60,11 +60,11 @@ A registered device can report battery, charging, screen activity, display mode 
 
 Open **View settings** to reload the dashboard or change a setting. Kiosk requires the PIN or recovery code before showing the drawer. Each category opens full screen. Back returns to the drawer, then closes it. You can also swipe the drawer right or tap outside it.
 
-The default Kiosk screensaver starts after five idle minutes. Compatible Pro Dash homes show their clock, weather and dedication in the signed-in dashboard. View keeps a local clock for other dashboards and outages. A personal picture takes priority. Tap once to wake. Motion wake needs your consent and front camera permission.
+Use the layout editor in a compatible Pro Dash to choose what the screensaver shows and when it starts. Dash handles the timer and the first tap to wake. With **Wake on motion** enabled and camera access granted, View Kiosk and View Managed signal movement to Dash locally while the screensaver is visible.
 
 On Phone and Kiosk, View automatically reconnects when Home Assistant is unreachable. Choose **Retry now** for an immediate attempt or **View settings** to check your connection. Kiosk settings still require the PIN.
 
-Open **Device settings** for volume and optional location sharing. View Kiosk and View Managed also include brightness and **Keep screen awake** there. Use **Screensaver** for the idle timer, background and motion wake, **Kiosk protection** for the PIN and recovery, and **Remote administration** for Home Assistant controls. Use **Notifications** for alerts and Find my phone. See the [full list and offline recovery steps](docs/tablets.md).
+Open **Device settings** for volume and optional location sharing. View Kiosk and View Managed also include brightness, **Keep screen awake** and **Wake on motion** there. Use **Kiosk protection** for the PIN and recovery, **Remote administration** for Home Assistant controls and **Notifications** for alerts and Find my phone. See the [full list and offline recovery steps](docs/tablets.md).
 
 **New Device Owner tablets** get a [first-setup review](docs/tablets.md#managed-tablet-permissions) in View Managed. Remote updates, remote maintenance, Android reboot, Find my phone and dashboard capture start selected where supported. Clear any choice before saving. Home notifications, automatic installs, local HTTP and Android permissions are separate. Existing installs keep their choices. View and View Kiosk start with remote controls and Finder off. Use the native SmartQasa View device in Home Assistant to manage a Kiosk, send an alert or ring a phone. Each installation registers directly. The app leaves old Mobile App entries and automations alone.
 

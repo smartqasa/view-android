@@ -51,8 +51,7 @@
     <item type="id" name="brightnessSetting" />
     <item type="id" name="brightnessSlider" />
     <item type="id" name="keepAwake" />
-    <item type="id" name="saverSettings" />
-    <item type="id" name="saverTimer" />
+    <item type="id" name="blankDisplay" />
     <item type="id" name="wakeOnMotion" />
     <item type="id" name="messageSettings" />
     <item type="id" name="remoteSettings" />

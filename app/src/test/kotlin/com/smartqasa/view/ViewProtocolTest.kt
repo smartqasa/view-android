@@ -358,6 +358,8 @@ class ViewProtocolTest {
             val capabilities = message.getJSONObject("result")
             assertTrue(capabilities.getBoolean("smartqasaView"))
             assertEquals(Product.kiosk, capabilities.getBoolean("smartqasaViewKiosk"))
+            assertEquals(Product.kiosk, capabilities.has("smartqasaDashMotion"))
+            assertEquals(Product.kiosk, capabilities.optBoolean("smartqasaDashMotion"))
             assertTrue(capabilities.getBoolean("hasSettingsScreen"))
             assertTrue(capabilities.getBoolean("smartqasaAppLaunch"))
             assertTrue(capabilities.getBoolean("hasAssist"))

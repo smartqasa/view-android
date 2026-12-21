@@ -29,8 +29,8 @@ internal class ManagedDevice(private val context: Context) {
 }
 
 internal enum class Command {
-    RESTART, CLEAR_CACHE, REBOOT, SCREEN_ON, SCREEN_OFF, SCREENSAVER, BRIGHTNESS, VOLUME,
-    KEEP_AWAKE, SAVER_MINUTES, BROWSER_RECOVERY,
+    RESTART, CLEAR_CACHE, REBOOT, SCREEN_ON, SCREEN_OFF, BRIGHTNESS, VOLUME,
+    KEEP_AWAKE, BROWSER_RECOVERY,
     CHECK_UPDATE, UPDATE_VIEW, CHANNEL_STABLE, CHANNEL_BETA, OVERNIGHT_ON, OVERNIGHT_OFF
 }
 internal enum class Outcome { REQUESTED, CLEARED, APPLIED, UNSUPPORTED, DENIED, BUSY, FAILED }
@@ -54,14 +54,13 @@ internal class Gate(private val prefs: SharedPreferences) {
         val data = event.optJSONObject("data") ?: return null
         val command = Command.entries.firstOrNull { it.name.lowercase() == data.optString("command") } ?: return null
         val fields = mutableSetOf("command", "request_id", "issued_at")
-        val value = if (command in setOf(Command.VOLUME, Command.BRIGHTNESS, Command.SAVER_MINUTES,
+        val value = if (command in setOf(Command.VOLUME, Command.BRIGHTNESS,
                 Command.KEEP_AWAKE, Command.BROWSER_RECOVERY)) {
             fields.add("value")
             val raw = data.opt("value")
             if (raw !is Int && raw !is String) return null
             raw.toString().takeIf { it.matches(Regex("0|[1-9][0-9]?|100")) }?.toInt() ?: return null
         } else null
-        if (command == Command.SAVER_MINUTES && value !in setOf(0, 1, 2, 5, 10, 15, 30, 60)) return null
         if ((command == Command.KEEP_AWAKE || command == Command.BROWSER_RECOVERY) && value !in setOf(0, 1))
             return null
         val channel = if (command == Command.VOLUME) {

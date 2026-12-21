@@ -61,6 +61,7 @@ object FrontendAuth {
                 .put("result", JSONObject().put("hasAssist", true)
                     .put("hasSettingsScreen", true).put("smartqasaView", true)
                     .put("smartqasaViewKiosk", com.smartqasa.view.Product.kiosk)
+                    .apply { if (com.smartqasa.view.Product.kiosk) put("smartqasaDashMotion", true) }
                     .put("smartqasaAppLaunch", true))).toString()
         }
     }
