@@ -18,23 +18,31 @@ import com.smartqasa.view.R
 /** Android alone decides which launcher owns Home. Only an explicit kiosk action enables the alias. */
 class HomeApp(
     private val activity: AppCompatActivity,
+    private val stopManagedStartup: () -> Unit,
 ) {
     private val alias get() = ComponentName(activity, activity.packageName + ".Home")
     private val packages get() = activity.packageManager
     private var choosing = false
+    private var stopOnChange = false
     private val picker = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         // Home settings can return RESULT_CANCELED even after a successful change.
         choosing = false
-        if (!isCurrent()) offer(false)
+        if (!isCurrent()) {
+            offer(false)
+            if (stopOnChange) stopManagedStartup()
+        }
+        stopOnChange = false
     }
 
     fun restore(state: Bundle?, kiosk: Boolean) {
         choosing = state?.getBoolean("choosingHome") == true
+        stopOnChange = choosing && state?.getBoolean("stopOnHomeChange") == true
         if (!kiosk || (!choosing && offered && !isCurrent())) offer(false)
     }
 
     fun save(state: Bundle) {
         state.putBoolean("choosingHome", choosing)
+        state.putBoolean("stopOnHomeChange", stopOnChange)
     }
 
     val offered: Boolean
@@ -96,8 +104,10 @@ class HomeApp(
         false
     }
 
-    fun choose() {
-        if (isCurrent()) {
+    fun choose(stopStartup: Boolean = false) {
+        val current = isCurrent()
+        stopOnChange = stopStartup && current
+        if (current) {
             openSettings()
             return
         }
@@ -122,7 +132,10 @@ class HomeApp(
         MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.change_home)
             .setMessage(R.string.home_fallback)
-            .setPositiveButton(R.string.stop_home) { _, _ -> offer(false) }
+            .setPositiveButton(R.string.stop_home) { _, _ ->
+                if (offer(false) && stopOnChange) stopManagedStartup()
+                stopOnChange = false
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show().inControls(activity)
     }

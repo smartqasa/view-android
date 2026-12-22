@@ -44,7 +44,7 @@ View follows your device’s light or dark setting and uses SmartQasa Dash’s d
 
 Swipe left from the right edge to open **View settings**. Aim for the middle of the edge on older Android devices. In Dash, drag the Area handle on the left edge to the right to choose an area. You can also open the Home Assistant sidebar and tap **View settings**. On administrator accounts **Settings → Companion app** also works. This uses the Home Assistant app interface and works on a standard dashboard without SmartQasa components. When Dash hides the sidebar, use **More → View settings** if the site allows More. View respects a hidden sidebar. Earlier or changed frontends may show the original **App settings** label.
 
-- **View** keeps Android navigation visible. If the dashboard hides both menus, press and hold the app icon on a launcher that supports shortcuts, then choose **View settings**.
+- **View** stays in portrait on phones and follows Android rotation on tablets. Android navigation stays visible. If the dashboard hides both menus, press and hold the app icon on a launcher that supports shortcuts, then choose **View settings**.
 - **View Kiosk** and **View Managed** fill the screen. On tablets with button navigation, the Android **Back** button also opens settings. When protected you can also tap the top-left corner five times. Set a 4–10 digit PIN and keep the recovery code private. A PIN protects access to settings. The separate **Kiosk protection** switch in View Managed restricts Android itself. See [tablet setup](docs/tablets.md).
 - **Offline**, use the local settings button or **Retry now**. View reconnects automatically. Screen Off and the idle screen keep priority over the reconnect screen.
 
@@ -66,9 +66,9 @@ Use the layout editor in a compatible Pro Dash to choose what the screensaver sh
 
 On Phone and Kiosk, View automatically reconnects when Home Assistant is unreachable. Choose **Retry now** for an immediate attempt or **View settings** to check your connection. Kiosk settings still require the PIN.
 
-Under **Settings**, choose **Sound** on a phone or **Display and sound** on a tablet. Choose **Status and location** for device reporting and optional location sharing. Use **Kiosk protection** for the PIN and recovery, **Remote administration** for Home Assistant controls and **Notifications** for alerts and Find my phone. See the [full list and offline recovery steps](docs/tablets.md).
+On a phone, **Settings → Sound** opens the volume sliders directly. On a tablet, choose **Settings → Display and sound → Volume adjustments**. Choose **Status and location** for device reporting and optional location sharing. Use **Kiosk protection** for the PIN and recovery, **Remote administration** for Home Assistant controls and **Notifications** for alerts and Find my phone. See the [full list and offline recovery steps](docs/tablets.md).
 
-**New tablet installations** start with browser recovery on and remote display, volume, maintenance and dashboard capture selected where supported. New enrolled View Managed tablets also start with restart recovery, remote reboot, Remote Kiosk protection, app management, remote updates and automatic updates selected where available. See [first setup](docs/tablets.md#managed-tablet-permissions) for details. Android permissions, location, Local HTTP access, the Home role and actual Kiosk protection remain separate choices. Updates preserve existing settings. Use the native SmartQasa View device in Home Assistant to manage a Kiosk, send an alert or ring a phone. Each installation registers directly. The app leaves old Mobile App entries and automations alone.
+**New tablet installations** start with browser recovery on and remote display, volume, maintenance and dashboard capture selected where supported. Newly enrolled View Managed tablets also enable **Start on boot** and **Restart recovery**. They preselect remote reboot, Remote Kiosk protection, app management, remote updates and automatic updates where available. See [first setup](docs/tablets.md#managed-tablet-permissions) for details. Android permissions, location, Local HTTP access, the Home role and actual Kiosk protection remain separate choices. Updates preserve existing settings. Use the native SmartQasa View device in Home Assistant to manage a Kiosk, send an alert or ring a phone. Each installation registers directly. The app leaves old Mobile App entries and automations alone.
 
 On a local HTTP home, open **View settings**, unlock Kiosk and choose **Remote administration**. If asked, choose **Connection security → Most secure**, confirm your trusted home network and tap **Next**. Turn on **Local HTTP access**, check the server and network, then check the features you want. On an HTTP-only home, the selections you kept in setup take effect when you allow local access. This setting also appears under **Notifications** and, on supported managed tablets, **Software updates**. It applies to features already enabled for this home. HTTP is unencrypted. Someone on the network could read credentials or change commands. A Wi-Fi name can be copied. Only choose Ethernet or VPN if you trust every connection of that kind.
 
@@ -100,11 +100,14 @@ In View Managed on an enrolled Android 12+ tablet, open **View settings → Sett
 
 Local commands and alerts can work without internet or Link. Away from home View uses only an approved HTTPS route for these features, or pauses them. You can start with HTTPS and [add an internal URL](#find-a-registered-homes-local-address), or approve a Link during setup. An HTTPS failure never causes a switch to HTTP. GitHub release checks and downloads still need internet.
 
-### Make View the Home app
+### Start View when the tablet boots
 
-Under **View settings → Settings → Kiosk protection**, choose **Use View Kiosk as Home app** or **Use View Managed as Home app** and confirm in Android. Installation alone leaves your launcher unchanged. Home returns to your saved dashboard. After a restart, Android decides when to open the default Home app, normally after unlock. View never bypasses the lock screen.
+Open **View settings → Settings → Kiosk protection → Start on boot**. Android may wait until you unlock the tablet.
 
-To switch back, open **View settings → Settings → Kiosk protection → Change Home app** and choose your usual launcher. This changes only Android’s launcher.
+- On an enrolled **View Managed** tablet, the switch can open your dashboard without changing your launcher. It starts on for new setups. Upgrades preserve the previous **Restart recovery** choice for startup. The two switches then work independently.
+- In **View Kiosk** or on a tablet without Device Owner enrollment, select View in the Android Home app picker. Android then opens View at startup and when you press Home.
+
+If View is already your Home app, turning off **Start on boot** opens Android’s Home settings. Select your usual launcher to finish. Cancel to keep your current choice. Enrolled tablets also have a separate **Home app** option for changing the launcher independently.
 
 ### Enroll a dedicated device
 

@@ -115,7 +115,8 @@ class ViewTest {
         val menu = settingsPage()
         chooseSetting(R.id.openSettings)
         for (id in listOf(R.id.kioskMode, R.id.kiosk, R.id.remoteSettings,
-            R.id.wakeOnMotion, R.id.blankDisplay, R.id.pinSettings, R.id.homeApp)) assertNull(menu.findViewById<View>(id))
+            R.id.wakeOnMotion, R.id.blankDisplay, R.id.pinSettings, R.id.homeApp, R.id.startOnBoot))
+            assertNull(menu.findViewById<View>(id))
         assertNotNull(menu.findViewById<View>(R.id.returnHome))
         assertNotNull(menu.findViewById<View>(R.id.messageSettings))
         assertNotNull(menu.findViewById<View>(R.id.dashboardSettings))

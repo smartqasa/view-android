@@ -9,7 +9,7 @@
     <string name="system_section">System</string>
     <string name="android_settings">Android Settings</string>
     <string name="android_settings_summary">Open Wi-Fi, Bluetooth and other Android settings.</string>
-    <string name="protection_summary">Manage lockdown, the PIN and the Home app.</string>
+    <string name="protection_summary">Manage startup, lockdown, the PIN and the Home app.</string>
     <string name="android_settings_unavailable">Android Settings isn’t available right now.</string>
     <string name="display_sound">Display and sound</string>
     <string name="sound_only">Sound</string>
@@ -44,9 +44,13 @@
     <string name="exit_view">Exit View</string>
     <string name="exit_protected_summary">Pause Kiosk protection until you reopen View</string>
     <string name="exit_restricted">Android couldn’t exit View. Check screen pinning and Kiosk protection.</string>
-    <string name="launcher_section">Home app</string>
+    <string name="launcher_section">Startup</string>
+    <string name="start_on_boot">Start on boot</string>
+    <string name="start_on_boot_managed">Open the dashboard after the tablet starts and unlocks. Your Home app stays the same.</string>
+    <string name="start_on_boot_choose_home">Choose this app as your Android Home app. It opens at startup and whenever you press Home.</string>
+    <string name="start_on_boot_is_home">Android opens View as the Home app. Choose another Home app to stop automatic startup.</string>
     <string name="awake_summary">Keep this display on while View is open.</string>
-    <string name="restart_summary">Reopen View Managed after a reboot or crash.</string>
+    <string name="restart_summary">Reopen View Managed after an app update or crash.</string>
     <string name="recovery_summary">Restart the browser if it freezes.</string>
     <string name="notice_summary">Receive alerts from your home.</string>
     <string name="find_summary">Let Home Assistant ring this device.</string>

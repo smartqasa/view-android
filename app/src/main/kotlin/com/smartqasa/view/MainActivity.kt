@@ -2,6 +2,8 @@ package com.smartqasa.view
 
 import android.app.KeyguardManager
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration as DeviceConfiguration
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -148,11 +150,26 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-    private val homeApp = HomeApp(this)
+    private val homeApp = HomeApp(this) { protection.startOnBoot = false }
+
+    private fun updatePhoneOrientation(configuration: DeviceConfiguration) {
+        if (Product.kiosk) return
+        // The shortest width stays stable on rotation but changes when a foldable opens.
+        val phone = configuration.smallestScreenWidthDp in 1..599 && !isInMultiWindowMode
+        val target = if (phone) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (requestedOrientation != target) requestedOrientation = target
+    }
+
+    override fun onConfigurationChanged(newConfig: DeviceConfiguration) {
+        super.onConfigurationChanged(newConfig)
+        updatePhoneOrientation(newConfig)
+    }
 
     override fun onCreate(state: Bundle?) {
         installSplashScreen()
         super.onCreate(state)
+        updatePhoneOrientation(resources.configuration)
         val canvas = getColor(R.color.canvas)
         val bars = if (resources.getBoolean(R.bool.light_surface)) {
             SystemBarStyle.light(canvas, getColor(R.color.night_canvas))

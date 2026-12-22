@@ -2,13 +2,13 @@ package com.smartqasa.view.kiosk
 
 import android.app.AlarmManager
 import android.app.PendingIntent
-import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import com.smartqasa.view.MainActivity
 import com.smartqasa.view.SettingsStore
+import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.updates.UpdateLog
 import com.smartqasa.view.updates.Updates
 
@@ -21,7 +21,8 @@ class RecoveryReceiver : BroadcastReceiver() {
             UpdateLog(context).reconcile(System.currentTimeMillis())
         val saved = SettingsStore(context).read()
         if (intent.action != CRASH && saved != null) Updates.schedule(context, saved)
-        if (!(updated && saved != null && Updates.supported(context, saved)) && !allowed(context)) return
+        val boot = intent.action == Intent.ACTION_BOOT_COMPLETED
+        if (!(updated && saved != null && Updates.supported(context, saved)) && !allowed(context, boot)) return
         if (intent.action == CRASH) {
             val guard = context.getSharedPreferences("restart_guard", Context.MODE_PRIVATE)
             val previous = guard.getLong("previous", 0)
@@ -36,10 +37,11 @@ class RecoveryReceiver : BroadcastReceiver() {
 
     companion object {
         private const val CRASH = "com.smartqasa.view.RECOVER"
-        private fun allowed(context: Context) =
-            context.getSharedPreferences("tablet", Context.MODE_PRIVATE).getBoolean("ownerRecovery", false) &&
-                context.getSystemService(DevicePolicyManager::class.java).isDeviceOwnerApp(context.packageName) &&
-                SettingsStore(context).read()?.display?.kiosk == true
+        private fun allowed(context: Context, boot: Boolean = false): Boolean {
+            val prefs = context.getSharedPreferences("tablet", Context.MODE_PRIVATE)
+            val enabled = if (boot) prefs.startOnBoot else prefs.getBoolean("ownerRecovery", false)
+            return enabled && ManagedDevice(context).isOwner() && SettingsStore(context).read()?.display?.kiosk == true
+        }
 
         private var original: Thread.UncaughtExceptionHandler? = null
         private var handler: Thread.UncaughtExceptionHandler? = null

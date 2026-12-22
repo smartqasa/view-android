@@ -220,13 +220,15 @@ internal class Controls(
             }
 
             group(R.string.device_section)
-            category(if (kiosk) R.string.display_sound else R.string.sound_only,
-                if (kiosk) R.string.device_display_summary else R.string.device_summary,
-                R.drawable.ic_settings, R.id.deviceControls) {
-                row(R.string.volume_adjustments, id = R.id.volumeAdjustments) {
-                    activity.showVolumeAdjustments(levels, protection)
+            if (!kiosk) {
+                link(R.string.sound_only, R.string.device_summary, R.drawable.ic_settings, R.id.deviceControls) {
+                    activity.showVolumeAdjustments(levels, protection, kiosk = false)
                 }
-                if (kiosk) {
+            } else {
+                category(R.string.display_sound, R.string.device_display_summary, R.drawable.ic_settings, R.id.deviceControls) {
+                    row(R.string.volume_adjustments, id = R.id.volumeAdjustments) {
+                        activity.showVolumeAdjustments(levels, protection, kiosk = true)
+                    }
                     section(R.string.display_section)
                     row(R.string.brightness, if (mode.brightness == 0) label(R.string.follow_system)
                         else activity.getString(R.string.percent, mode.brightness), R.id.brightnessSetting) {
@@ -309,7 +311,8 @@ internal class Controls(
                 if (Product.kiosk) toggleRow(R.string.recovery, protection.recovery, detail = R.string.recovery_summary) {
                     protection.chooseRecovery()
                 }
-                if (ManagedDevice(activity).isOwner()) {
+                val owner = ManagedDevice(activity).isOwner()
+                if (owner) {
                     section(R.string.management)
                     row(R.string.device_owner, label(R.string.owner_active)) {
                         MaterialAlertDialogBuilder(activity).setTitle(R.string.owner_active)
@@ -319,9 +322,27 @@ internal class Controls(
                 }
                 if (!Product.kiosk) return@category
                 section(R.string.launcher_section)
-                row(if (homeApp.isCurrent()) R.string.change_home else R.string.use_home, id = R.id.homeApp) {
+                val home = homeApp.isCurrent()
+                fun chooseHome(stopStartup: Boolean = false) {
                     if (protection.locked) activity.note(R.string.stop_first)
-                    else { close(); homeApp.choose() }
+                    else { close(); homeApp.choose(stopStartup) }
+                }
+                val bootDetail = when {
+                    home -> R.string.start_on_boot_is_home
+                    owner -> R.string.start_on_boot_managed
+                    else -> R.string.start_on_boot_choose_home
+                }
+                toggleRow(R.string.start_on_boot, home || (owner && protection.startOnBoot),
+                    R.id.startOnBoot, bootDetail) {
+                    if (owner && !home) {
+                        protection.startOnBoot = !protection.startOnBoot
+                        refresh()
+                    } else chooseHome(stopStartup = owner && home)
+                }
+                if (owner) {
+                    row(if (home) R.string.change_home else R.string.use_home, id = R.id.homeApp) {
+                        chooseHome()
+                    }
                 }
             }
             if (kiosk && Product.kiosk) category(R.string.remote_settings, R.string.remote_summary, R.drawable.ic_remote, R.id.remoteSettings) {

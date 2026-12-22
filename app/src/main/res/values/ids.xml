@@ -60,6 +60,8 @@
     <item type="id" name="helpPrivacy" />
     <item type="id" name="privacyPolicy" />
     <item type="id" name="homeApp" />
+    <item type="id" name="startOnBoot" />
+    <item type="id" name="restartRecovery" />
     <item type="id" name="exitKiosk" />
     <item type="id" name="returnHome" />
     <item type="id" name="pinSettings" />

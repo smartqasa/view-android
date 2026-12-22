@@ -49,7 +49,8 @@ class VolumeDialogTest {
         assertEquals(before.filter { (sound, level) -> sound.adjustable && level != null }.keys, bars.keys)
         assertFalse(Sound.ASSISTANT in bars)
         assertFalse(Sound.ACCESSIBILITY in bars)
-        assertTrue(checkNotNull(dialog.findViewById<View>(R.id.accessibilitySetup)).isShown)
+        assertEquals(Product.kiosk, checkNotNull(dialog.findViewById<View>(R.id.accessibilitySetup)).isShown)
+        assertEquals(Product.kiosk, checkNotNull(dialog.findViewById<View>(R.id.volumeInfo)).isShown)
         val media = bars.getValue(Sound.MEDIA)
         val initial = checkNotNull(before[Sound.MEDIA])
         assertEquals(initial.minimum, media.min)
@@ -171,7 +172,7 @@ class VolumeDialogTest {
     }
 
     private fun openVolume(): AlertDialog {
-        chooseSetting(R.id.volumeAdjustments)
+        chooseSetting(if (Product.kiosk) R.id.volumeAdjustments else R.id.deviceControls)
         return ShadowDialog.getLatestDialog() as AlertDialog
     }
 
@@ -195,7 +196,8 @@ class VolumeDialogTest {
         try {
             val activity = controller.get()
             if (Product.kiosk) activity.unlockSettings() else activity.openPhoneDrawer()
-            chooseSetting(R.id.openSettings, R.id.deviceControls)
+            chooseSetting(R.id.openSettings)
+            if (Product.kiosk) chooseSetting(R.id.deviceControls)
             check(audio, Levels(app))
         } finally {
             controller.pause().stop().destroy()

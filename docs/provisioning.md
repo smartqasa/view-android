@@ -35,7 +35,7 @@ Open the matching **View-Enrollment-…html** in `provisioning/build/qr/` and pr
 3. Open **View Managed** and connect to Home Assistant normally. Assign a recognizable device name. Review [the five selected permissions](tablets.md#managed-tablet-permissions) for this home and clear any you do not want.
 4. Swipe left from the right edge and choose **Settings → Kiosk protection**. Under **Device management**, verify **Device owner** reads **View Managed**. The row appears only when Android reports both active administration and device ownership. A missing row means View Managed cannot issue owner-only commands.
 5. Check **Remote administration** for separate **Remote maintenance** and **Reboot Android** permissions. Reboot requires an active Device Owner and an approved connection. Verify the tablet actually restarted after a request. Check [managed updates](updates.md) separately.
-6. Test [offline recovery](tablets.md#return-to-the-normal-launcher-offline) before enabling Kiosk protection. Restart recovery starts on during first setup. Choose the Home app separately. View's callbacks never switch launchers, lock down the tablet, grant sensor access or enable remote commands.
+6. Test [offline recovery](tablets.md#return-to-the-normal-launcher-offline) before enabling Kiosk protection. **Start on boot** and **Restart recovery** both start on during first setup. Change them independently under **Kiosk protection**. Choose the Home app separately. View's callbacks never switch launchers, lock down the tablet, grant sensor access or enable remote commands.
 
 ## What Android verifies
 

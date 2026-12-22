@@ -61,21 +61,23 @@ class VolumePreviewTest {
         try {
             val activity = controller.get()
             if (Product.kiosk) activity.unlockSettings() else activity.openPhoneDrawer()
-            chooseSetting(R.id.openSettings, R.id.deviceControls)
+            chooseSetting(R.id.openSettings)
+            if (Product.kiosk) chooseSetting(R.id.deviceControls)
             settleDrawer()
             val drawer = settingsPage()
             val page = checkNotNull(drawer.findViewById<ViewGroup>(R.id.device_settings_page))
             page.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             page.layout(0, 0, width, height)
-            val row = checkNotNull(page.findViewById<View>(R.id.volumeAdjustments))
+            val audioRow = if (Product.kiosk) R.id.volumeAdjustments else R.id.deviceControls
+            val row = checkNotNull(page.findViewById<View>(audioRow))
             assertTrue(row.isShown && row.width > 0 && row.height > 0)
             val frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(frame)
             page.draw(canvas)
             save(frame, "$size-settings")
 
-            chooseSetting(R.id.volumeAdjustments)
+            chooseSetting(audioRow)
             settleDrawer()
             val dialog = ShadowDialog.getLatestDialog() as AlertDialog
             val window = checkNotNull(dialog.window)

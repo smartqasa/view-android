@@ -19,7 +19,7 @@ import com.smartqasa.view.mobile.Outcome
 import java.text.NumberFormat
 
 /** One local editor. Levels belong to Android and can change together on the same output. */
-internal fun AppCompatActivity.showVolumeAdjustments(levels: Levels, protection: Protection) {
+internal fun AppCompatActivity.showVolumeAdjustments(levels: Levels, protection: Protection, kiosk: Boolean) {
     val panel = VolumePanelBinding.inflate(layoutInflater)
     val numbers = NumberFormat.getIntegerInstance(resources.configuration.locales[0])
     val dialog = MaterialAlertDialogBuilder(this)
@@ -27,7 +27,7 @@ internal fun AppCompatActivity.showVolumeAdjustments(levels: Levels, protection:
             cornerRadius = 28f * resources.displayMetrics.density
             setColor(getColor(R.color.panel))
         })
-        .setTitle(R.string.volume_adjustments)
+        .setTitle(if (kiosk) R.string.volume_adjustments else R.string.sound_only)
         .setView(panel.root)
         .setPositiveButton(R.string.volume_done, null)
         .create()
@@ -77,12 +77,13 @@ internal fun AppCompatActivity.showVolumeAdjustments(levels: Levels, protection:
             row.volumeSlider.updateButtons(sound)
             ViewCompat.setStateDescription(slider, value)
         }
+        panel.volumeInfo.isVisible = kiosk || count == 0 || limited
         panel.volumeInfo.setText(when {
             count == 0 -> R.string.volume_fixed
             limited -> R.string.volume_limited
             else -> R.string.volume_detail
         })
-        panel.accessibilitySetup.isVisible = count > 0 && !AssistiveVolume.active
+        panel.accessibilitySetup.isVisible = kiosk && count > 0 && !AssistiveVolume.active
     }
 
     val order = listOf(Sound.MEDIA, Sound.ALARM, Sound.NOTIFICATION, Sound.RING,

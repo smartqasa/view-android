@@ -101,7 +101,7 @@
     <string name="protection_pinned">Exit Android screen pinning first. Screen pinning does not secure the tablet.</string>
     <string name="protection_enabled">On · Swipe-down, Android navigation and other apps are blocked.</string>
     <string name="protection_disabled">Off · Your PIN protects View settings only. Turn on to block swipe-down and other apps.</string>
-    <string name="protection_drawer_unavailable">Manage the PIN and Home app. Lockdown is unavailable.</string>
+    <string name="protection_drawer_unavailable">Manage startup and the PIN. Lockdown is unavailable.</string>
     <string name="protection_drawer_check">Check Android protection and access</string>
     <string name="protection_incomplete">Protection could not be verified. Tap to release the previous session.</string>
     <string name="protection_checking">Checking Android protection…</string>
@@ -110,7 +110,7 @@
     <string name="recovery">Browser recovery</string>
     <string name="recovery_explain">Replace a frozen or crashed browser in Kiosk. View always reconnects after an outage.</string>
     <string name="owner_recovery">Restart recovery</string>
-    <string name="owner_recovery_info">Let this tablet reopen View Managed after a restart, update or crash. Android may delay recovery until after unlock. Keep your administrator’s recovery method available.</string>
+    <string name="owner_recovery_info">Reopen View Managed after an app update or crash. Start on boot is a separate setting.</string>
     <string name="enable_option">Turn on</string>
     <string name="disable_option">Turn off</string>
     <string name="remote_protection">Remote Kiosk protection</string>

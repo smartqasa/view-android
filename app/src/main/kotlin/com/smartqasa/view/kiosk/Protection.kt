@@ -1,12 +1,17 @@
 package com.smartqasa.view.kiosk
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.smartqasa.view.R
 import com.smartqasa.view.mobile.ManagedDevice
+
+// Older installations used one switch for boot, app updates and crash recovery.
+internal val SharedPreferences.startOnBoot: Boolean
+    get() = getBoolean("startOnBoot", getBoolean("ownerRecovery", false))
 
 internal class Protection(private val activity: AppCompatActivity,
     private val revokeRemote: () -> Unit = {}, private val refresh: () -> Unit) {
@@ -17,13 +22,22 @@ internal class Protection(private val activity: AppCompatActivity,
     val locked get() = lock.locked || lock.managed || lock.changing
     val recovery get() = prefs.getBoolean("recovery", false)
     private val owner get() = ManagedDevice(activity).isOwner()
+    var startOnBoot: Boolean
+        get() = prefs.startOnBoot
+        set(value) {
+            if (owner) prefs.edit { putBoolean("startOnBoot", value) }
+        }
 
     // Seed these local choices only when completing setup for the first time.
     // On older tablets a missing key means recovery was off.
     fun initializeRecovery() {
         prefs.edit {
             if (!prefs.contains("recovery")) putBoolean("recovery", true)
-            if (owner && !prefs.contains("ownerRecovery")) putBoolean("ownerRecovery", true)
+            if (owner) {
+                val recover = prefs.getBoolean("ownerRecovery", true)
+                if (!prefs.contains("ownerRecovery")) putBoolean("ownerRecovery", recover)
+                if (!prefs.contains("startOnBoot")) putBoolean("startOnBoot", recover)
+            }
         }
     }
 
@@ -86,10 +100,15 @@ internal class Protection(private val activity: AppCompatActivity,
         }
         if (owner) {
             val enabled = prefs.getBoolean("ownerRecovery", false)
-            toggleRow(R.string.owner_recovery, enabled, detail = R.string.restart_summary) {
+            toggleRow(R.string.owner_recovery, enabled, R.id.restartRecovery, R.string.restart_summary) {
                 activity.confirm(R.string.owner_recovery, R.string.owner_recovery_info,
                     if (enabled) R.string.disable_option else R.string.enable_option) {
-                    prefs.edit { putBoolean("ownerRecovery", !enabled && owner) }
+                    prefs.edit {
+                        // Freeze the old boot choice before changing the shared legacy key.
+                        if (!prefs.contains("startOnBoot")) putBoolean("startOnBoot", enabled)
+                        putBoolean("ownerRecovery", !enabled && owner)
+                    }
+                    page.refresh()
                     this@Protection.refresh()
                 }
             }

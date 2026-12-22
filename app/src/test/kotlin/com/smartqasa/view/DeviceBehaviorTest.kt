@@ -6,6 +6,7 @@ import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.DialogInterface
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.content.res.Configuration as DeviceConfiguration
@@ -65,13 +66,42 @@ class DeviceBehaviorTest {
         setup()
     }
 
+    @Test
+    @Config(sdk = [31, 37], qualifiers = "sw411dp-w915dp-h411dp-land")
+    fun onlyPersonalViewRequestsPortraitOnPhones() {
+        // Robolectric does not grant AndroidX's merged signature permission on Android 12.
+        if (android.os.Build.VERSION.SDK_INT < 33)
+            shadowOf(app).grantPermissions(app.packageName + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val expected = if (Product.kiosk) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        assertEquals(expected, controller.get().requestedOrientation)
+        RuntimeEnvironment.setQualifiers("sw411dp-w411dp-h915dp-port")
+        assertEquals(expected, controller.configurationChange().get().requestedOrientation)
+    }
+
+    @Test
+    @Config(qualifiers = "sw600dp-w960dp-h600dp-land")
+    fun tabletCanRotateAndFoldingReevaluatesPortraitOnTheSameActivity() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+        RuntimeEnvironment.setQualifiers("sw411dp-w411dp-h915dp-port")
+        assertSame(activity, controller.configurationChange().get())
+        assertEquals(if (Product.kiosk) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
+        RuntimeEnvironment.setQualifiers("sw600dp-w960dp-h600dp-land")
+        assertSame(activity, controller.configurationChange().get())
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+    }
+
     @Test fun homeIsOptInAndCancellationWithdrawsTheAlias() {
         org.junit.Assume.assumeTrue(Product.kiosk)
         val screen = kiosk().get()
         assertFalse(enabled)
         val roles = screen.getSystemService(RoleManager::class.java)
         shadowOf(roles).addAvailableRole(RoleManager.ROLE_HOME)
-        screen.control(R.id.homeApp)
+        screen.control(R.id.startOnBoot)
         assertTrue(enabled)
         val chooser = shadowOf(screen).nextStartedActivityForResult.intent
         assertEquals(roles.createRequestRoleIntent(RoleManager.ROLE_HOME).action, chooser.action)
@@ -86,7 +116,7 @@ class DeviceBehaviorTest {
         val screen = controller.get()
         val roles = shadowOf(screen.getSystemService(RoleManager::class.java))
         roles.addAvailableRole(RoleManager.ROLE_HOME)
-        screen.control(R.id.homeApp)
+        screen.control(R.id.startOnBoot)
         val request = shadowOf(screen).nextStartedActivityForResult.intent
         roles.addHeldRole(RoleManager.ROLE_HOME)
         shadowOf(screen).receiveResult(request, Activity.RESULT_OK, Intent())
@@ -99,7 +129,7 @@ class DeviceBehaviorTest {
             assertEquals(home.url, shadowOf(screen.web()).lastLoadedUrl)
             assertNull(shadowOf(screen).nextStartedActivityForResult)
         }
-        screen.control(R.id.homeApp)
+        screen.control(R.id.startOnBoot)
         shadowOf(Looper.getMainLooper()).idle()
         val settings = shadowOf(screen).nextStartedActivityForResult.intent
         assertEquals(Settings.ACTION_HOME_SETTINGS, settings.action)
@@ -125,7 +155,7 @@ class DeviceBehaviorTest {
         }
         packages.addResolveInfoForIntent(action, launcher)
         val screen = kiosk().get()
-        screen.control(R.id.homeApp)
+        screen.control(R.id.startOnBoot)
         val picker = shadowOf(screen).nextStartedActivityForResult.intent
         assertEquals(Settings.ACTION_HOME_SETTINGS, picker.action)
         assertEquals(systemHome, action.resolveActivity(app.packageManager))
