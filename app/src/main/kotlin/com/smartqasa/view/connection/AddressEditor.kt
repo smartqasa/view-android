@@ -13,7 +13,7 @@ import com.smartqasa.view.discovery.canReachLocalHomes
 
 /** Edits stay local to this screen until Save, including any Link found by network/url. */
 internal class ExternalDraft(saved: Configuration) {
-    val primary = saved.dashboard.takeUnless { it.local }?.origin
+    val primary = saved.primaryExternal
     var cloud = linkOrigin(saved.remote) ?: linkOrigin(primary)
     var useCloud = cloud != null && (saved.remote ?: primary) == cloud
     var manual = saved.remote?.takeIf { linkOrigin(it) == null } ?: saved.previousExternal
@@ -59,10 +59,9 @@ internal class AddressEditor(
         }
     }
 
-    fun external() = Page(activity, R.string.external_title).apply {
+    fun external() = Page(activity, R.string.external_title, back).apply {
         val automatic = HomeNetwork.trusted(saved.network) && (saved.dashboard.local || saved.internalOrigin != null)
-        copy(text(if (automatic) R.string.external_hint else R.string.external_only_hint))
-        checkOption(R.id.useCloud, text(R.string.external_switch), edit.useCloud)
+        switchOption(R.id.useCloud, R.string.external_switch, edit.useCloud)
             .setOnCheckedChangeListener { _, checked ->
                 if (draft.external !== edit || draft.step != Step.EXTERNAL) return@setOnCheckedChangeListener
                 if (checked && edit.cloud == null) discover() else {
@@ -71,24 +70,31 @@ internal class AddressEditor(
                     draft.go(Step.EXTERNAL)
                 }
             }
+        if (edit.useCloud) {
+            val cloud = checkNotNull(edit.cloud)
+            if (cloud != (saved.remote ?: edit.primary)) {
+                action(R.id.saveAddress, R.string.save_changes, true) {
+                    apply(Step.EXTERNAL) { saved.forRemoteAddress(cloud, automatic && edit.always) }
+                }
+            }
+            return@apply
+        }
         if (edit.failed) copy(text(R.string.external_missing), R.color.warning)
-        if (edit.useCloud) copy(checkNotNull(edit.cloud)) else copy(text(R.string.external_manual))
-        val field = if (edit.useCloud) null else
-            input(R.id.remoteAddress, R.string.external_title, edit.manual, true) { edit.manual = it }
-        if (automatic) checkOption(R.id.alwaysLink, text(R.string.use_link), edit.always)
+        else copy(text(if (automatic) R.string.external_hint else R.string.external_only_hint))
+        val field = input(R.id.remoteAddress, R.string.external_title, edit.manual, true) { edit.manual = it }
+        if (automatic) switchOption(R.id.alwaysLink, R.string.use_link, edit.always)
             .setOnCheckedChangeListener { _, checked -> edit.always = checked }
         action(R.id.saveAddress, R.string.save_changes, true) {
-            val url = if (edit.useCloud) edit.cloud else externalOrigin(edit.manual)
-            if (url == null || url == saved.internalOrigin) {
-                field?.error = text(R.string.external_invalid)
-                field?.editText?.requestFocus()
+            val url = externalOrigin(edit.manual)
+            if (url == null || url == saved.internalOrigin || saved.dashboard.local && url == saved.dashboard.origin) {
+                field.error = text(R.string.external_invalid)
+                field.editText?.requestFocus()
                 return@action
             }
             val always = automatic && edit.always
-            val origin = url.takeUnless { it == edit.primary && !always }
-            apply(Step.EXTERNAL) { saved.forRemoteAddress(origin, always) }
+            apply(Step.EXTERNAL) { saved.forRemoteAddress(url, always) }
         }
-        if (edit.useCloud || edit.failed) {
+        if (edit.failed) {
             link(R.id.refreshLink, R.string.lookup_link, ::discover)
         }
         if (saved.remote != null) {
@@ -96,7 +102,6 @@ internal class AddressEditor(
                 apply(Step.EXTERNAL) { saved.forRemoteAddress(null, false) }
             }
         }
-        link(R.id.back, R.string.go_back, back)
     }
 
     fun localPermissionResult(granted: Boolean) {
@@ -112,7 +117,7 @@ internal class AddressEditor(
         apply(Step.INTERNAL) { saved.copy(network = rule).forLocalAddress(candidate) }
     }
 
-    fun internalAddress(requestLocal: () -> Unit) = Page(activity, R.string.internal_url).apply {
+    fun internalAddress(requestLocal: () -> Unit) = Page(activity, R.string.internal_url, back).apply {
         val rule = draft.homeRule
         copy(text(R.string.external_local_hint))
         val caution = copy(text(R.string.local_http_detail), R.color.warning)
@@ -138,6 +143,18 @@ internal class AddressEditor(
                 requestLocal()
             } else saveInternal(candidate)
         }
+        val home = saved.copy(network = rule)
+        if (home.canFindInternal) {
+            action(R.id.internalAddress, R.string.find_internal) {
+                if (!current() || draft.step != Step.INTERNAL) return@action
+                draft.run(Step.INTERNAL, { home.internalAddress(routes) }) {
+                    if (!current()) return@run draft.fail(Problem.NETWORK, Step.INTERNAL)
+                    draft.internalText = it.origin
+                    draft.localCandidate = it
+                    draft.go(Step.CONFIRM_LOCAL)
+                }
+            }
+        }
         if (saved.internalOrigin != null) {
             link(R.id.removeInternal, if (saved.dashboard.local) R.string.external_reset else R.string.remove_internal) {
                 apply(Step.INTERNAL) {
@@ -146,6 +163,5 @@ internal class AddressEditor(
                 }
             }
         }
-        link(R.id.back, R.string.go_back, back)
     }
 }

@@ -20,7 +20,7 @@ To disconnect a device, remove its entry in the SmartQasa View integration. It w
 
 ## Connections on a phone
 
-Setup starts with the Android device name. You can edit it before registering. A local registration that discovers a Home Assistant Link offers Cloud by default. Under **Server settings** set **Home network**, **Internal URL** and **External URL** for this registration. On the selected home network the internal URL opens the dashboard. Elsewhere View uses the external address. Use the Link or turn off **Connect via Cloud** and enter the HTTPS origin for the same home. An external address can also be entered from **Home network required** while away, or as the first address for a new installation. Use only a trusted address because View uses your existing sign-in there.
+Setup starts with the Android device name. You can edit it before registering. A local registration that discovers a Home Assistant Link offers Cloud by default. Under **Server settings** set **Home network**, **Internal connection URL** and **Home Assistant URL** for this registration. On the selected home network the internal URL opens the dashboard. Elsewhere View uses the external address. Use the Link or turn off **Use Home Assistant Cloud** and enter the HTTPS origin for the same home. An external address can also be entered from **Home network required** while away, or as the first address for a new installation. Use only a trusted address because View uses your existing sign-in there.
 
 ## Sensors and diagnostics
 

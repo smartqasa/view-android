@@ -52,8 +52,10 @@ class InternalEditorPermissionTest {
             internalOrigin = if (existing) local else null))
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
-        chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.editInternal)
+        openConnectionInformation(remote.origin, "Home", if (existing) local else "Not set")
+        chooseSetting(R.id.editInternal)
         assertEquals(Step.INTERNAL, screen.draft.step)
+        assertEquals(if (existing) local else "", screen.findViewById<EditText>(R.id.internalUrl).text.toString())
         assertNull(shadowOf(screen).lastRequestedPermission)
         return screen
     }

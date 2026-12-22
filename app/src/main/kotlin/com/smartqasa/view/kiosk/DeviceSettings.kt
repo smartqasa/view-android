@@ -50,7 +50,10 @@ internal class DeviceSettings(
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = ScrollView(context).apply { isFillViewport = true }
-    private val heading = text(22f, R.color.ink, true)
+    private val heading = text(22f, R.color.ink, true).apply {
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
     private val logo = ImageView(context)
     private val up = ImageButton(context, null, android.R.attr.borderlessButtonStyle)
     private val close = Button(context, null, android.R.attr.borderlessButtonStyle)
@@ -309,10 +312,13 @@ internal class DeviceSettings(
         super.onStop()
     }
 
-    fun section(title: Int) {
+    fun section(title: Int, inset: Boolean = false) {
+        if (inset && list.isNotEmpty()) {
+            list.addView(View(context).apply { setBackgroundColor(context.getColor(R.color.line)) }, -1, 1)
+        }
         list.addView(text(14f, R.color.accent, true).apply {
             setText(title)
-            setPadding(dp(20), dp(if (index) 16 else 20), dp(20), dp(8))
+            setPadding(dp(if (inset) 64 else 20), dp(if (index) 16 else 20), dp(20), dp(8))
             ViewCompat.setAccessibilityHeading(this, true)
         })
     }
@@ -369,15 +375,23 @@ internal class DeviceSettings(
     fun addressRow(title: Int, address: String, id: Int, action: () -> Unit) =
         item(title, "", id, 0, 0, action, description = address)
 
+    fun serverRow(title: Int, value: String, icon: Int, id: Int = View.NO_ID, action: (() -> Unit)? = null) =
+        item(title, "", id, icon, 0, action, arrow = false, description = value, server = true)
+
+    fun serverTitle(name: String) {
+        heading.text = name
+        setTitle(name)
+    }
+
     fun toggleRow(title: Int, on: Boolean, id: Int = View.NO_ID, detail: Int = 0,
         enabled: Boolean = true, action: () -> Unit) =
         item(title, "", id, 0, detail, action, on, enabled)
 
-    private fun item(title: Int, value: String, viewId: Int, icon: Int, detail: Int, action: () -> Unit,
+    private fun item(title: Int, value: String, viewId: Int, icon: Int, detail: Int, action: (() -> Unit)?,
         checked: Boolean? = null, enabled: Boolean = true, arrow: Boolean = true,
         description: String = if (detail != 0) context.getString(detail) else "",
-        labelText: String = context.getString(title)) {
-        if (list.isNotEmpty() && list.getChildAt(list.childCount - 1).isClickable) {
+        labelText: String = context.getString(title), server: Boolean = false) {
+        if (!server && list.isNotEmpty() && list.getChildAt(list.childCount - 1).isClickable) {
             list.addView(View(context).apply { setBackgroundColor(context.getColor(R.color.line)) },
                 LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(if (icon == 0) 20 else 64) })
         }
@@ -388,12 +402,12 @@ internal class DeviceSettings(
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(if (current == null) 64 else 56)
             setPadding(dp(20), dp(12), dp(16), dp(12))
-            isFocusable = true
-            setBackgroundResource(android.R.drawable.list_selector_background)
+            isFocusable = action != null
+            if (action != null) setBackgroundResource(android.R.drawable.list_selector_background)
             contentDescription = listOf(labelText, value, description)
                 .filter { it.isNotBlank() }.joinToString(", ")
             // Remote changes can rebuild the page while a local click is still queued.
-            setOnClickListener {
+            if (action != null) setOnClickListener {
                 if (enabled && parent === list && isShowing && visibility == View.VISIBLE) action()
             }
             if (icon != 0) addView(ImageView(context).apply {
@@ -402,8 +416,8 @@ internal class DeviceSettings(
             }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(20) })
             val label = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(text(17f, R.color.ink, icon != 0).apply { text = labelText })
-                if (description.isNotEmpty()) addView(text(14f, R.color.secondary_text).apply {
+                addView(text(17f, R.color.ink, icon != 0 && !server).apply { text = labelText })
+                if (description.isNotEmpty()) addView(text(if (server) 16f else 14f, R.color.secondary_text).apply {
                     text = description
                     setPadding(0, dp(2), 0, 0)
                 })

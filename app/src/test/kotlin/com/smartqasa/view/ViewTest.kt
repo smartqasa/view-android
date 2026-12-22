@@ -78,7 +78,9 @@ class ViewTest {
     }
 
     private fun manual(): MainActivity {
-        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        val app = RuntimeEnvironment.getApplication()
+        app.useDiscoveryWifi()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         return launch().apply {
             tap(R.id.search)
             tap(R.id.manual)
@@ -89,7 +91,10 @@ class ViewTest {
         val screen = launch()
         val state = androidx.lifecycle.ViewModelProvider(screen)[com.smartqasa.view.connection.SetupState::class.java]
         assertEquals(Product.kiosk, state.mode?.kiosk)
-        assertNotNull(screen.findViewById<View>(R.id.search))
+        val actions = screen.findViewById<ViewGroup>(R.id.body).children.filter { it.isVisible && it.isClickable }
+        assertEquals(listOf(R.id.search, R.id.learn), actions.map { it.id }.toList())
+        assertEquals(screen.getString(R.string.connect_server), screen.findViewById<TextView>(R.id.search).text)
+        assertEquals(screen.getString(R.string.learn_more), screen.findViewById<TextView>(R.id.learn).text)
         assertNull(screen.findViewById<View>(R.id.phone))
         assertNull(screen.findViewById<View>(R.id.kiosk))
         assertNull(shadowOf(screen).lastRequestedPermission)
@@ -182,6 +187,7 @@ class ViewTest {
     }
 
     @Test fun offlineReplacementLeavesWorkingHomeIntact() {
+        RuntimeEnvironment.getApplication().useDiscoveryWifi()
         store.save(Configuration(home, DisplayMode()))
         val screen = launch()
         screen.openPhoneDrawer()
@@ -339,7 +345,9 @@ class ViewTest {
     @Test fun phoneHelpOffersSeparateOfficialRecoveryPages() {
         org.junit.Assume.assumeFalse(Product.kiosk)
         val screen = launch()
-        screen.findViewById<View>(R.id.help).performClick()
+        assertNull(screen.findViewById<View>(R.id.help))
+        screen.tap(R.id.learn)
+        screen.tap(R.id.help)
         dialog().getButton(DialogInterface.BUTTON_NEUTRAL).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         val links = dialog().listView
@@ -350,6 +358,7 @@ class ViewTest {
 
     @Test fun localPermissionIsRequestedOnDemandAndRevocationPreservesTheAddress() {
         val app = RuntimeEnvironment.getApplication()
+        app.useDiscoveryWifi()
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         val screen = launch()
         assertNull(shadowOf(screen).lastRequestedPermission)

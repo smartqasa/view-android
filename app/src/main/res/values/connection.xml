@@ -1,10 +1,11 @@
 <resources>
     <string name="go_back">Go back</string>
     <string name="welcome">@string/app_name</string>
-    <string name="welcome_info">Find your server on your home network. Away from home? Choose Enter address manually and paste your Home Assistant Link or external HTTPS address.</string>
+    <string name="welcome_info">Open your Home Assistant dashboard at home or on the go.</string>
+    <string name="welcome_connection">Find your server on your home network or enter your Home Assistant Link to connect from anywhere.</string>
     <string name="connect_server">Connect to my Home Assistant server</string>
     <string name="learn_more">Learn more</string>
-    <string name="learn_detail">View can find your home on this network. You can also enter an address from anywhere with remote access. Only sign in to a server you recognize.</string>
+    <string name="learn_detail">At home, let View find your server or enter its local address. Away from home, use your Home Assistant Link or another HTTPS address.\n\nYou can edit both addresses later in Server settings.</string>
     <string name="search_title">Searching your home network</string>
     <string name="one_home">Is this your home?</string>
     <string name="found_http">Only connect if you recognize this server and trust this network. HTTP is unencrypted. Others on this network could read or change your login and dashboard traffic.</string>
@@ -48,15 +49,12 @@
     <string name="local_notifications">Receive messages while your local dashboard is open. HTTP is unencrypted. Someone on this network could read or change messages. For background alerts, review Local HTTP access in Notifications.</string>
     <string name="allow_notifications">Allow notifications</string>
     <string name="skip_notifications">Do not allow</string>
-    <string name="external_url">External URL\n%1$s</string>
     <string name="choose_home_network">Choose home network</string>
-    <string name="choose_home_detail">Choose your home network to set an internal URL. View will use the external URL everywhere else.</string>
     <string name="home_wifi">Home Wi-Fi · %1$s</string>
     <string name="home_ethernet">Home network · Ethernet</string>
     <string name="home_wired">Home network · Saved Ethernet subnet</string>
     <string name="home_vpn">Home network · VPN</string>
-    <string name="internal_url">Internal URL</string>
-    <string name="internal_hint">Enter your Home Assistant URL for this network, such as http://homeassistant.local:8123, or ask your server for it.</string>
+    <string name="internal_url">Internal connection URL</string>
     <string name="invalid_internal">Enter a different base URL with http:// or https:// and no dashboard path. HTTP requires a private IPv4 address or a .local name.</string>
     <string name="remove_internal">Remove internal URL</string>
     <string name="find_internal">Find this home’s local address</string>
@@ -64,7 +62,6 @@
     <string name="no_internal_help">Your Home Assistant server didn’t provide a usable internal URL. Enter it manually or check the local network URL in Home Assistant settings. Your saved connection is unchanged.</string>
     <string name="internal_detail">Confirm this is the same Home Assistant server. View will use your existing sign-in and registration at this address on your chosen home network. Elsewhere it will use %1$s.</string>
     <string name="internal_controls">Alerts and remote controls use HTTPS unless you turn on Local HTTP access for this home.</string>
-    <string name="review_internal">Review internal URL</string>
     <string name="use_link">Use remote access everywhere</string>
     <string name="http_security_intro">Your connection to %1$s uses unencrypted HTTP. View can recognize your home network and switch to HTTPS when you’re away if available.</string>
     <string name="most_secure">Most secure (recommended)</string>
@@ -93,7 +90,7 @@
     <string name="session">Please sign in again</string>
     <string name="session_help">Your session ended. Your saved address and display settings are still here.</string>
     <string name="change_server">Connect to another address</string>
-    <string name="connection_security">Connection security</string>
+    <string name="connection_security">Remote connection security level</string>
     <string name="dashboard_path">Dashboard path</string>
     <string name="path_hint">Use / for your default dashboard or paste a path such as /lovelace.</string>
     <string name="path_invalid">Start with / and leave out the server name, sign-in details and tokens.</string>

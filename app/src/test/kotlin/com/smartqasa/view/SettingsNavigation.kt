@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Looper
 import android.view.View
 import android.widget.EditText
@@ -15,9 +17,18 @@ import com.smartqasa.view.kiosk.Verifier
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowCameraCharacteristics
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertTrue
+
+/** Exercise discovery on Wi-Fi without also granting local network access. */
+internal fun Context.useDiscoveryWifi() {
+    val manager = getSystemService(ConnectivityManager::class.java)
+    val wifi = ShadowNetworkCapabilities.newInstance()
+    shadowOf(wifi).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+    shadowOf(manager).setNetworkCapabilities(checkNotNull(manager.activeNetwork), wifi)
+}
 
 internal fun Context.addFrontCamera() {
     shadowOf(packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_FRONT, true)

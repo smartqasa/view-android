@@ -166,6 +166,7 @@ class DeviceBehaviorTest {
     }
 
     @Test fun emptySearchTimesOutAndManualEntryStaysAvailable() {
+        app.useDiscoveryWifi()
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         screen.findViewById<View>(R.id.search).performClick()
@@ -176,6 +177,7 @@ class DeviceBehaviorTest {
     }
 
     @Test fun nsdResolvesPrivateAddressesAndRemovesLostHomesWithoutAutoConnecting() {
+        app.useDiscoveryWifi()
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val nsd = shadowOf(app.getSystemService(NsdManager::class.java))

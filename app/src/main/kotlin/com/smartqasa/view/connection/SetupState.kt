@@ -19,8 +19,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class Step {
-    WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, DASHBOARD, NAME, LOCAL, SECURITY, NETWORK,
-    LOCATION, BACKGROUND, ADDRESSES, CONFIRM_LOCAL, EXTERNAL, INTERNAL, DONE
+    WELCOME, LEARN, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, DASHBOARD, NAME, LOCAL, SECURITY, NETWORK,
+    LOCATION, BACKGROUND, CONFIRM_LOCAL, EXTERNAL, INTERNAL, DONE
 }
 
 internal enum class HttpSecurity { MOST_SECURE, LESS_SECURE }
@@ -49,7 +49,7 @@ internal class SetupState : ViewModel() {
             nameInitialized = true
         }
     var denied = false
-    var directEntry = false
+    var manualParent = Step.WELCOME
     var external: ExternalDraft? = null
     var editHomeNetwork = false
     var fromManual = false
@@ -63,7 +63,6 @@ internal class SetupState : ViewModel() {
     var homeRule: String? = null
     var internalText = ""
     var localCandidate: Dashboard? = null
-    val editingAddresses get() = networkEdit && saved?.canEditInternal == true
     var auto = false
     var networkWarning = false
     var wifiName: String? = null
@@ -89,11 +88,7 @@ internal class SetupState : ViewModel() {
         reauth = signInAgain
         site = existing?.dashboard
         remote = existing?.remote
-        if (editingAddresses) {
-            homeRule = existing?.network?.takeIf(HomeNetwork::trusted)
-            internalText = existing?.internalOrigin.orEmpty()
-        }
-        if (networkOnly && existing?.dashboard?.usesHttp == true) {
+        if (networkOnly && existing?.localHttp != null) {
             security = when {
                 existing.network == HomeNetwork.LESS_SECURE -> HttpSecurity.LESS_SECURE
                 HomeNetwork.trusted(existing.network) -> HttpSecurity.MOST_SECURE
@@ -103,9 +98,7 @@ internal class SetupState : ViewModel() {
         manual = existing?.dashboard?.url.orEmpty()
         go(when {
             locationOnly -> Step.LOCATION
-            networkOnly && site?.usesHttp == true -> Step.SECURITY
-            editingAddresses -> Step.ADDRESSES
-            networkOnly -> Step.NETWORK
+            networkOnly -> Step.SECURITY
             signInAgain -> Step.LOGIN
             else -> Step.WELCOME
         })
@@ -137,7 +130,7 @@ internal class SetupState : ViewModel() {
         manual = ""
         nameInitialized = false
         denied = false
-        directEntry = false
+        manualParent = Step.WELCOME
         external = null
         editHomeNetwork = false
         fromManual = false
@@ -188,7 +181,7 @@ internal class SetupState : ViewModel() {
     fun go(next: Step) {
         job?.cancel()
         job = null
-        if (next == Step.ADDRESSES) localCandidate = null
+        if (next == Step.INTERNAL) localCandidate = null
         step = next
         changed?.invoke()
     }

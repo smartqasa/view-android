@@ -160,6 +160,35 @@ class ExternalAddressTest {
         }
     }
 
+    @Test fun httpsPrimaryUsesTheInternalUrlUnlessForcedExternalWithoutRebindingTheCredential() {
+        val store = SettingsStore(RuntimeEnvironment.getApplication())
+        for (origin in listOf(link, custom)) {
+            val primary = checkNotNull(Dashboard.forSetup(origin + lan.path))
+            val saved = Configuration(primary, display, "sealed", home, installId = "registration",
+                internalOrigin = lan.origin, localAccess = true,
+                previousExternal = if (origin == link) custom else null)
+            val forced = saved.forRemoteAddress(origin, true)
+            assertNull(forced.remote)
+            assertEquals(saved.credential, forced.credential)
+            assertFalse(saved.sameDelivery(forced))
+            store.save(forced)
+            val loaded = checkNotNull(store.read())
+            assertTrue(loaded.alwaysRemote && loaded.localAccess)
+            assertEquals(primary.url, loaded.route(home)?.url)
+            assertEquals(primary.url, loaded.reportRoute(home)?.url)
+            assertEquals(origin, loaded.deliveryRoute(home)?.origin)
+            assertFalse(loaded.allowsDelivery(home, lan))
+            val automatic = loaded.forRemoteAddress(null, false)
+            assertTrue(saved.sameDelivery(automatic))
+            assertEquals(lan.url, automatic.route(home)?.url)
+            assertEquals(lan.origin, automatic.deliveryRoute(home)?.origin)
+            assertEquals(primary.url, automatic.route(null)?.url)
+            assertEquals(origin, automatic.deliveryRoute("wifi:Guest")?.origin)
+            assertEquals(saved.previousExternal, automatic.previousExternal)
+            assertNull(automatic.copy(installId = "other-registration").previousExternal)
+        }
+    }
+
     @Test fun storedChoiceIsSpecificToThisHomeAndInactiveTextNeverRoutes() {
         val store = SettingsStore(RuntimeEnvironment.getApplication())
         val manual = device.copy(remote = custom, alwaysRemote = true)

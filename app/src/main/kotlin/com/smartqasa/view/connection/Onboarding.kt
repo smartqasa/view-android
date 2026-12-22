@@ -2,6 +2,7 @@ package com.smartqasa.view.connection
 
 import android.Manifest
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -135,6 +136,7 @@ internal class Onboarding(
         }
         when (draft.step) {
             Step.WELCOME -> welcome()
+            Step.LEARN -> learn()
             Step.SEARCH -> if (activity.canReachLocalHomes()) discover() else {
                 page(R.string.search_title).progress()
                 denied.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
@@ -168,7 +170,6 @@ internal class Onboarding(
             }
             Step.LOCATION -> sharing()
             Step.BACKGROUND -> backgroundChoice()
-            Step.ADDRESSES -> addresses()
             Step.EXTERNAL -> AddressEditor(activity, draft, routes, ::back).external()
             Step.INTERNAL -> AddressEditor(activity, draft, routes, ::back).internalAddress {
                 denied.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
@@ -179,6 +180,9 @@ internal class Onboarding(
             Step.DONE -> {
                 val result = checkNotNull(draft.result)
                 fun finishSetup(home: Configuration) {
+                    if (draft.pairing || draft.grant != null) {
+                        RegistrationLabels(activity).save(home, draft.grant, draft.name.takeUnless { draft.reauth })
+                    }
                     draft.clear()
                     complete(home)
                 }
@@ -200,22 +204,32 @@ internal class Onboarding(
 
     private fun welcome() = page(R.string.welcome).apply {
         copy(text(R.string.welcome_info))
+        copy(text(R.string.welcome_connection))
         action(R.id.search, R.string.connect_server, true) {
             draft.denied = false
-            draft.directEntry = false
-            go(Step.SEARCH)
+            val manager = activity.getSystemService(ConnectivityManager::class.java)
+            val cellularOnly = manager.activeNetwork?.let(manager::getNetworkCapabilities)?.run {
+                hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                    !hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                    !hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) &&
+                    !hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            } == true
+            draft.manualParent = if (cellularOnly) Step.WELCOME else Step.SEARCH
+            go(if (cellularOnly) Step.MANUAL else Step.SEARCH)
         }
-        action(R.id.manual, R.string.manual) {
-            draft.directEntry = true
+        link(R.id.learn, R.string.learn_more) { go(Step.LEARN) }
+    }
+
+    private fun learn() = page(R.string.intro).apply {
+        copy(text(R.string.learn_detail))
+        action(R.id.manual, R.string.manual, true) {
+            draft.manualParent = Step.LEARN
             draft.denied = false
             go(Step.MANUAL)
         }
-        link(R.id.learn, R.string.learn_more) {
-            MaterialAlertDialogBuilder(activity).setTitle(R.string.intro)
-                .setMessage(R.string.learn_detail).setPositiveButton(R.string.close, null).show()
-        }
         help()
         privacy()
+        link(R.id.back, R.string.go_back, ::back)
     }
 
     private fun discover() {
@@ -539,11 +553,29 @@ internal class Onboarding(
         link(R.id.skipBackground, R.string.foreground_only) { draft.afterLocation(LocationSharing.permitted(activity), ::finish) }
     }
 
-    private fun security() = page(R.string.security_title).apply {
-        val local = draft.saved?.localHttp?.takeIf { draft.networkEdit } ?: checkNotNull(draft.site)
+    private fun security() = (if (draft.networkEdit) Page(activity, R.string.connection_security, ::back)
+        else page(R.string.security_title)).apply {
+        val saved = draft.saved?.takeIf { draft.networkEdit }
+        val local = if (saved != null) saved.localHttp else draft.site
+        if (saved != null && saved.canEditServer && (saved.remote ?: saved.primaryExternal) != null &&
+            (saved.dashboard.local || saved.internalOrigin != null) && HomeNetwork.trusted(saved.network)) {
+            switchOption(R.id.alwaysLink, R.string.use_link, saved.alwaysRemote)
+                .setOnCheckedChangeListener { _, checked ->
+                    if (draft.step == Step.SECURITY && store.read()?.sameDelivery(saved) == true) {
+                        draft.result = saved.copy(alwaysRemote = checked)
+                        go(Step.DONE)
+                    }
+                }
+        }
+        if (local == null || !local.usesHttp) {
+            copy(text(R.string.secure_only_detail))
+            if (saved?.canEditServer == true)
+                action(R.id.homeNetwork, R.string.home_network_label) { startAddress(saved, R.id.homeNetwork) }
+            return@apply
+        }
         copy(activity.getString(R.string.http_security_intro, local.origin))
         val choices = securityLevels(draft.security)
-        if (draft.remote != null && (draft.auto || draft.networkEdit)) copy(text(R.string.external_less))
+        if (draft.remote != null && (draft.auto || draft.networkEdit) || saved?.primaryExternal != null) copy(text(R.string.external_less))
         val paused = if (draft.shareLocation && !draft.auto)
             copy(text(R.string.location_paused), R.color.warning).apply {
                 isVisible = draft.security == HttpSecurity.LESS_SECURE
@@ -564,10 +596,7 @@ internal class Onboarding(
             paused?.isVisible = draft.security == HttpSecurity.LESS_SECURE
             next.setText(label())
         }
-        draft.saved?.takeIf { draft.networkEdit && it.canEditServer }?.let { saved ->
-            action(R.id.editExternal, R.string.external_title) { startAddress(saved, R.id.editExternal) }
-        }
-        link(R.id.back, R.string.go_back) { back() }
+        if (!draft.networkEdit) link(R.id.back, R.string.go_back) { back() }
     }
 
     private fun chooseLocal(withLink: Boolean) {
@@ -577,57 +606,9 @@ internal class Onboarding(
             draft.site?.usesHttp == true && draft.security == null -> go(Step.SECURITY)
             draft.security == HttpSecurity.LESS_SECURE ->
                 finish(HomeNetwork.LESS_SECURE, draft.remote.takeIf { withLink })
-            withLink || draft.site?.usesHttp == true -> go(Step.NETWORK)
+            withLink || draft.site?.usesHttp == true || draft.networkEdit -> go(Step.NETWORK)
             else -> finish(null, null)
         }
-    }
-
-    private fun addresses() = page(R.string.connection_security).apply {
-        val saved = checkNotNull(draft.saved)
-        val rule = draft.homeRule
-        val home = saved.copy(network = rule)
-        copy(activity.getString(R.string.external_url, saved.remote ?: saved.dashboard.origin))
-        if (saved.canEditServer) {
-            action(R.id.editExternal, R.string.external_title) { startAddress(saved, R.id.editExternal) }
-        }
-        val label = when {
-            rule == null -> text(R.string.choose_home_network)
-            rule == HomeNetwork.ETHERNET -> text(R.string.home_ethernet)
-            rule == HomeNetwork.VPN -> text(R.string.home_vpn)
-            HomeNetwork.isWired(rule) -> text(R.string.home_wired)
-            else -> activity.getString(R.string.home_wifi, rule.removePrefix(HomeNetwork.WIFI))
-        }
-        if (rule == null) copy(text(R.string.choose_home_detail))
-        button(R.id.homeNetwork, label, rule == null) {
-            draft.auto = false
-            draft.networkWarning = false
-            go(Step.NETWORK)
-        }
-        if (home.canFindInternal) {
-            copy(text(R.string.internal_hint))
-            val field = input(R.id.internalUrl, R.string.internal_url, draft.internalText, true) { draft.internalText = it }
-            action(R.id.next, R.string.review_internal, true) {
-                val candidate = home.internalCandidate(draft.internalText)
-                if (candidate == null) {
-                    field.error = text(R.string.invalid_internal)
-                    field.editText?.requestFocus()
-                    return@action
-                }
-                draft.localCandidate = candidate
-                go(Step.CONFIRM_LOCAL)
-            }
-            action(R.id.internalAddress, R.string.find_internal) {
-                draft.run(Step.ADDRESSES, { home.internalAddress(routes) }) {
-                    draft.internalText = it.origin
-                    draft.localCandidate = it
-                    draft.go(Step.CONFIRM_LOCAL)
-                }
-            }
-        }
-        if (saved.internalOrigin != null) {
-            link(R.id.removeInternal, R.string.remove_internal) { saveLocalAddress(clear = true) }
-        }
-        link(R.id.back, R.string.go_back) { back() }
     }
 
     private fun confirmLocal() = page(R.string.verify_server).apply {
@@ -640,27 +621,27 @@ internal class Onboarding(
         } else copy(candidate.origin)
         copy(activity.getString(R.string.internal_detail, saved.remote ?: saved.dashboard.origin))
         action(R.id.acceptInternal, if (candidate.usesHttp) R.string.http_accept else R.string.save_changes, true) {
-            if (draft.homeRule != routes.currentFor(draft.homeRule)) return@action draft.fail(Problem.NETWORK, Step.ADDRESSES)
+            if (draft.homeRule != routes.currentFor(draft.homeRule)) return@action draft.fail(Problem.NETWORK, Step.INTERNAL)
             if (candidate.local && Build.VERSION.SDK_INT >= 37 && !activity.canReachLocalHomes()) {
                 denied.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
             } else saveLocalAddress()
         }
-        link(R.id.back, R.string.go_back) { go(Step.ADDRESSES) }
+        link(R.id.back, R.string.go_back) { go(Step.INTERNAL) }
     }
 
-    private fun saveLocalAddress(clear: Boolean = false) {
+    private fun saveLocalAddress() {
         val saved = checkNotNull(draft.saved)
-        val candidate = if (clear) null else checkNotNull(draft.localCandidate)
-        val home = saved.copy(network = if (clear) null else draft.homeRule)
+        val candidate = checkNotNull(draft.localCandidate)
+        val home = saved.copy(network = draft.homeRule)
         fun ready(): Boolean {
-            if (clear) return true
-            if (!home.canFindInternal || home.network != routes.currentFor(home.network)) draft.fail(Problem.NETWORK, Step.ADDRESSES)
-            else if (candidate?.local == true && !activity.canReachLocalHomes()) draft.fail(Problem.PERMISSION, Step.CONFIRM_LOCAL)
+            if (store.read()?.sameDelivery(saved) != true || !home.canFindInternal || home.network != routes.currentFor(home.network))
+                draft.fail(Problem.NETWORK, Step.INTERNAL)
+            else if (candidate.local && !activity.canReachLocalHomes()) draft.fail(Problem.PERMISSION, Step.CONFIRM_LOCAL)
             else return true
             return false
         }
         if (!ready()) return
-        draft.run(Step.ADDRESSES, { home.forInternalAddress(candidate) }) { updated ->
+        draft.run(Step.INTERNAL, { home.forInternalAddress(candidate) }) { updated ->
             if (!ready()) return@run
             draft.result = updated
             go(Step.DONE)
@@ -685,14 +666,10 @@ internal class Onboarding(
                 if (store.read()?.sameDelivery(saved) != true) return draft.fail(Problem.NETWORK, Step.NETWORK)
                 draft.homeRule = id
                 if (draft.editHomeNetwork) {
-                    draft.result = saved.copy(network = id, alwaysRemote = false)
+                    draft.result = saved.copy(network = id)
                     go(Step.DONE)
                 } else go(Step.INTERNAL)
                 return
-            }
-            if (draft.editingAddresses && !draft.auto) {
-                draft.homeRule = id
-                return go(Step.ADDRESSES)
             }
             finish(id, draft.remote.takeIf { draft.auto })
         }
@@ -804,26 +781,26 @@ internal class Onboarding(
         }
         when (draft.step) {
             Step.WELCOME -> exit()
-            Step.SEARCH -> go(Step.WELCOME)
-            Step.MANUAL -> go(if (draft.directEntry || draft.denied) Step.WELCOME else Step.SEARCH)
+            Step.LEARN, Step.SEARCH -> go(Step.WELCOME)
+            Step.MANUAL -> go(if (draft.denied) Step.WELCOME else draft.manualParent)
             Step.LOGIN, Step.NAME, Step.LOCAL, Step.DASHBOARD -> previousServer()
             Step.SECURITY -> if (draft.networkEdit) exit() else go(if (draft.dashboardOnly) Step.DASHBOARD else Step.LOCATION)
             Step.BACKGROUND -> go(Step.LOCATION)
             Step.LOCATION -> if (draft.locationEdit || draft.site?.local != true) exit() else go(Step.LOCAL)
             Step.ERROR, Step.CHECKING -> when {
                 draft.external != null -> go(draft.retry)
-                draft.editingAddresses -> go(Step.ADDRESSES)
+                draft.networkEdit -> exit()
                 else -> previousServer()
             }
             Step.NETWORK -> when {
                 draft.editHomeNetwork -> exit()
                 draft.external != null -> go(Step.INTERNAL)
-                draft.editingAddresses && !draft.auto -> go(Step.ADDRESSES)
+                draft.networkEdit -> go(Step.SECURITY)
                 draft.site?.usesHttp == true -> go(Step.SECURITY)
                 draft.auto && draft.site?.local == true -> go(Step.LOCATION)
                 else -> previousServer()
             }
-            Step.CONFIRM_LOCAL -> go(Step.ADDRESSES)
+            Step.CONFIRM_LOCAL -> go(Step.INTERNAL)
             else -> exit()
         }
     }

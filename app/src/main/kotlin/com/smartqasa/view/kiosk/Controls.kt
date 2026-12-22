@@ -29,7 +29,9 @@ import com.smartqasa.view.ManagedGrant
 import com.smartqasa.view.PhoneSensorChoices
 import com.smartqasa.view.ExtraPhoneSensors
 import com.smartqasa.view.core.HomeNetwork
+import com.smartqasa.view.core.linkOrigin
 import com.smartqasa.view.connection.HomeRoutes
+import com.smartqasa.view.connection.RegistrationLabels
 import com.smartqasa.view.discovery.canReachLocalHomes
 import com.smartqasa.view.SetupForm
 import com.smartqasa.view.showPrivacyPolicy
@@ -205,8 +207,13 @@ internal class Controls(
                 if (saved.canEditServer) R.string.server_settings else R.string.dashboard_settings,
                 if (saved.canEditServer) R.string.server_summary else R.string.dashboard_summary,
                 R.drawable.ic_server, R.id.dashboardSettings) {
-                section(R.string.home_server)
                 if (saved.canEditServer) {
+                    val names = RegistrationLabels(activity).read(saved)
+                    serverTitle(names.serverName)
+                    section(R.string.registration_heading, inset = true)
+                    serverRow(R.string.server_name, names.serverName, R.drawable.ic_server)
+                    serverRow(R.string.device_label, names.deviceName, if (kiosk) R.drawable.ic_display else R.drawable.ic_phone)
+                    section(R.string.connection_info, inset = true)
                     val network = saved.network
                     val label = when {
                         network == HomeNetwork.ETHERNET -> activity.getString(R.string.home_ethernet)
@@ -215,18 +222,27 @@ internal class Controls(
                         HomeNetwork.trusted(network) -> network?.removePrefix(HomeNetwork.WIFI)
                         else -> null
                     }
-                    fun entry(title: Int, value: String?, id: Int) =
-                        addressRow(title, value ?: activity.getString(R.string.address_not_set), id) {
+                    fun entry(title: Int, value: String?, icon: Int, id: Int) =
+                        serverRow(title, value ?: activity.getString(R.string.address_not_set), icon, id) {
                             close()
-                            serverAddress(id)
+                            if (id == R.id.editNetwork) connection(R.id.dashboardSettings) else serverAddress(id)
                         }
-                    entry(R.string.home_network_label, label, R.id.homeNetwork)
+                    val external = saved.remote ?: saved.primaryExternal
+                    val security = when {
+                        HomeNetwork.trusted(network) -> R.string.server_secure_home
+                        saved.localHttp == null || external != null -> R.string.server_encrypted
+                        network == HomeNetwork.LESS_SECURE -> R.string.server_allow_any
+                        else -> R.string.address_not_set
+                    }
+                    entry(R.string.external_title, if (linkOrigin(external) == null) external
+                        else activity.getString(R.string.external_switch), R.drawable.ic_globe, R.id.editExternal)
+                    entry(R.string.home_network_label, label, R.drawable.ic_wifi, R.id.homeNetwork)
                     entry(R.string.internal_url, saved.internalOrigin ?: saved.dashboard.takeIf { it.local }?.origin,
-                        R.id.editInternal)
-                    entry(R.string.external_title, saved.remote ?: saved.dashboard.takeUnless { it.local }?.origin,
-                        R.id.editExternal)
+                        R.drawable.ic_display, R.id.editInternal)
+                    entry(R.string.connection_security, activity.getString(security), R.drawable.ic_lock, R.id.editNetwork)
                 }
                 if (!changeHome) return@category
+                section(R.string.home_server, inset = saved.canEditServer)
                 addressRow(R.string.change_server, if (saved.canEditServer) activity.getString(R.string.change_home_detail)
                     else saved.dashboard.origin, R.id.changeServer) {
                     close()
@@ -238,7 +254,7 @@ internal class Controls(
                     }) { save(it); refresh() }
                 }
             }
-            if (saved.canEditConnection) link(R.string.connection_security, R.string.connection_summary,
+            if (!saved.canEditServer && saved.canEditConnection) link(R.string.connection_security, R.string.connection_summary,
                 R.drawable.ic_connection, R.id.editNetwork) {
                 close()
                 connection(null)

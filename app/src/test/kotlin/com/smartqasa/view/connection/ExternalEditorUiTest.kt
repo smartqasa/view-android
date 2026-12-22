@@ -8,9 +8,10 @@ import android.os.Build
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.TextView
+import androidx.core.view.children
 import androidx.core.view.descendants
 import androidx.lifecycle.ViewModelProvider
 import com.google.android.material.textfield.TextInputLayout
@@ -45,6 +46,32 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
+private const val CLOUD_LABEL = "Use Home Assistant Cloud"
+
+/** Inspect the actual drawer rows, including their accessible titles and the displayed values. */
+internal fun openConnectionInformation(external: String, network: String, internalAddress: String) {
+    chooseSetting(R.id.openSettings)
+    val page = settingsPage()
+    assertNull(page.findViewById<View>(R.id.editNetwork), "Security belongs under Server settings")
+    chooseSetting(R.id.dashboardSettings)
+    val list = assertNotNull(page.findViewById<View>(R.id.editExternal)).parent as ViewGroup
+    val header = list.children.filterIsInstance<TextView>().single { it.text.toString() == "Connection information" }
+    assertTrue(header.isShown)
+    val rows = list.children.drop(list.indexOfChild(header) + 1).filter { it.isClickable && it.isShown }.take(4).toList()
+    assertEquals(listOf(R.id.editExternal, R.id.homeNetwork, R.id.editInternal, R.id.editNetwork), rows.map { it.id })
+    val titles = listOf("Home Assistant URL", "Home network", "Internal connection URL", "Remote connection security level")
+    val values = listOf(external, network, internalAddress)
+    for ((index, row) in rows.withIndex()) {
+        assertTrue(row.isEnabled && row.isFocusable)
+        val texts = (row as ViewGroup).descendants.filterIsInstance<TextView>().filter { it.isShown }
+            .map { it.text.toString() }.toList()
+        assertEquals(titles[index], texts.first())
+        values.getOrNull(index)?.let { assertEquals(it, texts[1]) }
+        assertEquals(texts.joinToString(", "), row.contentDescription.toString())
+        assertFalse(row.contentDescription.toString().contains(".ui.nabu.casa"))
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
 class ExternalEditorUiTest {
@@ -62,18 +89,91 @@ class ExternalEditorUiTest {
     private val MainActivity.draft get() = ViewModelProvider(this)[SetupState::class.java]
     private val MainActivity.field get() = findViewById<EditText>(R.id.remoteAddress)
     private fun MainActivity.tap(id: Int) { findViewById<View>(id).performClick() }
-    private fun MainActivity.checked(id: Int) = findViewById<CheckBox>(id).isChecked
+    private fun MainActivity.checked(id: Int) = findViewById<CompoundButton>(id).isChecked
     private fun MainActivity.shows(text: String) = findViewById<ViewGroup>(R.id.body).descendants
-        .filterIsInstance<TextView>().any { it.text.toString() == text }
+        .filterIsInstance<TextView>().any { it.isShown && it.text.toString() == text }
 
-    private fun editor(saved: Configuration) = Robolectric.buildActivity(MainActivity::class.java).also { controller ->
-        shadowOf(manager).setActiveNetworkInfo(null)
-        store.save(saved)
-        val screen = controller.setup().get()
-        if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
-        chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.editExternal)
-        assertEquals(Step.EXTERNAL, screen.draft.step)
-        assertEquals(screen.getString(R.string.external_title), screen.findViewById<TextView>(R.id.heading).text)
+    private fun MainActivity.checkEditor() {
+        assertEquals(Step.EXTERNAL, draft.step)
+        assertEquals("Home Assistant URL", findViewById<TextView>(R.id.heading).text.toString())
+        val toggle = findViewById<CompoundButton>(R.id.useCloud)
+        assertTrue(toggle.isShown && toggle.isEnabled && toggle.isClickable)
+        assertEquals(CLOUD_LABEL, toggle.text.toString())
+    }
+
+    private fun MainActivity.checkCloudEnabled() {
+        checkEditor()
+        assertTrue(checked(R.id.useCloud))
+        assertNull(findViewById<EditText>(R.id.remoteAddress))
+        assertFalse(findViewById<View>(R.id.alwaysLink)?.isShown == true)
+        assertFalse(findViewById<View>(R.id.refreshLink)?.isShown == true)
+        val body = findViewById<ViewGroup>(R.id.body)
+        assertFalse(body.descendants.any { view ->
+            view.contentDescription?.contains(".ui.nabu.casa") == true ||
+                view is TextView && view.text.contains(".ui.nabu.casa")
+        })
+    }
+
+    private fun server(saved: Configuration, external: String = "Not set") =
+        Robolectric.buildActivity(MainActivity::class.java).also { controller ->
+            shadowOf(manager).setActiveNetworkInfo(null)
+            store.save(saved)
+            val screen = controller.setup().get()
+            if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
+            openConnectionInformation(external, if (saved.network == wifi) "Home" else "Not set",
+                if (saved.dashboard == local) local.origin else "Not set")
+        }
+
+    private fun editor(saved: Configuration, external: String = "Not set") =
+        server(saved, external).also { controller ->
+            chooseSetting(R.id.editExternal)
+            controller.get().checkEditor()
+        }
+
+    @Test fun remoteConnectionSecurityIsEditableFromTheSameServerPageAsTheUrls() {
+        val screen = server(home).get()
+        chooseSetting(R.id.editNetwork)
+        assertEquals(Step.SECURITY, screen.draft.step)
+        assertTrue(screen.checked(R.id.mostSecure))
+        screen.tap(R.id.back)
+        assertNull(screen.draft.step)
+        assertTrue(home.sameDelivery(checkNotNull(store.read())))
+        assertNull(shadowOf(screen).lastRequestedPermission)
+    }
+
+    @Test fun httpsOnlyRegistrationOpensSecurityWithoutOfferingLessSecureHttp() {
+        val primary = checkNotNull(Dashboard.forSetup(custom + local.path))
+        val saved = Configuration(primary, display, "sealed", installId = "fixture")
+        val screen = server(saved, custom).get()
+        chooseSetting(R.id.editNetwork)
+        assertEquals(Step.SECURITY, screen.draft.step)
+        assertFalse(screen.findViewById<View>(R.id.lessSecure)?.isShown == true)
+        screen.tap(R.id.back)
+        assertNull(screen.draft.step)
+        assertTrue(saved.sameDelivery(checkNotNull(store.read())))
+    }
+
+    @Test fun homeNetworkOpensIndependentlyAndBackKeepsTheSameNetworkAndAddresses() {
+        val saved = home.copy(remote = custom)
+        val screen = server(saved, custom).get()
+        chooseSetting(R.id.homeNetwork)
+        assertEquals(Step.NETWORK, screen.draft.step)
+        screen.tap(R.id.back)
+        assertNull(screen.draft.step)
+        assertTrue(saved.sameDelivery(checkNotNull(store.read())))
+        assertNull(shadowOf(screen).lastRequestedPermission)
+    }
+
+    @Test fun cloudAsTheOriginalServerAlsoShowsOnlyTheFriendlyCloudLabel() {
+        val primary = checkNotNull(Dashboard.forSetup(cloud + local.path))
+        val saved = Configuration(primary, display, "sealed", installId = "fixture")
+        val screen = editor(saved, CLOUD_LABEL).get()
+        screen.checkCloudEnabled()
+        assertFalse(screen.findViewById<View>(R.id.saveAddress)?.isShown == true)
+        assertFalse(screen.findViewById<View>(R.id.removeRemote)?.isShown == true)
+        screen.tap(R.id.back)
+        assertNull(screen.draft.step)
+        assertTrue(saved.sameDelivery(checkNotNull(store.read())))
     }
 
     private fun MainActivity.awaitStep(expected: Step?) {
@@ -87,7 +187,7 @@ class ExternalEditorUiTest {
 
     @Test fun manualAddressRejectsInvalidInputsAndSavesUseEverywhereForThisHome() {
         val saved = home.copy(remote = custom)
-        val screen = editor(saved).get()
+        val screen = editor(saved, custom).get()
         assertTrue(screen.shows(screen.getString(R.string.external_hint)))
         assertFalse(screen.checked(R.id.useCloud))
         assertFalse(screen.checked(R.id.alwaysLink))
@@ -119,24 +219,22 @@ class ExternalEditorUiTest {
 
     @Test fun cloudTogglePreservesDraftAcrossPageChangesAndPhoneRecreationUntilBack() {
         val saved = home.copy(remote = cloud, previousExternal = custom)
-        val controller = editor(saved)
+        val controller = editor(saved, CLOUD_LABEL)
         val screen = controller.get()
-        assertTrue(screen.checked(R.id.useCloud))
-        assertTrue(screen.shows(cloud))
-        assertNull(screen.findViewById<EditText>(R.id.remoteAddress))
-        assertNotNull(screen.findViewById<View>(R.id.refreshLink))
+        screen.checkCloudEnabled()
         screen.tap(R.id.useCloud)
+        assertTrue(screen.findViewById<View>(R.id.alwaysLink).isShown)
         assertEquals(custom, screen.field.text.toString())
         val draftUrl = "https://second.example.org"
         screen.field.setText(draftUrl)
         screen.tap(R.id.alwaysLink)
         screen.tap(R.id.useCloud)
-        assertTrue(screen.shows(cloud))
+        screen.checkCloudEnabled()
         // Leaving an unlocked tablet session should discard drafts and require the PIN again.
         val restored = if (Product.kiosk) screen else controller.recreate().get()
-        assertTrue(restored.checked(R.id.useCloud))
-        assertTrue(restored.checked(R.id.alwaysLink))
+        restored.checkCloudEnabled()
         restored.tap(R.id.useCloud)
+        assertTrue(restored.checked(R.id.alwaysLink))
         assertEquals(draftUrl, restored.field.text.toString())
         restored.tap(R.id.back)
         assertNull(restored.draft.step)
@@ -154,6 +252,7 @@ class ExternalEditorUiTest {
         assertFalse(screen.checked(R.id.useCloud))
         assertTrue(screen.shows(screen.getString(R.string.external_missing)))
         assertEquals(custom, screen.field.text.toString())
+        assertTrue(screen.findViewById<View>(R.id.refreshLink).isShown)
         screen.tap(R.id.refreshLink)
         screen.awaitStep(Step.EXTERNAL)
         assertEquals(custom, screen.field.text.toString())
@@ -164,7 +263,7 @@ class ExternalEditorUiTest {
     @Test fun anExternalOnlyLoginHasNoRoutingToggleAndKeepsTheOriginalServer() {
         val primary = checkNotNull(Dashboard.forSetup(custom + local.path))
         val saved = Configuration(primary, display, "sealed", installId = "fixture")
-        val screen = editor(saved).get()
+        val screen = editor(saved, custom).get()
         assertTrue(screen.shows(screen.getString(R.string.external_only_hint)))
         assertEquals(custom, screen.field.text.toString())
         assertNull(screen.findViewById<View>(R.id.alwaysLink))
@@ -196,7 +295,7 @@ class ExternalEditorUiTest {
             assertTrue(home.sameDelivery(checkNotNull(store.read())))
             submitPin()
         }
-        assertEquals(Step.EXTERNAL, screen.draft.step)
+        screen.checkEditor()
         assertEquals("", screen.field.text.toString())
         screen.field.setText(custom)
         screen.tap(R.id.back)
@@ -244,16 +343,15 @@ class ExternalEditorUiTest {
             shadowOf(tasks).setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_LOCKED)
             screen.unlockSettings()
         } else screen.openPhoneDrawer()
-        chooseSetting(R.id.openSettings, R.id.dashboardSettings)
+        openConnectionInformation(CLOUD_LABEL, "Home", local.origin)
         val page = settingsPage()
-        for (id in listOf(R.id.homeNetwork, R.id.editInternal, R.id.editExternal)) {
-            assertTrue(assertNotNull(page.findViewById<View>(id)).isEnabled)
-        }
         for (id in listOf(R.id.changeServer, R.id.dashboardPath)) {
             assertEquals(!Product.kiosk, page.findViewById<View>(id)?.isEnabled == true)
         }
         chooseSetting(R.id.editExternal)
-        assertEquals(Step.EXTERNAL, screen.draft.step)
+        screen.checkCloudEnabled()
+        screen.tap(R.id.useCloud)
+        screen.field.setText(custom)
         screen.tap(R.id.alwaysLink)
         val save = screen.findViewById<View>(R.id.saveAddress)
         if (Product.kiosk) {

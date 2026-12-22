@@ -196,6 +196,7 @@ class MainActivity : AppCompatActivity() {
             serverAddress = { id ->
                 val home = config
                 if (home?.canEditServer == true) {
+                    returnAfterNetwork = true
                     fromSettings(R.id.dashboardSettings) { setup.startAddress(home, id) }
                 }
             },

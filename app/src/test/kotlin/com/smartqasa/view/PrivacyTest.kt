@@ -59,6 +59,7 @@ class PrivacyTest {
     @Test fun policyIsAvailableBeforeAnyPermissionAndFromOfflineSettings() {
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         val start = launch()
+        start.tap(R.id.learn)
         start.tap(R.id.privacyPolicy)
         checkPolicy(start)
         assertNull(store.read())
@@ -84,9 +85,13 @@ class PrivacyTest {
 
     @Test fun manualRemoteEntryNeverNeedsDiscoveryEvenWhenGoingBack() {
         val screen = launch()
+        screen.tap(R.id.learn)
         screen.tap(R.id.manual)
         screen.onBackPressedDispatcher.onBackPressed()
+        assertNotNull(screen.findViewById<View>(R.id.privacyPolicy))
+        screen.tap(R.id.back)
         assertNotNull(screen.findViewById<View>(R.id.search))
+        screen.tap(R.id.learn)
         screen.tap(R.id.manual)
         screen.findViewById<EditText>(R.id.address).setText(home.url)
         screen.tap(R.id.open)
@@ -119,6 +124,7 @@ class PrivacyTest {
         chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.changeServer)
         val draft = ViewModelProvider(screen)[SetupState::class.java]
         assertFalse(draft.reports)
+        screen.tap(R.id.learn)
         screen.tap(R.id.manual)
         screen.findViewById<EditText>(R.id.address).setText("https://new.example.org")
         screen.tap(R.id.open)

@@ -15,10 +15,10 @@ internal fun externalOrigin(input: String?): String? {
 /** Keep the registration keyed to the original home when its external address changes. */
 internal fun Configuration.forRemoteAddress(origin: String?, always: Boolean): Configuration {
     check(canEditServer)
-    val next = origin?.let { requireNotNull(externalOrigin(it)) }
+    val next = origin?.let { requireNotNull(externalOrigin(it)) }?.takeUnless { it == primaryExternal }
     if (next == remote) return copy(alwaysRemote = always)
 
-    val previous = if (linkOrigin(next) != null)
+    val previous = if (linkOrigin(next ?: primaryExternal) != null)
         remote?.takeIf { linkOrigin(it) == null } ?: previousExternal else null
     val sealed = if (credential.isNullOrBlank()) credential
         else Vault.seal(openCredential(), dashboard.origin, next, internalOrigin)

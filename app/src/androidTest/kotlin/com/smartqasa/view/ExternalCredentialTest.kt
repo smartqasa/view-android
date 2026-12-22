@@ -15,6 +15,37 @@ import org.junit.Test
 
 /** Android Keystore binding only. No saved home, network access or real account. */
 class ExternalCredentialTest {
+    @Test fun cloudPrimaryRemembersTheManualAddressWithoutUsingItUntilSelectedAgain() {
+        val site = checkNotNull(Dashboard.forSetup("https://fixture.ui.nabu.casa/dash?room=1#light"))
+        val lan = "http://192.168.1.21:8123"
+        val manual = "https://external.example.org:8443"
+        val home = Configuration(site, DisplayMode(kiosk = Product.kiosk),
+            Vault.seal("fixture", site.origin, null, lan), "wifi:Home",
+            installId = "fixture-registration", internalOrigin = lan, localAccess = true)
+        val manualHome = home.forRemoteAddress(manual, false)
+        val cloud = manualHome.forRemoteAddress(null, false)
+        val forced = cloud.forRemoteAddress(site.origin, true)
+        val automatic = forced.forRemoteAddress(site.origin, false)
+        for (choice in listOf(cloud, forced, automatic)) {
+            assertNull(choice.remote)
+            assertEquals(manual, choice.previousExternal)
+            assertEquals(site.url, choice.route(null)?.url)
+            assertEquals(cloud.credential, choice.credential)
+            assertTrue(runCatching { choice.copy(remote = manual).openCredential() }.isFailure)
+        }
+        assertEquals(site.url, forced.route(home.network)?.url)
+        assertEquals(lan + site.path, automatic.route(home.network)?.url)
+        val restored = automatic.forRemoteAddress(automatic.previousExternal, false)
+        assertEquals(manual + site.path, restored.route(null)?.url)
+        assertNull(restored.previousExternal)
+        for (choice in listOf(manualHome, cloud, forced, automatic, restored)) {
+            assertEquals("fixture", choice.openCredential())
+            assertEquals(home.installId, choice.installId)
+            assertEquals(lan, choice.internalOrigin)
+            assertTrue(choice.localAccess)
+        }
+    }
+
     @Test fun changingTheHomeIpBindsTheNewOriginWithoutTransferringLocalAccess() {
         val site = checkNotNull(Dashboard.forSetup("http://192.168.1.10:8123/dash?room=1#switch"))
         val remote = "https://fixture.ui.nabu.casa"

@@ -4,6 +4,7 @@ import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.RadioGroup
@@ -15,6 +16,7 @@ import androidx.core.text.buildSpannedString
 import androidx.core.view.ViewCompat
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -24,7 +26,7 @@ import com.smartqasa.view.databinding.SetupPageBinding
 import com.smartqasa.view.fitScreen
 
 /** Each step owns its views. Hidden steps and their controls never enter the accessibility tree. */
-internal class Page(private val activity: AppCompatActivity, title: Int) {
+internal class Page(private val activity: AppCompatActivity, title: Int, back: (() -> Unit)? = null) {
     private val ui = SetupPageBinding.inflate(activity.layoutInflater)
     private val body = ui.body
     private val density = activity.resources.displayMetrics.density
@@ -44,7 +46,27 @@ internal class Page(private val activity: AppCompatActivity, title: Int) {
             R.string.security_title, R.string.network_title -> R.drawable.setup_security
             else -> null
         }
-        if (art != null) {
+        if (back != null) {
+            body.gravity = Gravity.TOP
+            body.setPadding(dp(16), dp(4), dp(16), dp(16))
+            body.removeView(ui.illustration)
+            body.removeView(ui.heading)
+            val bar = LinearLayout(activity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(60)
+                addView(ImageButton(activity, null, android.R.attr.borderlessButtonStyle).apply {
+                    id = R.id.back
+                    setImageResource(R.drawable.ic_settings_back)
+                    contentDescription = activity.getString(R.string.go_back)
+                    setOnClickListener { back() }
+                }, dp(48), dp(48))
+                ui.heading.gravity = Gravity.START
+                ui.heading.textSize = 21f
+                addView(ui.heading, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+            }
+            bar.add(0)
+            body.addView(View(activity).apply { setBackgroundColor(activity.getColor(R.color.line)) }, -1, 1)
+        } else if (art != null) {
             anchorAction = true
             ui.topSpace.visibility = View.INVISIBLE
             ui.illustration.apply {
@@ -79,7 +101,7 @@ internal class Page(private val activity: AppCompatActivity, title: Int) {
     fun copy(text: CharSequence, color: Int = R.color.secondary_text) = TextView(activity).apply {
         setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge)
         setTextColor(activity.getColor(color))
-        gravity = Gravity.CENTER
+        gravity = if (body.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.TOP) Gravity.START else Gravity.CENTER
         this.text = text
         add(14)
     }
@@ -115,6 +137,17 @@ internal class Page(private val activity: AppCompatActivity, title: Int) {
     }
 
     fun checkReports(enabled: Boolean) = checkOption(R.id.reports, activity.getString(R.string.reports), enabled)
+
+    fun switchOption(fieldId: Int, label: Int, enabled: Boolean) = MaterialSwitch(activity).apply {
+        id = fieldId
+        setText(label)
+        textSize = 17f
+        setTextColor(activity.getColor(R.color.ink))
+        minimumHeight = dp(56)
+        switchPadding = dp(12)
+        isChecked = enabled
+        add(10)
+    }
 
     fun checkOption(fieldId: Int, label: String, enabled: Boolean) =
         com.google.android.material.checkbox.MaterialCheckBox(activity).apply {

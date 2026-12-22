@@ -27,9 +27,9 @@ Updates, reconnections, home changes and re-registration do not reapply the init
 
 ## Change the tablet’s server addresses
 
-On a registered View Kiosk or View Managed tablet, swipe left from the right edge, unlock settings and open **Settings → Server settings**. You can edit addresses while Kiosk protection stays on. Choose **Home network** and enter the full **Internal URL**, such as `http://192.168.1.30:8123`. Leave the dashboard path out of both addresses.
+On a registered View Kiosk or View Managed tablet, swipe left from the right edge, unlock settings and open **Settings → Server settings**. You can edit addresses while Kiosk protection stays on. Choose **Home network** and enter the full **Internal connection URL**, such as `http://192.168.1.30:8123`. Leave the dashboard path out of both addresses.
 
-In **External URL**, use **Connect via Cloud** for Home Assistant Link or turn it off to type your own HTTPS address. Select **Use remote access everywhere** if you also want the external address at home. If the tablet shows **Home network required** while away, tap **External URL** and unlock settings with your PIN.
+In **Home Assistant URL**, use **Use Home Assistant Cloud** for Home Assistant Link or turn it off to type your own HTTPS address. Select **Use remote access everywhere** if you also want the external address at home. If the tablet shows **Home network required** while away, tap **Home Assistant URL** and unlock settings with your PIN.
 
 Only use addresses for this same Home Assistant server. View keeps the registration, sign-in, dashboard path, PIN and startup choices. After changing an address or network, check **Remote administration** and **Apps**. Access tied to the old address, including local HTTP approval when the internal address changes, may need to be enabled again.
 
@@ -92,7 +92,7 @@ Once Android confirms a local installation, tap **Open** to start the app or **D
 
 Only grant access to a home you trust. **Apps → Remote app management** lets its administrators install, update, list and remove eligible apps. It starts selected for a new eligible Managed registration and applies only to this home. It does not require optional device status, general notifications or Remote updates. Recheck it after changing homes, credentials, PIN or connection settings. Turn it off to withdraw access. An operation already accepted by Android can finish.
 
-For HTTPS, use SmartQasa View 0.4.0 or later. For trusted local HTTP, use 0.4.1 or later and a compatible View Managed build. On the tablet, open **Remote administration → Connection security → Most secure**, confirm the home network and turn on **Local HTTP access**. Check **Apps → Remote app management**. A pending first-setup selection for an HTTP-only home takes effect with local access. If it was already enabled for HTTPS only, switch it off and back on to include this network. Return to the dashboard.
+For HTTPS, use SmartQasa View 0.4.0 or later. For trusted local HTTP, use 0.4.1 or later and a compatible View Managed build. On the tablet, open **Server settings → Remote connection security level → Most secure**, confirm the home network and turn on **Local HTTP access**. Check **Apps → Remote app management**. A pending first-setup selection for an HTTP-only home takes effect with local access. If it was already enabled for HTTPS only, switch it off and back on to include this network. Return to the dashboard.
 
 The tablet and integration sign local app requests and responses. View remembers the home’s public key on the first successful signed exchange. That first connection must be trustworthy. A changed key blocks local management even after switching the permission off and on. Have an administrator verify the home and restore its original key or register a new device identity after a legitimate key replacement. HTTP is unencrypted. Someone on the network could read app details, steal login credentials or change what an administrator sees. Prefer HTTPS on shared networks.
 
@@ -111,7 +111,7 @@ Use a single signed release APK up to 200 MiB. Credential-bearing links, private
 
 ## Allow an administrator to change protection
 
-On a managed tablet with a PIN and status sharing, open **View settings → Settings → Remote administration → Remote Kiosk protection**. Keep this permission on only for a trusted home. Close settings and return to the dashboard before using the Home Assistant switch. On a local HTTP network, first complete **Connection security → Most secure** and allow local delivery. HTTP traffic is unencrypted. Use SmartQasa View 0.3.1 or later in Home Assistant. An administrator can then use **Kiosk Mode** for that device. It changes only the protection switch. The home must receive a fresh report on the connected tablet session to know whether protection actually changed. It never receives the PIN.
+On a managed tablet with a PIN and status sharing, open **View settings → Settings → Remote administration → Remote Kiosk protection**. Keep this permission on only for a trusted home. Close settings and return to the dashboard before using the Home Assistant switch. On a local HTTP network, first complete **Remote connection security level → Most secure** and allow local delivery. HTTP traffic is unencrypted. Use SmartQasa View 0.3.1 or later in Home Assistant. An administrator can then use **Kiosk Mode** for that device. It changes only the protection switch. The home must receive a fresh report on the connected tablet session to know whether protection actually changed. It never receives the PIN.
 
 Turning off remote permission, losing the network or removing the registration cannot release an existing Android restriction. The PIN and recovery code remain usable offline. To allow a different home to change protection, review permission again. A pinned screen or a lock held by someone else cannot be adopted by View.
 

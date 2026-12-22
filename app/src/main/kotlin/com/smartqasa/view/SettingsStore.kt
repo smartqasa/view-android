@@ -45,9 +45,13 @@ class Configuration(
 ) {
     private val personal = !Product.kiosk && !display.kiosk
     val remote = externalOrigin(remote)
-    val alwaysRemote = this.remote != null && alwaysRemote
+    // An HTTPS enrollment can itself be the external address. Only an override
+    // belongs in the separate remote slot bound to the saved credential.
+    internal val primaryExternal = dashboard.origin.takeUnless { dashboard.local }
+    private val external = this.remote ?: primaryExternal
+    val alwaysRemote = external != null && alwaysRemote
     // A text field suggestion only. Routing never consults an inactive address.
-    val previousExternal = if (linkOrigin(this.remote) != null && !installId.isNullOrBlank())
+    val previousExternal = if (linkOrigin(external) != null && !installId.isNullOrBlank())
         externalOrigin(previousExternal)?.takeIf { linkOrigin(it) == null } else null
 
     fun copy(
@@ -97,7 +101,7 @@ class Configuration(
             manageApps && sameRoute && remote == this.remote,
             // Only the app management switch can extend a grant to an already approved LAN.
             localApps || (!this.manageApps && manageApps && this.localAccess),
-            if (sameHome) phoneSensors else emptySet(), alwaysRemote,
+            if (sameHome) phoneSensors else emptySet(), !changedHome && alwaysRemote,
             if (sameHome) previousExternal else null)
     }
 
@@ -172,8 +176,8 @@ class Configuration(
         val atHome = HomeNetwork.trusted(network) && network == current
         // Decide before connecting. An unrestricted HTTP dashboard rule
         // cannot identify the home network. Never retry a failed external request over HTTP.
-        if (remote != null && (alwaysRemote || !atHome || !dashboard.local && internalOrigin == null)) {
-            return Dashboard.forSetup(remote + dashboard.path)
+        if (external != null && (alwaysRemote || !atHome || !dashboard.local && internalOrigin == null)) {
+            return if (external == dashboard.origin) dashboard else Dashboard.forSetup(external + dashboard.path)
         }
         if (localOverride) {
             if (!atHome && network != HomeNetwork.LESS_SECURE) return null
