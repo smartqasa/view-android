@@ -80,6 +80,26 @@ class ExternalCredentialTest {
         }
     }
 
+    @Test fun customCloudRespectsTheLanAndPreservesTheManualOverride() {
+        val site = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash"))
+        val manual = "https://external.example.org:8443"
+        val alias = "https://house.example.org"
+        val home = Configuration(site, DisplayMode(kiosk = Product.kiosk), Vault.seal("fixture", site.origin, null),
+            "wifi:Home", installId = "fixture-registration", reports = true, localAccess = true)
+        val linked = home.forRemoteAddress(manual, false).forRemoteAddress(alias, false, cloud = true)
+        assertTrue(linked.cloud)
+        assertEquals(manual, linked.previousExternal)
+        assertEquals(site.url, linked.route(home.network)?.url)
+        assertEquals("$alias/dash", linked.route(null)?.url)
+        assertEquals("fixture", linked.openCredential())
+        val restored = linked.forRemoteAddress(linked.previousExternal, false)
+        assertFalse(restored.cloud)
+        assertEquals(manual, restored.route(null)?.origin)
+        assertEquals("fixture", restored.openCredential())
+        assertEquals(home.installId, restored.installId)
+        assertTrue(restored.localAccess)
+    }
+
     @Test fun switchingBetweenManualAndLinkRebindsOnlyTheApprovedOrigins() {
         val site = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash"))
         val manual = "https://external.example.org:8443"

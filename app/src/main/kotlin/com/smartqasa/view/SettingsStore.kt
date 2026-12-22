@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import com.smartqasa.view.connection.externalOrigin
 import com.smartqasa.view.connection.internalUrl
+import com.smartqasa.view.connection.serverCloudOrigin
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
@@ -42,6 +43,7 @@ class Configuration(
     phoneSensors: Set<String> = emptySet(),
     alwaysRemote: Boolean = false,
     previousExternal: String? = null,
+    cloud: Boolean = false,
 ) {
     private val personal = !Product.kiosk && !display.kiosk
     val remote = externalOrigin(remote)
@@ -49,9 +51,12 @@ class Configuration(
     // belongs in the separate remote slot bound to the saved credential.
     internal val primaryExternal = dashboard.origin.takeUnless { dashboard.local }
     private val external = this.remote ?: primaryExternal
+    // Preserve the source of a custom address. Its DNS name alone cannot identify Cloud.
+    val cloud = linkOrigin(external) != null ||
+        (cloud && !installId.isNullOrBlank() && serverCloudOrigin(external) != null)
     val alwaysRemote = external != null && alwaysRemote
     // A text field suggestion only. Routing never consults an inactive address.
-    val previousExternal = if (linkOrigin(external) != null && !installId.isNullOrBlank())
+    val previousExternal = if (this.cloud && !installId.isNullOrBlank())
         externalOrigin(previousExternal)?.takeIf { linkOrigin(it) == null } else null
 
     fun copy(
@@ -79,6 +84,7 @@ class Configuration(
         remote: String? = this.remote,
         alwaysRemote: Boolean = this.alwaysRemote,
         previousExternal: String? = this.previousExternal,
+        cloud: Boolean = this.cloud && remote == this.remote,
     ): Configuration {
         val sameHome = this.display.kiosk == display.kiosk && installId == this.installId &&
             dashboard.origin == this.dashboard.origin
@@ -102,7 +108,7 @@ class Configuration(
             // Only the app management switch can extend a grant to an already approved LAN.
             localApps || (!this.manageApps && manageApps && this.localAccess),
             if (sameHome) phoneSensors else emptySet(), !changedHome && alwaysRemote,
-            if (sameHome) previousExternal else null)
+            if (sameHome) previousExternal else null, sameHome && cloud)
     }
 
     val needsSecurityChoice get() = httpOnly && !HomeNetwork.hasSecurityChoice(network)
@@ -278,7 +284,8 @@ class SettingsStore(context: Context) {
             else ManagedGrant.entries.filterTo(mutableSetOf()) { it.name in waiting },
             id != null && prefs.getBoolean("manageApps", false) && ManagedDevice(app).isOwner(),
             prefs.getBoolean("localApps", false), prefs.getStringSet("phoneSensors", null).orEmpty(),
-            prefs.getBoolean("alwaysRemote", false), prefs.getString("previousExternal", null))
+            prefs.getBoolean("alwaysRemote", false), prefs.getString("previousExternal", null),
+            prefs.getBoolean("useCloud", false))
     }
 
     internal fun revoked(id: String) = prefs.getBoolean("removed:$id", false)
@@ -288,7 +295,10 @@ class SettingsStore(context: Context) {
     internal fun revoke(id: String) {
         prefs.edit(commit = true) {
             putBoolean("removed:$id", true)
-            if (prefs.getString("installId", null) == id) remove("previousExternal")
+            if (prefs.getString("installId", null) == id) {
+                remove("previousExternal")
+                remove("useCloud")
+            }
         }
     }
 
@@ -321,6 +331,7 @@ class SettingsStore(context: Context) {
             putString("remote", config.remote)
             putBoolean("alwaysRemote", config.alwaysRemote)
             putString("previousExternal", config.previousExternal)
+            putBoolean("useCloud", config.cloud)
             remove("webhook")
             putString("installId", config.installId?.takeUnless(::revoked))
             putBoolean("reports", config.reports)

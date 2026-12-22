@@ -85,7 +85,7 @@ private class LaunchBrand(context: Context) : View(context) {
 
     fun play() {
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1020
+            duration = if (Product.kiosk) 1_270L else 1_020L
             interpolator = LinearInterpolator()
             addUpdateListener {
                 frame = it.animatedValue as Float

@@ -228,7 +228,9 @@ class DashboardSurfaceTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         activity.testPin()
-        advance(500)
+        // setup() can already advance the virtual clock through the 1,270 ms tablet splash.
+        // Check before the 1,600 ms offline deadline and again after it.
+        advance(200)
         assertNull(activity.findViewById<View>(R.id.offlinePanel))
         advance(1_600)
         val panel = assertNotNull(activity.findViewById<View>(R.id.offlinePanel))

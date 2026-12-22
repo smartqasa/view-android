@@ -81,6 +81,7 @@ class ExternalEditorUiTest {
     private val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash?room=1"))
     private val custom = "https://home.example.org:8443"
     private val cloud = "https://example.ui.nabu.casa"
+    private val alias = "https://house.example.org"
     private val wifi = checkNotNull(HomeNetwork.wifi("Home"))
     private val display = DisplayMode(kiosk = Product.kiosk, keepAwake = false, brightness = 47)
     private val home = Configuration(local, display, "sealed", wifi, installId = "fixture",
@@ -101,7 +102,7 @@ class ExternalEditorUiTest {
         assertEquals(CLOUD_LABEL, toggle.text.toString())
     }
 
-    private fun MainActivity.checkCloudEnabled() {
+    private fun MainActivity.checkCloudEnabled(hiddenHost: String = ".ui.nabu.casa") {
         checkEditor()
         assertTrue(checked(R.id.useCloud))
         assertNull(findViewById<EditText>(R.id.remoteAddress))
@@ -109,8 +110,8 @@ class ExternalEditorUiTest {
         assertFalse(findViewById<View>(R.id.refreshLink)?.isShown == true)
         val body = findViewById<ViewGroup>(R.id.body)
         assertFalse(body.descendants.any { view ->
-            view.contentDescription?.contains(".ui.nabu.casa") == true ||
-                view is TextView && view.text.contains(".ui.nabu.casa")
+            view.contentDescription?.contains(hiddenHost) == true ||
+                view is TextView && view.text.contains(hiddenHost)
         })
     }
 
@@ -174,6 +175,45 @@ class ExternalEditorUiTest {
         screen.tap(R.id.back)
         assertNull(screen.draft.step)
         assertTrue(saved.sameDelivery(checkNotNull(store.read())))
+    }
+
+    @Test fun serverSuppliedCloudAliasHidesTheUrlAndBackKeepsTheStoredChoice() {
+        val saved = home.copy(remote = alias, cloud = true, previousExternal = custom)
+        val screen = editor(saved, CLOUD_LABEL).get()
+        screen.checkCloudEnabled("house.example.org")
+        assertFalse(screen.findViewById<View>(R.id.saveAddress)?.isShown == true)
+        screen.tap(R.id.useCloud)
+        assertFalse(screen.checked(R.id.useCloud))
+        assertEquals(custom, screen.field.text.toString())
+        screen.tap(R.id.back)
+        assertNull(screen.draft.step)
+        val unchanged = checkNotNull(store.read())
+        assertTrue(saved.sameDelivery(unchanged))
+        assertTrue(unchanged.cloud)
+        assertEquals(alias, unchanged.remote)
+        assertEquals(custom, unchanged.previousExternal)
+    }
+
+    @Test fun aManualAliasBecomesCloudOnlyAfterSelectingAndSavingTheMatchingSuggestion() {
+        val saved = home.copy(remote = alias)
+        val screen = editor(saved, alias).get()
+        assertFalse(screen.checked(R.id.useCloud))
+        assertEquals(alias, screen.field.text.toString())
+        val edit = checkNotNull(screen.draft.external)
+        assertNull(edit.cloud)
+        // Simulate the authenticated home's suggestion without making a network request.
+        edit.cloud = alias
+        screen.tap(R.id.useCloud)
+        screen.checkCloudEnabled("house.example.org")
+        assertFalse(checkNotNull(store.read()).cloud)
+        assertTrue(screen.findViewById<View>(R.id.saveAddress).isShown)
+        screen.tap(R.id.saveAddress)
+        screen.awaitStep(null)
+        val changed = checkNotNull(store.read())
+        assertTrue(changed.cloud)
+        assertEquals(alias, changed.remote)
+        assertEquals(saved.credential, changed.credential)
+        assertEquals(saved.installId, changed.installId)
     }
 
     private fun MainActivity.awaitStep(expected: Step?) {

@@ -14,10 +14,9 @@ import com.smartqasa.view.discovery.canReachLocalHomes
 /** Edits stay local to this screen until Save, including any Link found by network/url. */
 internal class ExternalDraft(saved: Configuration) {
     val primary = saved.primaryExternal
-    var cloud = linkOrigin(saved.remote) ?: linkOrigin(primary)
-    var useCloud = cloud != null && (saved.remote ?: primary) == cloud
-    var manual = saved.remote?.takeIf { linkOrigin(it) == null } ?: saved.previousExternal
-        ?: primary?.takeIf { linkOrigin(it) == null }.orEmpty()
+    var cloud = if (saved.cloud) saved.remote ?: primary else linkOrigin(primary)
+    var useCloud = saved.cloud
+    var manual = if (saved.cloud) saved.previousExternal.orEmpty() else (saved.remote ?: primary).orEmpty()
     var failed = false
     var always = saved.alwaysRemote
 }
@@ -72,9 +71,10 @@ internal class AddressEditor(
             }
         if (edit.useCloud) {
             val cloud = checkNotNull(edit.cloud)
-            if (cloud != (saved.remote ?: edit.primary)) {
+            if (!saved.cloud || cloud != (saved.remote ?: edit.primary)) {
+                if (linkOrigin(cloud) == null && cloud != (saved.remote ?: edit.primary)) copy(cloud)
                 action(R.id.saveAddress, R.string.save_changes, true) {
-                    apply(Step.EXTERNAL) { saved.forRemoteAddress(cloud, automatic && edit.always) }
+                    apply(Step.EXTERNAL) { saved.forRemoteAddress(cloud, automatic && edit.always, cloud = true) }
                 }
             }
             return@apply

@@ -15,7 +15,9 @@ SmartQasa’s three Android apps open your Home Assistant dashboard, including S
 7. For HTTP, choose a [connection security level](#local-http). **Most secure** asks for your home network. Check or edit the suggested Wi-Fi name and tap **Next**. HTTPS skips these screens.
 8. **Home notifications** and **Find my phone** start selected during first registration. Clear either to decline. Android may ask for notification permission when the dashboard opens. You can change these choices later in **View settings → Settings → Notifications**.
 
-On a registered device, open **View settings → Settings → Server settings** to change **Home network**, **Internal connection URL** or **Home Assistant URL** for the same home. Choose **Use Home Assistant Cloud** for Home Assistant Link or turn it off and enter an HTTPS address. **Use remote access everywhere** keeps the external connection even at home. If you see **Home network required**, tap **Home Assistant URL** to connect from away. Tablet settings use your existing PIN.
+On a registered device, open **View settings → Settings → Server settings** to change **Home network**, **Internal connection URL** or **Home Assistant URL** for the same home. Tablet settings use your existing PIN.
+
+In **Home Assistant URL**, turn on **Use Home Assistant Cloud** for Home Assistant Link, including a custom domain configured with Nabu Casa. If View finds a new address, check it and tap **Save changes**. Turn the switch off to enter a manual HTTPS address. **Use remote access everywhere** keeps the external connection even at home. If you see **Home network required**, tap **Home Assistant URL** to connect from away.
 
 Use **Dashboard path** to change the page that opens. With a dashboard-only connection look under **Dashboard settings**. Use **Connect to another address** to replace the home.
 

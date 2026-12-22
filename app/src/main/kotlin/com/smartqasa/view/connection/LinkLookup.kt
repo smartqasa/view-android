@@ -35,12 +35,13 @@ internal suspend fun Configuration.findHomeLink(
             // No registration changes, subscription, or request to the suggested origin.
             val link = connect(session) { ViewProtocol(it).suggestedLink() }
             session.checkRoute()
-            link?.takeUnless { it == dashboard.origin || it == internalOrigin }
+            link?.takeUnless { it == internalOrigin || it == dashboard.origin && cloud }
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
+    } catch (failure: Exception) {
         currentCoroutineContext().ensureActive()
+        if (failure is ConnectionFailure && failure.problem == Problem.SESSION) throw failure
         null
     }
 }

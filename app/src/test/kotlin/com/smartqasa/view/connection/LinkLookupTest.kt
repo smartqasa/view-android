@@ -84,11 +84,32 @@ class LinkLookupTest {
         }
     }
 
+    @Test fun acceptsCustomCloudDomainsOnlyFromThisHomesCloudField() = runBlocking {
+        val routes = routes()
+        val alias = "https://house.example.org"
+        for (site in listOf(local, checkNotNull(Dashboard.forSetup(alias)))) {
+            val home = saved(site, if (site.local) wifi else null)
+            val response = result("$alias/").apply {
+                getJSONObject("result").put("external", "https://something-else.example.org")
+            }
+            assertEquals(alias, home.findHomeLink(routes) { _, query -> query(Reply(response)) })
+            assertNull(store.read()?.remote)
+            assertEquals(false, store.read()?.cloud)
+            assertFailsWith<ConnectionFailure> {
+                home.findHomeLink(routes) { _, _ -> throw ConnectionFailure(com.smartqasa.view.browser.Problem.SESSION) }
+            }
+        }
+    }
+
     @Test fun rejectsBadResponsesAndNeverUsesAnExternalAddressAsCloud() = runBlocking {
         val home = saved()
         val routes = routes()
         for (payload in listOf(result(JSONObject.NULL), result("http://fixture.ui.nabu.casa"),
-            result("https://outside.example"), result("$cloud.example.org"), result("$cloud/path"),
+            result("http://house.example.org"), result("$cloud.example.org"), result("$cloud/path"),
+            result("https://192.168.1.1"), result("https://[::1]"), result("https://home.local"),
+            result("https://user@house.example.org"), result("https://house.example.org:8443"),
+            result("https://house.example.org?token=abc"), result("https://house.example.org#foo"),
+            result("https://house.example.org/login"), result("house.example.org"), result(42),
             result(cloud).put("success", false), result(cloud).put("id", 2),
             result(cloud).put("type", "event"), result(cloud).put("result", JSONObject().put("external", cloud)))) {
             assertNull(home.findHomeLink(routes) { _, query -> query(Reply(payload)) })

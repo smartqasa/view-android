@@ -10,7 +10,6 @@ import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.AlertService
 import com.smartqasa.view.mobile.DevicePermissions
 import com.smartqasa.view.mobile.LocationSharing
-import com.smartqasa.view.core.linkOrigin
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -190,7 +189,7 @@ internal class ViewProtocol(val wire: ChannelIO) {
         wire.send(JSONObject().put("id", id).put("type", "network/url"))
         val packet = withTimeoutOrNull(4_000) { wire.read() } ?: return null
         if (packet.opt("type") != "result" || packet.opt("id") != id || packet.opt("success") != true) return null
-        return linkOrigin(packet.optJSONObject("result")?.optString("cloud"))
+        return serverCloudOrigin(packet.optJSONObject("result")?.opt("cloud") as? String)
     }
 }
 

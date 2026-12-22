@@ -47,6 +47,29 @@ class ViewTest {
 
     private fun MainActivity.tap(id: Int) { findViewById<View>(id).performClick() }
 
+    private fun scale(value: Float) = ReflectionHelpers.callStaticMethod<Unit>(ValueAnimator::class.java,
+        "setDurationScale", ReflectionHelpers.ClassParameter.from(Float::class.javaPrimitiveType!!, value))
+
+    @Test fun coldLaunchExtendsOnlyTheTabletAnimationWhileTheDashboardStarts() {
+        val original = ValueAnimator.getDurationScale()
+        try {
+            scale(1f)
+            store.save(Configuration(home, DisplayMode(kiosk = Product.kiosk)))
+            // Capture the overlay before Robolectric's visible() completes the first draw.
+            val screen = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().get()
+            val brand = assertNotNull(screen.findViewById<View>(R.id.launch_brand))
+            assertEquals(home.url, shadowOf(screen.web()).lastLoadedUrl)
+            brand.viewTreeObserver.dispatchOnPreDraw()
+            val animator = ReflectionHelpers.getField<ValueAnimator>(brand, "animator")
+            assertEquals(if (Product.kiosk) 1_270L else 1_020L, animator.duration)
+            brand.performClick()
+            assertNull(screen.findViewById<View>(R.id.launch_brand))
+            assertEquals(home.url, shadowOf(screen.web()).lastLoadedUrl)
+        } finally {
+            scale(original)
+        }
+    }
+
     @Test fun kioskRelaunchWithoutASystemSplashLeavesTheDashboardUncovered() {
         store.save(Configuration(home, DisplayMode(kiosk = true)))
         val activity = launch()
@@ -59,8 +82,6 @@ class ViewTest {
 
     @Test fun systemAnimationPreferenceAndBackgroundingNeverLeaveBrandingInFrontOfSetup() {
         val original = ValueAnimator.getDurationScale()
-        fun scale(value: Float) = ReflectionHelpers.callStaticMethod<Unit>(ValueAnimator::class.java,
-            "setDurationScale", ReflectionHelpers.ClassParameter.from(Float::class.javaPrimitiveType!!, value))
         try {
             scale(0f)
             val controller = Robolectric.buildActivity(MainActivity::class.java).setup()

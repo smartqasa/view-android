@@ -99,6 +99,14 @@ class CompanionSetupTest {
             shadowOf(background).lastRequestedPermission.requestedPermissions.toList())
     }
 
+    @Test fun initialSetupOffersTheCustomDomainFromHomeAssistantCloud() {
+        val link = "https://house.example.org"
+        val screen = setup(kiosk = Product.kiosk, offeredLink = link)
+        assertEquals(link, screen.draft.remote)
+        assertEquals(!Product.kiosk, screen.draft.auto)
+        assertNull(SettingsStore(app).read())
+    }
+
     @Test fun anUnapprovedCloudOfferDoesNotHideThePausedLocationWarning() {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_BACKGROUND_LOCATION)

@@ -761,7 +761,7 @@ internal class Onboarding(
             if (draft.reauth && saved != null) saved.copy(credential = credential, installId = id)
             else Configuration(home, mode, credential, policy, remote, id,
                 reports, beta = saved?.beta == true, overnight = saved?.overnight == true,
-                shareLocation = shareLocation)
+                shareLocation = shareLocation, cloud = remote != null)
         }) {
             if (newConnection && it.registered) AlertOptions(routes.app).offerAfterLoad(it)
             draft.result = it

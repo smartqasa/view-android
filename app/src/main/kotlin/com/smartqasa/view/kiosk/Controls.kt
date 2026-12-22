@@ -29,7 +29,6 @@ import com.smartqasa.view.ManagedGrant
 import com.smartqasa.view.PhoneSensorChoices
 import com.smartqasa.view.ExtraPhoneSensors
 import com.smartqasa.view.core.HomeNetwork
-import com.smartqasa.view.core.linkOrigin
 import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.connection.RegistrationLabels
 import com.smartqasa.view.discovery.canReachLocalHomes
@@ -234,7 +233,7 @@ internal class Controls(
                         network == HomeNetwork.LESS_SECURE -> R.string.server_allow_any
                         else -> R.string.address_not_set
                     }
-                    entry(R.string.external_title, if (linkOrigin(external) == null) external
+                    entry(R.string.external_title, if (!saved.cloud) external
                         else activity.getString(R.string.external_switch), R.drawable.ic_globe, R.id.editExternal)
                     entry(R.string.home_network_label, label, R.drawable.ic_wifi, R.id.homeNetwork)
                     entry(R.string.internal_url, saved.internalOrigin ?: saved.dashboard.takeIf { it.local }?.origin,

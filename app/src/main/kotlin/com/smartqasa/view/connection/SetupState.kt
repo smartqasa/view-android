@@ -11,7 +11,6 @@ import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
-import com.smartqasa.view.core.linkOrigin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -159,7 +158,7 @@ internal class SetupState : ViewModel() {
         installId = registration.installId
         setupNetwork = null
         if (reauth) return finish(saved?.network, saved?.remote)
-        remote = linkOrigin(registration.remote)?.takeIf { home.local && it != home.origin }
+        remote = serverCloudOrigin(registration.remote)?.takeIf { home.local && it != home.origin }
         // The phone shows the Link and its selected switch before the user continues.
         auto = !Product.kiosk && mode?.kiosk == false && remote != null
         go(if (home.local) Step.LOCAL else Step.LOCATION)
