@@ -26,6 +26,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.smartqasa.view.databinding.NotificationOfferBinding
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.ManagedGrant
+import com.smartqasa.view.PhoneSensorChoices
 import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.discovery.canReachLocalHomes
@@ -566,10 +567,39 @@ internal class Controls(
             if (saved.reports) toggleReports()
             else confirm(R.string.reports, R.string.report_detail, ::toggleReports)
         }
+        if (!Product.kiosk && !saved.display.kiosk) {
+            val count = activity.getString(R.string.phone_sensors_count, saved.phoneSensors.size, PhoneSensorChoices.keys.size)
+            detailRow(R.string.phone_sensors, count, R.id.phoneSensors, R.string.phone_sensors_summary) {
+                phoneSensorRows()
+            }
+        }
         row(R.string.status_disclosure, id = R.id.reportDetail) {
             MaterialAlertDialogBuilder(activity).setTitle(R.string.status_disclosure)
                 .setMessage(R.string.report_detail).setPositiveButton(R.string.close, null)
                 .show().inControls(activity)
+        }
+    }
+
+    private fun DeviceSettings.phoneSensorRows() {
+        val saved = read()?.takeIf { it.registered && !it.display.kiosk && !Product.kiosk } ?: return
+        description(if (saved.reports) R.string.phone_sensors_help else R.string.phone_sensors_paused)
+        for ((group, sensors) in PhoneSensorChoices.groups) {
+            section(group)
+            for ((key, name) in sensors) {
+                val selected = key in saved.phoneSensors
+                val detail = when (name) {
+                    R.string.phone_wifi_connected -> R.string.phone_wifi_connected_detail
+                    R.string.phone_screen_brightness -> R.string.phone_screen_brightness_detail
+                    else -> 0
+                }
+                toggleRow(name, selected, detail = detail) {
+                    val latest = read() ?: return@toggleRow
+                    if (latest.reports != saved.reports || !saved.sameDelivery(latest)) return@toggleRow
+                    val next = if (selected) latest.phoneSensors - key else latest.phoneSensors + key
+                    save(latest.copy(phoneSensors = next))
+                    refresh()
+                }
+            }
         }
     }
 

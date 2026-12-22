@@ -88,7 +88,7 @@ internal class ViewClient(
             val home = current()
             val content = displayState()
             var sample = if (home.reports) withContext(Dispatchers.IO) {
-                Status.read(activity, home, content)
+                Status.read(activity, home, content, push.supportsPhoneSensors)
             } else null
             session.checkRoute()
             val live = current()
@@ -96,7 +96,8 @@ internal class ViewClient(
             if (!home.sameDelivery(live) || home.display != live.display ||
                 home.remoteDisplay && content != displayState() ||
                 home.overnight != live.overnight || home.beta != live.beta ||
-                home.reports != live.reports || home.commands != live.commands ||
+                home.reports != live.reports || home.phoneSensors != live.phoneSensors ||
+                home.commands != live.commands ||
                 home.remoteAudio != live.remoteAudio || home.remoteDisplay != live.remoteDisplay ||
                 home.remoteReboot != live.remoteReboot || home.remoteUpdates != live.remoteUpdates || home.shareLocation != live.shareLocation) continue
             if (sample != null && push.supportsProtection && home.display.kiosk && protection().owned)

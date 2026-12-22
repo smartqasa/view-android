@@ -57,6 +57,8 @@ internal class DeviceSettings(
     private val sheet = SideSheetBehavior<LinearLayout>()
     private var current: Int? = null
     private var indexScroll = 0
+    private class Detail(val title: Int, val scroll: Int, val rows: DeviceSettings.() -> Unit)
+    private var detailPage: Detail? = null
     // Only scheduled for a focused kiosk page. A child prompt cancels it until focus returns.
     private val timeout = Runnable { dismiss() }
     private fun text(size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
@@ -159,6 +161,7 @@ internal class DeviceSettings(
 
     private val index get() = current == R.string.drawer_settings
     private fun open(title: Int?) {
+        detailPage = null
         if (index && title != null) indexScroll = scroll.scrollY
         current = title
         refresh()
@@ -167,6 +170,12 @@ internal class DeviceSettings(
     }
 
     private fun back() {
+        detailPage?.let { detail ->
+            detailPage = null
+            refresh()
+            scroll.scrollTo(0, detail.scroll)
+            return
+        }
         when {
             current == null -> hideDrawer()
             index -> open(null)
@@ -181,7 +190,7 @@ internal class DeviceSettings(
 
     fun refresh() {
         if (kiosk) window?.viewBrightness(host.window.attributes.screenBrightness)
-        val title = current ?: R.string.drawer_banner
+        val title = detailPage?.title ?: current ?: R.string.drawer_banner
         setTitle(title)
         heading.setText(title)
         val drawer = current == null
@@ -206,7 +215,7 @@ internal class DeviceSettings(
         list.removeAllViews()
         if (drawer) item(R.string.drawer_settings, "", R.id.openSettings, R.drawable.ic_settings, 0,
             { open(R.string.drawer_settings) })
-        rows()
+        (detailPage?.rows ?: rows).invoke(this)
         if (current == null) {
             list.addView(View(context), LinearLayout.LayoutParams(-1, 0, 1f))
             list.addView(text(13f, R.color.secondary_text).apply {
@@ -330,6 +339,21 @@ internal class DeviceSettings(
 
     fun row(title: Int, value: String = "", id: Int = View.NO_ID, detail: Int = 0, action: () -> Unit) =
         item(title, value, id, 0, detail, action)
+
+    fun detailRow(title: Int, value: String, id: Int, detail: Int, content: DeviceSettings.() -> Unit) {
+        row(title, value, id, detail) {
+            detailPage = Detail(title, scroll.scrollY, content)
+            refresh()
+            scroll.scrollTo(0, 0)
+        }
+    }
+
+    fun description(message: Int) {
+        list.addView(text(15f, R.color.secondary_text).apply {
+            setText(message)
+            setPadding(dp(20), dp(16), dp(20), 0)
+        })
+    }
 
     fun addressRow(title: Int, address: String, id: Int, action: () -> Unit) =
         item(title, "", id, 0, 0, action, description = address)

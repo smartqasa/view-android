@@ -1,0 +1,35 @@
+<resources>
+    <item type="id" name="phoneSensors" />
+    <string name="phone_sensors">Phone sensors</string>
+    <string name="phone_sensors_summary">Choose Wi-Fi, screen, sound and power readings.</string>
+    <string name="phone_sensors_count">%1$d of %2$d</string>
+    <string name="phone_sensors_help">Choose what to share while View is open. Your phone settings stay unchanged. Home Assistant keeps the last readings. Requires SmartQasa View integration 0.4.3 or later.</string>
+    <string name="phone_sensors_paused">Sharing is paused. Your choices stay on this phone until you turn on “Share with this home” in Status and location.</string>
+    <string name="phone_wifi">Wi-Fi</string>
+    <string name="phone_wifi_enabled">Wi-Fi enabled</string>
+    <string name="phone_wifi_connected">Wi-Fi connected</string>
+    <string name="phone_wifi_connected_detail">Whether your phone is using Wi-Fi for its active connection.</string>
+    <string name="phone_wifi_signal">Signal strength</string>
+    <string name="phone_wifi_frequency">Frequency</string>
+    <string name="phone_wifi_link_speed">Link speed</string>
+    <string name="phone_screen">Screen</string>
+    <string name="phone_screen_brightness">Screen brightness</string>
+    <string name="phone_screen_brightness_detail">The brightness level set in Android.</string>
+    <string name="phone_brightness_auto">Adaptive brightness</string>
+    <string name="phone_screen_timeout">Screen timeout</string>
+    <string name="phone_rotation_auto">Auto-rotate screen</string>
+    <string name="phone_sound">Sound</string>
+    <string name="phone_volume_media">Media volume</string>
+    <string name="phone_volume_alarm">Alarm volume</string>
+    <string name="phone_volume_notification">Notification volume</string>
+    <string name="phone_volume_ring">Ringtone volume</string>
+    <string name="phone_volume_call">Call volume</string>
+    <string name="phone_volume_system">System volume</string>
+    <string name="phone_ringer_mode">Ringer mode</string>
+    <string name="phone_music_active">Music active</string>
+    <string name="phone_power">Power</string>
+    <string name="phone_battery_state">Battery state</string>
+    <string name="phone_charger_type">Charger type</string>
+    <string name="phone_battery_temperature">Battery temperature</string>
+    <string name="phone_power_save">Power saver</string>
+</resources>

@@ -24,8 +24,8 @@ android {
         }
         create("personal") {
             dimension = "product"
-            versionCode = 22
-            versionName = "0.1.0-internal.7"
+            versionCode = 23
+            versionName = "0.1.0-internal.8"
         }
         create("kiosk") {
             dimension = "product"

@@ -38,6 +38,7 @@ class Configuration(
     pending: Set<ManagedGrant> = emptySet(),
     manageApps: Boolean = false,
     localApps: Boolean = false,
+    phoneSensors: Set<String> = emptySet(),
 ) {
     fun copy(
         dashboard: Dashboard = this.dashboard,
@@ -60,6 +61,7 @@ class Configuration(
         remoteReboot: Boolean = this.remoteReboot,
         pending: Set<ManagedGrant> = this.pending,
         manageApps: Boolean = this.manageApps,
+        phoneSensors: Set<String> = this.phoneSensors,
     ): Configuration {
         val sameHome = this.display.kiosk == display.kiosk && installId == this.installId &&
             dashboard.origin == this.dashboard.origin
@@ -78,7 +80,8 @@ class Configuration(
             if (sameRoute && remote == this.remote && dashboard.url == this.dashboard.url) pending else emptySet(),
             manageApps && sameRoute && remote == this.remote,
             // Only the app management switch can extend a grant to an already approved LAN.
-            localApps || (!this.manageApps && manageApps && this.localAccess))
+            localApps || (!this.manageApps && manageApps && this.localAccess),
+            if (sameHome) phoneSensors else emptySet())
     }
 
     val needsSecurityChoice get() = dashboard.usesHttp && !HomeNetwork.hasSecurityChoice(network) && linkOrigin(remote) == null
@@ -87,6 +90,9 @@ class Configuration(
     val canEditConnection get() = dashboard.usesHttp || remote != null || canEditInternal
     val httpOnly get() = dashboard.usesHttp && linkOrigin(remote) == null
     val registered get() = !installId.isNullOrBlank() && !credential.isNullOrBlank()
+    // Keep choices when sharing is paused. Only the registered personal app can use them.
+    val phoneSensors: Set<String> = if (!Product.kiosk && !display.kiosk && registered && phoneSensors.isNotEmpty())
+        phoneSensors.intersect(PhoneSensorChoices.keys) else emptySet()
     val localHttp get() = (if (dashboard.usesHttp) dashboard else internalUrl(internalOrigin))
         ?.takeIf { it.local && it.usesHttp }
     // An independent grant for this registration, HTTP origin and home rule. A dashboard
@@ -231,7 +237,7 @@ class SettingsStore(context: Context) {
             if (waiting == null || id == null) emptySet()
             else ManagedGrant.entries.filterTo(mutableSetOf()) { it.name in waiting },
             id != null && prefs.getBoolean("manageApps", false) && ManagedDevice(app).isOwner(),
-            prefs.getBoolean("localApps", false))
+            prefs.getBoolean("localApps", false), prefs.getStringSet("phoneSensors", null).orEmpty())
     }
 
     internal fun revoked(id: String) = prefs.getBoolean("removed:$id", false)
@@ -272,6 +278,8 @@ class SettingsStore(context: Context) {
             remove("webhook")
             putString("installId", config.installId?.takeUnless(::revoked))
             putBoolean("reports", config.reports)
+            if (config.phoneSensors.isEmpty()) remove("phoneSensors")
+            else putStringSet("phoneSensors", config.phoneSensors)
             putBoolean("commands", config.commands)
             putBoolean("remoteDisplay", config.remoteDisplay)
             putBoolean("remoteAudio", config.remoteAudio)

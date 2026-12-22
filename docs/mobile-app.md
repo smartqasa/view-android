@@ -20,6 +20,19 @@ To disconnect a device, remove its entry in the SmartQasa View integration. It w
 
 ## Diagnostic entities
 
+In personal **View**, open **Settings → Status and location → Phone sensors** after registering the phone. On a home running SmartQasa View 0.4.3 or later, choose individual readings for this registration. All 21 additional choices start off. You can edit the list while **Share with this home** is off. Sharing resumes only when you turn it on.
+
+| Group | Choices |
+| --- | --- |
+| Wi-Fi | Enabled, active connection, signal strength, frequency, link speed |
+| Screen | Android brightness setting, adaptive brightness, timeout, auto-rotate |
+| Sound | Media, alarm, notification, ringtone, call and system volumes, ringer mode, music active |
+| Power | Battery state, charger type, battery temperature, power saver |
+
+These sensors report while View is open. Wi-Fi readings exclude network names and addresses. Sound readings exclude audio and media titles. Android may omit a reading when a device lacks the hardware or an active Wi-Fi connection. The extra sensors use existing Android permissions. No background sampling or remote phone controls are added.
+
+Home Assistant shows the last shared values and their **Reported at** time. **Last check-in** shows the last phone status sample. The push connection can stay online without refreshing that time. Turning off a sensor or pausing sharing clears its reading when the withdrawal reaches the home. The home's history policy still applies. An older home continues to receive its usual status fields only.
+
 Device status is optional. Review **Share device status with this home** at setup or change the sharing switch in View settings. While the dashboard is active, the app reports changes and refreshes status about every four minutes. This includes app version, battery and charging state where available, screen activity, display mode and last check-in. Enabled Kiosk features can add display and audio values, administration permissions and managed update progress. The server can retain unavailable entities so automations keep their IDs.
 
 With sharing enabled, compatible homes can keep showing the last battery percentage while View is in the background or offline. It is a last reading, not a live measurement. A background notification connection withdraws interactive status without reading the battery. When the server offers `retain_battery`, the first such report marks that one reading for retention. Turning off sharing withdraws the reading as well, once the app can reach the home. Older clients or servers can still clear it on backgrounding.

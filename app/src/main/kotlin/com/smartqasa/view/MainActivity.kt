@@ -524,6 +524,8 @@ class MainActivity : AppCompatActivity() {
             previous.remoteDisplay != updated.remoteDisplay || previous.manageApps != updated.manageApps ||
             previous.remoteUpdates != updated.remoteUpdates || previous.remoteReboot != updated.remoteReboot) {
             if (web != null) startClient() else AlertService.sync(this, updated)
+        } else if (updated.reports && previous.phoneSensors != updated.phoneSensors) {
+            client.refreshStatus()
         }
     }
 

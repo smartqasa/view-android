@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.BatteryManager
 import android.os.PowerManager
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.Product
 import com.smartqasa.view.kiosk.Levels
 import com.smartqasa.view.kiosk.Sound
 import com.smartqasa.view.BuildConfig
@@ -23,6 +24,7 @@ internal data class Status(
     val maintenance: Boolean = false,
     val protection: Boolean? = null,
     val remoteProtection: Boolean = false,
+    val phoneSensors: Map<String, Any?>? = null,
 ) {
     data class DisplayReport(val brightness: Int, val awake: Boolean,
         val recovery: Boolean, val state: String)
@@ -32,8 +34,15 @@ internal data class Status(
         battery?.takeIf { it in 0..100 }?.let { put("battery_level", it) }
         charging?.let { put("charging", it) }
         put("interactive", interactive)
-        put("dashboard_capture", kiosk && capture)
-        put("view_remote_maintenance", kiosk && maintenance)
+        if (!kiosk && phoneSensors != null) {
+            // Empty means this phone supports the picker with no optional readings selected.
+            put("phone_sensors", JSONObject().apply {
+                for ((key, value) in phoneSensors) put(key, value ?: JSONObject.NULL)
+            })
+        } else {
+            put("dashboard_capture", kiosk && capture)
+            put("view_remote_maintenance", kiosk && maintenance)
+        }
         installed?.let { put("view_installed", it) }
         if (!kiosk) return@apply
         protection?.let {
@@ -58,7 +67,8 @@ internal data class Status(
     }
 
     companion object {
-        fun read(context: Context, saved: Configuration, content: String): Status {
+        fun read(context: Context, saved: Configuration, content: String,
+            supportsPhoneSensors: Boolean = false): Status {
             val battery = context.getSystemService(BatteryManager::class.java)
             val level = runCatching { battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) }
                 .getOrNull()?.takeIf { it in 0..100 }
@@ -70,10 +80,16 @@ internal data class Status(
             }.toMap() else emptyMap()
             val screen = if (mode.kiosk && saved.remoteDisplay) DisplayReport(mode.brightness,
                 mode.keepAwake, prefs.getBoolean("recovery", false), content) else null
+            val phone = if (supportsPhoneSensors && saved.reports && saved.registered &&
+                !Product.kiosk && !mode.kiosk) {
+                val readings = PhoneSensors.read(context, saved.phoneSensors)
+                saved.phoneSensors.associateWith { readings[it] }
+            } else null
             return Status(level, level?.let { runCatching { battery.isCharging }.getOrNull() },
                 context.getSystemService(PowerManager::class.java).isInteractive, mode.kiosk, audio, screen,
                 Distribution.report(context, saved),
-                BuildConfig.VERSION_NAME, saved.capture, saved.commands && saved.deliveryEnabled)
+                BuildConfig.VERSION_NAME, saved.capture, saved.commands && saved.deliveryEnabled,
+                phoneSensors = phone)
         }
     }
 }

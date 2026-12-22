@@ -20,6 +20,7 @@ import com.smartqasa.view.mobile.BackgroundPermissions
 import com.smartqasa.view.mobile.DevicePermissions
 import com.smartqasa.view.mobile.PERMISSION_INTERVAL
 import com.smartqasa.view.mobile.ManagedDevice
+import com.smartqasa.view.mobile.PushChannel
 import com.smartqasa.view.mobile.Status
 import com.smartqasa.view.mobile.wantsDelivery
 import mockwebserver3.MockResponse
@@ -158,6 +159,34 @@ class ViewProtocolTest {
             assertEquals(sub && grant, protocol.offered("managed_apks"))
             assertFalse(protocol.offered("managed_app_removal"))
             assertFalse(wire.sent.any { it.has("apps") || it.has("url") })
+        }
+    }
+
+    @Test fun personalStatusIsOptInPerSensorAndOnlyOnCompatibleSubscriptions() = runBlocking {
+        val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair())
+        for (supported in listOf(true, false)) {
+            val features = JSONArray().put("device_permissions").put("retain_battery")
+            if (supported) features.put("phone_sensors_v1")
+            val wire = OpenWire(key.id, features)
+            val protocol = ViewProtocol(wire)
+            protocol.open(key, subscribe = true)
+            val push = PushChannel(protocol)
+            assertEquals(supported, push.supportsPhoneSensors)
+            assertFalse(wire.sent.any { it.has("phone_sensors") || it.has("retain_phone_sensors") })
+            val selected = setOf("phone_power_save", "phone_wifi_signal")
+            val grants = DevicePermissions(finder = true)
+            val background = BackgroundPermissions(true)
+            val keep = selected.takeIf { push.supportsPhoneSensors }
+            val first = checkNotNull(background.fields(grants, true, 1, keep))
+            assertEquals(supported, first.has("retain_phone_sensors"))
+            if (supported) assertEquals(selected.sorted(), first.getJSONArray("retain_phone_sensors")
+                .let { list -> (0 until list.length()).map { list.getString(it) } })
+            assertTrue(first.isNull("status"))
+            val withdraw = checkNotNull(background.fields(grants, false, 2, keep))
+            assertEquals(setOf("permissions", "status"), withdraw.keys().asSequence().toSet())
+            assertTrue(withdraw.isNull("status"))
         }
     }
 

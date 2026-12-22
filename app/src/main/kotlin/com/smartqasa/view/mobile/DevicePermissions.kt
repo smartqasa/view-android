@@ -4,7 +4,9 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.Product
 import kotlinx.coroutines.delay
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal const val PERMISSION_INTERVAL = 240_000L
@@ -35,7 +37,8 @@ internal class BackgroundPermissions(private val retention: Boolean) {
     private var next = 0L
     private var sharing = false
 
-    fun fields(current: DevicePermissions, reports: Boolean, now: Long): JSONObject? {
+    fun fields(current: DevicePermissions, reports: Boolean, now: Long,
+        phoneSensors: Set<String>? = null): JSONObject? {
         val grants = current.copy(reboot = false)
         val withdraw = sharing && !reports
         sharing = reports
@@ -43,7 +46,11 @@ internal class BackgroundPermissions(private val retention: Boolean) {
         val fields = JSONObject().put("permissions", grants.fields())
         if (last == null || withdraw) {
             fields.put("status", JSONObject.NULL)
-            if (retention && reports) fields.put("retain_battery", true)
+            if (retention && reports) {
+                fields.put("retain_battery", true)
+                // Keys only. A change made offline must be able to revoke a previous selection.
+                if (phoneSensors != null) fields.put("retain_phone_sensors", JSONArray(phoneSensors.sorted()))
+            }
         }
         last = grants
         next = now + PERMISSION_INTERVAL
@@ -56,7 +63,9 @@ internal suspend fun PushChannel.backgroundPermissions(context: Context, current
     while (true) {
         val home = current()
         val grants = DevicePermissions.read(context, home, foreground = false, service = true)
-        background.fields(grants, home.reports, SystemClock.elapsedRealtime())?.let { report(it) }
+        val selected = if (supportsPhoneSensors && !Product.kiosk && !home.display.kiosk)
+            home.phoneSensors else null
+        background.fields(grants, home.reports, SystemClock.elapsedRealtime(), selected)?.let { report(it) }
         delay(10_000)
     }
 }

@@ -28,6 +28,26 @@ class LocalDeliveryTest {
     private fun event(message: String) = JSONObject().put("message", message)
         .put("kind", if (message == "hello") "notification" else "command")
 
+    @Test fun onlySelectedPhoneReadingsAppearInOptionalForegroundStatus() {
+        val selected = setOf("phone_wifi_signal", "phone_power_save")
+        val saved = Configuration(external, DisplayMode(), "session", installId = "hook",
+            reports = true, phoneSensors = selected)
+        fun fields(home: Configuration, compatible: Boolean = true) =
+            Status.read(app, home, "Dashboard", compatible).fields()
+        assertFalse(fields(saved, false).has("phone_sensors"))
+        assertFalse(fields(saved.copy(reports = false)).has("phone_sensors"))
+        assertFalse(fields(saved.copy(installId = null)).has("phone_sensors"))
+        assertFalse(fields(old.copy(reports = true, phoneSensors = selected)).has("phone_sensors"))
+        val status = fields(saved)
+        assertEquals(!Product.kiosk, status.has("phone_sensors"))
+        if (!Product.kiosk) {
+            assertEquals(selected, status.getJSONObject("phone_sensors").keys().asSequence().toSet())
+            assertFalse(status.has("dashboard_capture") || status.has("view_remote_maintenance"))
+            assertFalse(status.has("brightness") || status.has("volume_media"))
+            assertEquals(0, fields(saved.copy(phoneSensors = emptySet())).getJSONObject("phone_sensors").length())
+        }
+    }
+
     @Test fun legacyAndUnrestrictedConnectionsNeverAuthorizeLocalCommandsOrBackgroundAlerts() {
         val store = SettingsStore(app)
         store.save(old)

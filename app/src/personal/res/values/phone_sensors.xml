@@ -1,0 +1,3 @@
+<resources>
+    <string name="report_detail">While the dashboard is open, View can share battery level, charging, screen activity, display mode, check-in time and the installed app version. In Phone sensors, choose additional Wi-Fi, screen, sound and power readings. Each starts off. Home Assistant can show the last reported values after you leave. Reports contain no images or Wi-Fi names. Location is a separate choice.\n\nEven with sharing off, compatible homes receive the installed app version when View reconnects. Find my phone can still work.</string>
+</resources>
