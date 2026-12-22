@@ -3,7 +3,6 @@ package com.smartqasa.view.connection
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import com.smartqasa.view.Configuration
-import com.smartqasa.view.Product
 import com.smartqasa.view.R
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.browser.Problem
@@ -33,11 +32,12 @@ internal class AddressEditor(
     private val edit = checkNotNull(draft.external)
     private val store = SettingsStore(routes.app)
 
-    init { check(saved.registered && !Product.kiosk && !saved.display.kiosk) }
+    init { check(saved.canEditServer) }
 
     private fun text(label: Int) = activity.getString(label)
-    private fun current() = store.read()?.sameDelivery(saved) == true
+    private fun current() = draft.external === edit && store.read()?.sameDelivery(saved) == true
     private fun apply(step: Step, change: () -> Configuration) {
+        if (draft.external !== edit || draft.step != step) return
         if (!current()) return draft.fail(Problem.NETWORK, step)
         draft.run(step, { change() }) { updated ->
             if (!current()) return@run draft.fail(Problem.NETWORK, step)
@@ -47,6 +47,7 @@ internal class AddressEditor(
     }
 
     private fun discover() {
+        if (draft.external !== edit || draft.step != Step.EXTERNAL) return
         draft.run(Step.EXTERNAL, { saved.findHomeLink(routes) }) { origin ->
             if (!current()) return@run draft.fail(Problem.NETWORK, Step.EXTERNAL)
             edit.failed = origin == null
@@ -63,6 +64,7 @@ internal class AddressEditor(
         copy(text(if (automatic) R.string.external_hint else R.string.external_only_hint))
         checkOption(R.id.useCloud, text(R.string.external_switch), edit.useCloud)
             .setOnCheckedChangeListener { _, checked ->
+                if (draft.external !== edit || draft.step != Step.EXTERNAL) return@setOnCheckedChangeListener
                 if (checked && edit.cloud == null) discover() else {
                     edit.useCloud = checked
                     edit.failed = false
@@ -121,6 +123,7 @@ internal class AddressEditor(
         caution.isVisible = draft.internalText.trim().startsWith("http://", true)
         if (rule == null) copy(text(R.string.local_address_rule))
         action(R.id.saveAddress, if (rule == null) R.string.choose_home_network else R.string.save_changes, true) {
+            if (draft.external !== edit || draft.step != Step.INTERNAL) return@action
             val candidate = saved.localReplacement(draft.internalText)
             if (candidate == null) {
                 field.error = text(R.string.invalid_internal)

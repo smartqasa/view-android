@@ -6,6 +6,7 @@
     <item type="id" name="removeRemote" />
     <item type="id" name="saveAddress" />
     <string name="server_settings">Server settings</string>
+    <string name="server_summary">Edit your home network, internal URL and external URL.</string>
     <string name="home_network_label">Home network</string>
     <string name="address_not_set">Not set</string>
     <string name="change_home_detail">Set up another Home Assistant server</string>

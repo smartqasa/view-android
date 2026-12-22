@@ -56,9 +56,9 @@ internal class HomeRoutes(
         if (site.local && !app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
     }
 
-    fun checkLookup(saved: Configuration) {
+    fun checkLookup(saved: Configuration, site: Dashboard) {
         if (!saved.canFindInternal || currentFor(saved.network) != saved.network) throw ConnectionFailure(Problem.NETWORK)
-        if (saved.dashboard.local && !app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
+        if (site.local && !app.canReachLocalHomes()) throw ConnectionFailure(Problem.PERMISSION)
     }
 
     fun resolve(saved: Configuration?, push: Boolean = false): Dashboard? {

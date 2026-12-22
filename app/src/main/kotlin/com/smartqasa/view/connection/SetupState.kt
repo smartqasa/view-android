@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class Step {
-    WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, DASHBOARD, NAME, LOCAL, SECURITY, LINK, NETWORK,
+    WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, DASHBOARD, NAME, LOCAL, SECURITY, NETWORK,
     LOCATION, BACKGROUND, ADDRESSES, CONFIRM_LOCAL, EXTERNAL, INTERNAL, DONE
 }
 
@@ -105,7 +105,6 @@ internal class SetupState : ViewModel() {
             locationOnly -> Step.LOCATION
             networkOnly && site?.usesHttp == true -> Step.SECURITY
             editingAddresses -> Step.ADDRESSES
-            networkOnly && remote != null -> Step.LINK
             networkOnly -> Step.NETWORK
             signInAgain -> Step.LOGIN
             else -> Step.WELCOME
@@ -181,7 +180,7 @@ internal class SetupState : ViewModel() {
                 go(Step.DONE)
             }
             site?.usesHttp == true -> go(Step.SECURITY)
-            auto && remote != null && mode?.kiosk == false && !Product.kiosk -> go(Step.NETWORK)
+            auto && remote != null -> go(Step.NETWORK)
             else -> finish(null, remote.takeIf { auto })
         }
     }

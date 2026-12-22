@@ -38,7 +38,9 @@ class LocalAddressTest {
         val restored = local.forInternalAddress(null)
         assertEquals("fixture-refresh", restored.openCredential())
         assertEquals("fixture-registration", restored.installId)
-        assertEquals(external.url, restored.route(wifi)?.url)
+        // Removing just the internal URL keeps the chosen external override on every network.
+        assertEquals(link + external.path, restored.route(wifi)?.url)
+        assertEquals(link + external.path, restored.route(null)?.url)
     }
 
     @Test fun oneHttpsOriginIsEnoughToAddAndReplaceTheInternalUrl() {

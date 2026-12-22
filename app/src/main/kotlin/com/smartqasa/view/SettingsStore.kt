@@ -44,10 +44,10 @@ class Configuration(
     previousExternal: String? = null,
 ) {
     private val personal = !Product.kiosk && !display.kiosk
-    val remote = if (personal) externalOrigin(remote) else linkOrigin(remote)
-    val alwaysRemote = personal && this.remote != null && alwaysRemote
+    val remote = externalOrigin(remote)
+    val alwaysRemote = this.remote != null && alwaysRemote
     // A text field suggestion only. Routing never consults an inactive address.
-    val previousExternal = if (personal && linkOrigin(this.remote) != null && !installId.isNullOrBlank())
+    val previousExternal = if (linkOrigin(this.remote) != null && !installId.isNullOrBlank())
         externalOrigin(previousExternal)?.takeIf { linkOrigin(it) == null } else null
 
     fun copy(
@@ -81,7 +81,7 @@ class Configuration(
         val sameRegistration = sameHome && display.kiosk
         val sameRoute = sameHome && credential == this.credential && network == this.network &&
             internalOrigin == this.internalOrigin
-        val changedHome = personal && this.dashboard.origin != dashboard.origin
+        val changedHome = this.dashboard.origin != dashboard.origin
         val activeRemote = if (changedHome) null else remote
         val activeInternal = if (changedHome) null else internalOrigin
         return Configuration(dashboard, display, credential, network, activeRemote, installId, reports,
@@ -105,9 +105,10 @@ class Configuration(
 
     val canEditInternal get() = !dashboard.usesHttp && !credential.isNullOrBlank() && !installId.isNullOrBlank()
     val canEditConnection get() = dashboard.usesHttp || remote != null || canEditInternal
-    // A phone enrolled over HTTP keeps that origin as its registration identity.
+    val canEditServer get() = registered && display.kiosk == Product.kiosk
+    // A device enrolled over HTTP keeps that origin as its registration identity.
     // Once edited it must never be used as a fallback address or LAN grant.
-    private val localOverride = personal && dashboard.usesHttp && internalOrigin != null
+    private val localOverride = dashboard.usesHttp && internalOrigin != null
     private val localSite = if (dashboard.usesHttp && !localOverride) dashboard else internalUrl(internalOrigin)
     val httpOnly get() = dashboard.usesHttp && remote == null && localSite?.usesHttp != false
     val registered get() = !installId.isNullOrBlank() && !credential.isNullOrBlank()
@@ -169,9 +170,9 @@ class Configuration(
 
     fun route(current: String?): Dashboard? {
         val atHome = HomeNetwork.trusted(network) && network == current
-        // Personal View switches before connecting. An unrestricted HTTP dashboard rule
+        // Decide before connecting. An unrestricted HTTP dashboard rule
         // cannot identify the home network. Never retry a failed external request over HTTP.
-        if (personal && remote != null && (alwaysRemote || !atHome || !dashboard.local && internalOrigin == null)) {
+        if (remote != null && (alwaysRemote || !atHome || !dashboard.local && internalOrigin == null)) {
             return Dashboard.forSetup(remote + dashboard.path)
         }
         if (localOverride) {
@@ -207,7 +208,7 @@ class Configuration(
     /** Select the app route before connecting. A TLS failure never makes HTTP eligible. */
     fun appRoute(current: String?, legacyServer: Boolean = false): Dashboard? = when {
         !manageApps -> null
-        localApps && network == current && !legacyServer -> localHttp
+        !alwaysRemote && localApps && network == current && !legacyServer -> localHttp
         else -> controlRoute(current)
     }
 

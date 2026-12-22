@@ -148,11 +148,16 @@ class TrustedNetworkTest {
             internalOrigin = local.origin)
         runBlocking {
             val next = linked.internalAddress(routes) { session ->
-                assertEquals(external.origin, session.site.origin)
+                assertEquals(link, session.site.origin)
                 JSONObject().put("internal", "http://10.0.0.4").put("external", "https://elsewhere.example")
             }
             assertEquals("http://10.0.0.4", next.origin)
             assertEquals(link, linked.route(null)?.origin)
+            val override = "https://new.example.org:8443"
+            linked.copy(remote = override).internalAddress(routes) {
+                assertEquals(override, it.site.origin)
+                urls
+            }
             val cloudLogin = Configuration(checkNotNull(Dashboard.forSetup(link)), DisplayMode(),
                 "sealed", home, installId = "hook")
             assertEquals(local.origin, cloudLogin.internalAddress(routes) {
@@ -495,8 +500,57 @@ class TrustedNetworkTest {
         assertEquals(local, routes.resolve(saved))
         assertNull(routes.resolve(saved, push = true))
         val linked = Configuration(local, DisplayMode(), network = HomeNetwork.LESS_SECURE, remote = link)
-        assertEquals(if (Product.kiosk) local.url else link + local.path, routes.resolve(linked)?.url)
+        assertEquals(link + local.path, routes.resolve(linked)?.url)
         assertEquals(link, routes.resolve(linked, push = true)?.origin)
+    }
+
+    @Test fun choosingHomeNetworkFromServerSettingsKeepsTheDeviceAndUsesThePrivateIpOnlyAtHome() {
+        wifi("New home")
+        val display = DisplayMode(kiosk = Product.kiosk, keepAwake = false, brightness = 36)
+        val address = "http://192.168.1.50:8123"
+        val saved = Configuration(external, display, "sealed", home, link, "fixture", reports = true,
+            internalOrigin = address, localAccess = true)
+        store.save(saved)
+        val screen = launch()
+        if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
+        chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.homeNetwork)
+        assertEquals(Step.NETWORK, screen.draft.step)
+        assertEquals("New home", screen.findViewById<EditText>(R.id.wifiName).text.toString())
+        assertEquals(home, store.read()?.network)
+        screen.tap(R.id.homeWifi)
+        val updated = assertNotNull(store.read())
+        assertNull(screen.draft.step)
+        val selected = checkNotNull(HomeNetwork.wifi("New home"))
+        assertEquals(selected, updated.network)
+        assertEquals(address + external.path, updated.route(selected)?.url)
+        assertEquals(link + external.path, updated.route(home)?.url)
+        assertEquals(link + external.path, updated.route(null)?.url)
+        assertFalse(updated.localAccess)
+        assertEquals(saved.installId, updated.installId)
+        assertEquals(saved.credential, updated.credential)
+        assertEquals(saved.display, updated.display)
+        assertEquals(saved.reports, updated.reports)
+        if (Product.kiosk) assertTrue(screen.testPin(enroll = false).check("4792", 10))
+    }
+
+    @Test fun enteringPrivateIpWithoutAHomeRuleReturnsToTheSameDraftBeforeSaving() {
+        wifi("Home")
+        val saved = registeredHome(kiosk = Product.kiosk).copy(network = null)
+        store.save(saved)
+        val screen = launch()
+        if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
+        chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.editInternal)
+        val address = "http://192.168.1.50:8123"
+        screen.findViewById<EditText>(R.id.internalUrl).setText(address)
+        screen.tap(R.id.saveAddress)
+        assertEquals(Step.NETWORK, screen.draft.step)
+        screen.tap(R.id.homeWifi)
+        assertEquals(Step.INTERNAL, screen.draft.step)
+        assertEquals(home, screen.draft.homeRule)
+        assertEquals(address, screen.findViewById<EditText>(R.id.internalUrl).text.toString())
+        assertTrue(saved.sameDelivery(checkNotNull(store.read())))
+        screen.tap(R.id.back)
+        assertTrue(saved.sameDelivery(checkNotNull(store.read())))
     }
 
     @Test fun updateOfLegacyNetworkKeepsSealedSecretsRegistrationAndOptOut() {

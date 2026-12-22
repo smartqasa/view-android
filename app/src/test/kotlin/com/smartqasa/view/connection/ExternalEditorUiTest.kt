@@ -1,7 +1,10 @@
 package com.smartqasa.view.connection
 
 import android.Manifest
+import android.app.ActivityManager
+import android.content.Intent
 import android.net.ConnectivityManager
+import android.os.Build
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -13,6 +16,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.google.android.material.textfield.TextInputLayout
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.MainActivity
+import com.smartqasa.view.Product
 import com.smartqasa.view.R
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.browser.Problem
@@ -20,7 +24,13 @@ import com.smartqasa.view.chooseSetting
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
+import com.smartqasa.view.kiosk.SETTINGS_TIMEOUT_MS
 import com.smartqasa.view.openPhoneDrawer
+import com.smartqasa.view.settingsPage
+import com.smartqasa.view.submitPin
+import com.smartqasa.view.testPin
+import com.smartqasa.view.unlockSettings
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -33,6 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
@@ -44,7 +55,8 @@ class ExternalEditorUiTest {
     private val custom = "https://home.example.org:8443"
     private val cloud = "https://example.ui.nabu.casa"
     private val wifi = checkNotNull(HomeNetwork.wifi("Home"))
-    private val home = Configuration(local, DisplayMode(), "sealed", wifi, installId = "fixture",
+    private val display = DisplayMode(kiosk = Product.kiosk, keepAwake = false, brightness = 47)
+    private val home = Configuration(local, display, "sealed", wifi, installId = "fixture",
         reports = true, phoneSensors = setOf("phone_wifi_signal"))
 
     private val MainActivity.draft get() = ViewModelProvider(this)[SetupState::class.java]
@@ -58,7 +70,7 @@ class ExternalEditorUiTest {
         shadowOf(manager).setActiveNetworkInfo(null)
         store.save(saved)
         val screen = controller.setup().get()
-        screen.openPhoneDrawer()
+        if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
         chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.editExternal)
         assertEquals(Step.EXTERNAL, screen.draft.step)
         assertEquals(screen.getString(R.string.external_title), screen.findViewById<TextView>(R.id.heading).text)
@@ -98,10 +110,14 @@ class ExternalEditorUiTest {
         assertTrue(changed.alwaysRemote)
         assertEquals(custom + local.path, changed.route(wifi)?.url)
         assertEquals(saved.installId, changed.installId)
+        assertEquals(saved.display, changed.display)
+        assertEquals(saved.dashboard.url, changed.dashboard.url)
+        assertEquals(saved.network, changed.network)
+        if (Product.kiosk) assertTrue(screen.testPin(enroll = false).check("4792", 10))
         assertEquals(saved.phoneSensors, changed.phoneSensors)
     }
 
-    @Test fun togglingCloudKeepsUnsavedTextAcrossRecreationAndBackDiscardsIt() {
+    @Test fun cloudTogglePreservesDraftAcrossPageChangesAndPhoneRecreationUntilBack() {
         val saved = home.copy(remote = cloud, previousExternal = custom)
         val controller = editor(saved)
         val screen = controller.get()
@@ -116,7 +132,8 @@ class ExternalEditorUiTest {
         screen.tap(R.id.alwaysLink)
         screen.tap(R.id.useCloud)
         assertTrue(screen.shows(cloud))
-        val restored = controller.recreate().get()
+        // Leaving an unlocked tablet session should discard drafts and require the PIN again.
+        val restored = if (Product.kiosk) screen else controller.recreate().get()
         assertTrue(restored.checked(R.id.useCloud))
         assertTrue(restored.checked(R.id.alwaysLink))
         restored.tap(R.id.useCloud)
@@ -146,7 +163,7 @@ class ExternalEditorUiTest {
 
     @Test fun anExternalOnlyLoginHasNoRoutingToggleAndKeepsTheOriginalServer() {
         val primary = checkNotNull(Dashboard.forSetup(custom + local.path))
-        val saved = Configuration(primary, DisplayMode(), "sealed", installId = "fixture")
+        val saved = Configuration(primary, display, "sealed", installId = "fixture")
         val screen = editor(saved).get()
         assertTrue(screen.shows(screen.getString(R.string.external_only_hint)))
         assertEquals(custom, screen.field.text.toString())
@@ -161,13 +178,24 @@ class ExternalEditorUiTest {
 
     @Test @Config(sdk = [31, 37])
     fun awayFromTheTrustedNetworkOpensRecoveryWithNoRegistrationOrPermissionChanges() {
+        if (Build.VERSION.SDK_INT < 33)
+            shadowOf(app).grantPermissions(app.packageName + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         assertNotNull(manager.activeNetwork)
         store.save(home)
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         assertEquals(View.VISIBLE, screen.findViewById<View>(R.id.awayConnection).visibility)
         assertEquals(screen.getString(R.string.external_recovery), screen.findViewById<TextView>(R.id.problemDetail).text)
+        if (Product.kiosk) screen.testPin()
         screen.tap(R.id.awayConnection)
+        if (Product.kiosk) {
+            assertNull(screen.draft.step)
+            assertNotNull(ShadowDialog.getLatestDialog().findViewById<View>(R.id.kiosk_pin))
+            submitPin("1111")
+            assertNull(screen.draft.step)
+            assertTrue(home.sameDelivery(checkNotNull(store.read())))
+            submitPin()
+        }
         assertEquals(Step.EXTERNAL, screen.draft.step)
         assertEquals("", screen.field.text.toString())
         screen.field.setText(custom)
@@ -187,5 +215,61 @@ class ExternalEditorUiTest {
         assertEquals(Step.ERROR, screen.draft.step)
         assertEquals(Problem.NETWORK, screen.draft.failure)
         assertTrue(replacement.sameDelivery(checkNotNull(store.read())))
+    }
+
+    @Test fun idleTabletAddressEditExpiresWithoutSavingOrReopeningUnlockedSettings() {
+        if (!Product.kiosk) return
+        val screen = editor(home).get()
+        screen.field.setText(custom)
+        val main = shadowOf(Looper.getMainLooper())
+        main.idleFor(SETTINGS_TIMEOUT_MS - 5_000, TimeUnit.MILLISECONDS)
+        screen.onUserInteraction()
+        main.idleFor(10_000, TimeUnit.MILLISECONDS)
+        assertEquals(Step.EXTERNAL, screen.draft.step)
+        main.idleFor(SETTINGS_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        assertNull(screen.draft.step)
+        assertNull(store.read()?.remote)
+        screen.controls()
+        assertNotNull(ShadowDialog.getLatestDialog().findViewById<View>(R.id.kiosk_pin))
+    }
+
+    @Test fun serverSettingsRespectLockTaskAndHomeRelocksTheTabletBeforeALateSave() {
+        shadowOf(manager).setActiveNetworkInfo(null)
+        val saved = home.copy(remote = cloud)
+        store.save(saved)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val screen = controller.get()
+        val tasks = screen.getSystemService(ActivityManager::class.java)
+        if (Product.kiosk) {
+            shadowOf(tasks).setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_LOCKED)
+            screen.unlockSettings()
+        } else screen.openPhoneDrawer()
+        chooseSetting(R.id.openSettings, R.id.dashboardSettings)
+        val page = settingsPage()
+        for (id in listOf(R.id.homeNetwork, R.id.editInternal, R.id.editExternal)) {
+            assertTrue(assertNotNull(page.findViewById<View>(id)).isEnabled)
+        }
+        for (id in listOf(R.id.changeServer, R.id.dashboardPath)) {
+            assertEquals(!Product.kiosk, page.findViewById<View>(id)?.isEnabled == true)
+        }
+        chooseSetting(R.id.editExternal)
+        assertEquals(Step.EXTERNAL, screen.draft.step)
+        screen.tap(R.id.alwaysLink)
+        val save = screen.findViewById<View>(R.id.saveAddress)
+        if (Product.kiosk) {
+            controller.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        } else screen.tap(R.id.back)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(screen.draft.step)
+        save.performClick()
+        assertNull(screen.draft.step)
+        assertTrue(saved.sameDelivery(checkNotNull(store.read())))
+        if (Product.kiosk) {
+            assertEquals(ActivityManager.LOCK_TASK_MODE_LOCKED, tasks.lockTaskModeState)
+            screen.controls()
+            assertNotNull(ShadowDialog.getLatestDialog().findViewById<View>(R.id.kiosk_pin))
+            assertTrue(screen.testPin(enroll = false).enabled)
+        }
+        controller.pause().stop().destroy()
     }
 }

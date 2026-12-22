@@ -34,9 +34,11 @@ internal class Session private constructor(val config: Configuration, val site: 
                 else routes.check(config, site, push = !config.foregroundTextOnly)
             }
 
-        /** Lookup stays on the original signed-in HTTPS server even when replacing an internal URL. */
-        fun forLookup(routes: HomeRoutes, config: Configuration) =
-            Session(config, config.dashboard) { routes.checkLookup(config) }
+        /** Ask the selected HTTPS server, never a superseded address or a proposed internal URL. */
+        fun forLookup(routes: HomeRoutes, config: Configuration): Session {
+            val site = config.remote?.let { requireNotNull(Dashboard.forSetup(it)) } ?: config.dashboard
+            return Session(config, site) { routes.checkLookup(config, site) }
+        }
     }
 
     val api = HomeAssistant(site, ::checkRoute)

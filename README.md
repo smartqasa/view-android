@@ -15,14 +15,16 @@ SmartQasa’s three Android apps open your Home Assistant dashboard, including S
 7. For HTTP, choose a [connection security level](#local-http). **Most secure** asks for your home network. Check or edit the suggested Wi-Fi name and tap **Next**. HTTPS skips these screens.
 8. **Home notifications** and **Find my phone** start selected during first registration. Clear either to decline. Android may ask for notification permission when the dashboard opens. You can change these choices later in **View settings → Settings → Notifications**.
 
-The next launch opens the saved dashboard. Use **View settings → Settings → Dashboard settings → Dashboard path** to choose a different route. Use **Connect to another address** for a new server or a changed remote URL. View keeps one active home.
+On a registered device, open **View settings → Settings → Server settings** to change **Home network**, **Internal URL** or **External URL** for the same home. Choose **Connect via Cloud** for Home Assistant Link or turn it off and enter an HTTPS address. **Use remote access everywhere** keeps the external connection even at home. If you see **Home network required**, tap **External URL** to connect from away. Tablet settings use your existing PIN.
+
+Use **Dashboard path** to change the page that opens. With a dashboard-only connection look under **Dashboard settings**. Use **Connect to another address** to replace the home.
 
 ### Local HTTP
 
 Prefer HTTPS. An address without a scheme uses HTTPS. For local HTTP, enter the full address including `http://` and port. Anyone able to intercept HTTP traffic could read or change it, including your login. Never paste a password, token or sign-in link into setup.
 
 - **Most secure (recommended)** limits HTTP to the home network you choose. Confirm the prefilled Wi-Fi name or enter its exact spelling. You can also choose Ethernet or VPN when connected. Android needs precise location access while View is open to identify Wi-Fi. Choosing Ethernet trusts any wired connection. Choosing VPN trusts any active VPN. Away from home, View opens the same dashboard path through your approved HTTPS Link or waits for the selected network. A matching network name cannot verify the server’s identity.
-- **Less secure** tries your local HTTP address on any network without checking the Wi-Fi name. Another network could have a different server at that same address. Only select **Allow HTTP on any network** if you accept that risk. This choice does not make a local address reachable from the internet.
+- **Less secure** allows your local HTTP address on any network without checking the Wi-Fi name. If you set an external URL, View uses that address until you select a trusted home network. Another network could have a different server at that same address. Only select **Allow HTTP on any network** if you accept that risk. This choice does not make a local address reachable from the internet.
 
 Change your choice in **View settings → Settings → Connection security** on any device. Upgrading a saved HTTP connection may prompt you to choose a level once, especially if you previously allowed any network. Your sign-in, device registration and reporting choice stay saved.
 
@@ -82,7 +84,7 @@ Tap an app shortcut on your signed-in dashboard. View, View Kiosk and View Manag
 
 Use a same-window link such as `app://org.example.player`. To open a particular launcher, use its full link, such as `app://org.example.player/org.example.player.MainActivity`. View checks the installed launcher when you tap. Targeted Android intent links can also open a launcher that handles the requested data path. Embedded frames, redirects, notifications and remote commands cannot launch apps.
 
-Use HTTPS or your approved home network for local HTTP. On return over HTTP, View rechecks the network and reloads the saved dashboard. Set **Dashboard settings → Dashboard path** to the page you want to return to. During managed protection, Android 11 or newer temporarily permits View and the opened app. Its full interface is available to the person using the tablet. Use Back or turn the display off and on to return. A recovery timer defaults to 60 minutes. Change it in Apps. Android may defer the timer. Other devices use normal Android navigation.
+Use HTTPS or your approved home network for local HTTP. On return over HTTP, View rechecks the network and reloads the saved dashboard. Set **Dashboard path** to the page you want to return to. During managed protection, Android 11 or newer temporarily permits View and the opened app. Its full interface is available to the person using the tablet. Use Back or turn the display off and on to return. A recovery timer defaults to 60 minutes. Change it in Apps. Android may defer the timer. Other devices use normal Android navigation.
 
 ### Install and remove other apps on a managed tablet
 

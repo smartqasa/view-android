@@ -48,7 +48,6 @@
     <string name="local_notifications">Receive messages while your local dashboard is open. HTTP is unencrypted. Someone on this network could read or change messages. For background alerts, review Local HTTP access in Notifications.</string>
     <string name="allow_notifications">Allow notifications</string>
     <string name="skip_notifications">Do not allow</string>
-    <string name="link_title">Connect away from home?</string>
     <string name="external_url">External URL\n%1$s</string>
     <string name="choose_home_network">Choose home network</string>
     <string name="choose_home_detail">Choose your home network to set an internal URL. View will use the external URL everywhere else.</string>
@@ -56,7 +55,6 @@
     <string name="home_ethernet">Home network · Ethernet</string>
     <string name="home_wired">Home network · Saved Ethernet subnet</string>
     <string name="home_vpn">Home network · VPN</string>
-    <string name="link_settings">Home Assistant Link settings</string>
     <string name="internal_url">Internal URL</string>
     <string name="internal_hint">Enter your Home Assistant URL for this network, such as http://homeassistant.local:8123, or ask your server for it.</string>
     <string name="invalid_internal">Enter a different base URL with http:// or https:// and no dashboard path. HTTP requires a private IPv4 address or a .local name.</string>
@@ -67,10 +65,7 @@
     <string name="internal_detail">Confirm this is the same Home Assistant server. View will use your existing sign-in and registration at this address on your chosen home network. Elsewhere it will use %1$s.</string>
     <string name="internal_controls">Alerts and remote controls use HTTPS unless you turn on Local HTTP access for this home.</string>
     <string name="review_internal">Review internal URL</string>
-    <string name="link_info">Check this Home Assistant Link address before approving it. With automatic switching, View uses it when your home network is unavailable or unrecognized. On your selected home network you can also allow local HTTP for alerts and remote controls in settings.\n\n%1$s</string>
     <string name="use_link">Use remote access everywhere</string>
-    <string name="auto_link">Use local at home and remote away</string>
-    <string name="only_local">Keep my current address</string>
     <string name="http_security_intro">Your connection to %1$s uses unencrypted HTTP. View can recognize your home network and switch to HTTPS when you’re away if available.</string>
     <string name="most_secure">Most secure (recommended)</string>
     <string name="most_secure_detail">Allow HTTP only at home. Identifying Wi-Fi requires precise location permission.</string>
@@ -78,8 +73,6 @@
     <string name="less_secure_detail">Use HTTP on any network. Another server could receive your login, commands and voice requests.</string>
     <string name="location_paused">Location sharing will pause without a selected home network or an approved HTTPS address.</string>
     <string name="allow_any">Allow HTTP on any network</string>
-    <string name="controls_link_info">Your dashboard will use the local HTTP address on any network. You can approve this HTTPS Link for alerts and remote controls. For automatic dashboard switching, go back and choose Most secure.\n\n%1$s</string>
-    <string name="controls_link">Use Link for alerts and controls</string>
     <string name="setup_interrupted">Sign-in interrupted</string>
     <string name="setup_interrupted_detail">Check that you are on a network you trust, then try signing in again.</string>
     <string name="http_network">Only trust this network if you are at home. Traffic to %1$s is unencrypted. A matching network name or address cannot prove the server’s identity.</string>

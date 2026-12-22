@@ -27,7 +27,8 @@ class ExternalAddressTest {
     private val home = checkNotNull(HomeNetwork.wifi("Home"))
     private val link = "https://fixture.ui.nabu.casa"
     private val custom = "https://home.example.org:8443"
-    private val phone = Configuration(lan, DisplayMode(), "sealed", home, link, "registration",
+    private val display = DisplayMode(kiosk = Product.kiosk, keepAwake = false, brightness = 42)
+    private val device = Configuration(lan, display, "sealed", home, link, "registration",
         reports = true, localAccess = true, shareLocation = true, phoneSensors = setOf("phone_wifi_signal"))
 
     @Test fun explicitServerRequiresAnHttpsOriginAndCannotBroadenLinkDiscovery() {
@@ -40,13 +41,13 @@ class ExternalAddressTest {
             "$custom/dashboard", "$custom//", "$custom?q=test", "$custom#fragment", "$custom?",
             "$custom/#", "https://example.org\\malformed", "https://host name.example")) {
             assertNull(externalOrigin(invalid), invalid)
-            assertFailsWith<IllegalArgumentException>(invalid) { phone.forRemoteAddress(invalid, false) }
+            assertFailsWith<IllegalArgumentException>(invalid) { device.forRemoteAddress(invalid, false) }
         }
     }
 
-    @Test fun personalRoutesSwitchTogetherOnCellularAndReturnToTrustedHome() {
+    @Test fun routesSwitchTogetherOnCellularAndReturnToTrustedHome() {
         for (remote in listOf(link, custom)) {
-            val saved = phone.copy(remote = remote)
+            val saved = device.copy(remote = remote)
             for (network in listOf(home, null, "wifi:Guest", HomeNetwork.VPN, home)) {
                 val active = if (network == home) lan.origin else remote
                 assertEquals(active + lan.path, saved.route(network)?.url)
@@ -67,19 +68,19 @@ class ExternalAddressTest {
 
     @Test fun manualLocalAddressIsValidatedWithoutConnectingOrChangingTheDashboardPath() {
         val replacement = "http://192.168.1.30:8123"
-        assertFalse(phone.canEditInternal)
-        assertEquals(replacement + lan.path, phone.localReplacement(" $replacement/ ")?.url)
-        assertEquals(lan.url, phone.localReplacement(lan.origin)?.url)
-        assertEquals(replacement + lan.path, phone.copy(network = null).localReplacement(replacement)?.url)
-        assertNull(phone.copy(installId = null).localReplacement(replacement))
-        assertNull(phone.copy(display = DisplayMode(kiosk = true)).localReplacement(replacement))
+        assertFalse(device.canEditInternal)
+        assertEquals(replacement + lan.path, device.localReplacement(" $replacement/ ")?.url)
+        assertEquals(lan.url, device.localReplacement(lan.origin)?.url)
+        assertEquals(replacement + lan.path, device.copy(network = null).localReplacement(replacement)?.url)
+        assertNull(device.copy(installId = null).localReplacement(replacement))
+        assertNull(device.copy(display = DisplayMode(kiosk = !Product.kiosk)).localReplacement(replacement))
         for (invalid in listOf(null, "", "192.168.1.30", "http://127.0.0.1", "http://public.example.org",
             "http://user@homeassistant.local", link, "$replacement/subpath", "$replacement?", "$replacement#")) {
-            assertNull(phone.localReplacement(invalid))
+            assertNull(device.localReplacement(invalid))
         }
-        assertFailsWith<IllegalStateException> { phone.forLocalAddress(checkNotNull(Dashboard.forSetup(replacement))) }
+        assertFailsWith<IllegalStateException> { device.forLocalAddress(checkNotNull(Dashboard.forSetup(replacement))) }
         val primary = checkNotNull(Dashboard.forSetup(custom + lan.path))
-        val secure = Configuration(primary, DisplayMode(), "sealed", home, link, "registration")
+        val secure = Configuration(primary, display, "sealed", home, link, "registration")
         assertTrue(secure.canEditInternal)
         assertNull(secure.localReplacement(custom))
         assertEquals(lan.url, secure.localReplacement(lan.origin)?.url)
@@ -88,11 +89,13 @@ class ExternalAddressTest {
     @Test fun editedLanNeverFallsBackToTheEnrollmentAddressOrInheritsHttpDelivery() {
         val replacement = "http://192.168.1.30:8123"
         val store = SettingsStore(RuntimeEnvironment.getApplication())
-        store.save(phone.copy(internalOrigin = replacement))
+        store.save(device.copy(internalOrigin = replacement))
         val changed = checkNotNull(store.read())
         assertEquals(lan.origin, changed.dashboard.origin)
         assertEquals(replacement, changed.localHttp?.origin)
-        assertFalse(changed.localAccess || phone.sameDelivery(changed))
+        assertEquals(device.installId, changed.installId)
+        assertEquals(device.display, changed.display)
+        assertFalse(changed.localAccess || device.sameDelivery(changed))
         assertFalse(changed.allowsDelivery(home, lan))
         assertFalse(changed.permitsAppTap(lan, home))
         for (current in listOf(home, null, "wifi:Other", home)) {
@@ -120,17 +123,17 @@ class ExternalAddressTest {
     }
 
     @Test fun forcingExternalAlsoOverridesLocalDeliveryWithoutErasingTheLanGrant() {
-        val always = phone.forRemoteAddress(link, true)
+        val always = device.forRemoteAddress(link, true)
         assertTrue(always.localAccess && always.alwaysRemote)
-        assertFalse(phone.sameDelivery(always))
-        assertEquals(phone.credential, always.credential)
+        assertFalse(device.sameDelivery(always))
+        assertEquals(device.credential, always.credential)
         assertEquals(link + lan.path, always.route(home)?.url)
         assertEquals(link, always.deliveryRoute(home)?.origin)
         assertEquals(link, always.reportRoute(home)?.origin)
         assertFalse(always.allowsDelivery(home, lan))
         assertEquals(lan, always.forRemoteAddress(link, false).deliveryRoute(home))
         val primary = checkNotNull(Dashboard.forSetup("https://primary.example.org" + lan.path))
-        val secure = Configuration(primary, DisplayMode(), "sealed", home, custom, "registration",
+        val secure = Configuration(primary, display, "sealed", home, custom, "registration",
             internalOrigin = lan.origin, localAccess = true)
         assertEquals(lan.url, secure.route(home)?.url)
         assertEquals(custom + lan.path, secure.route(null)?.url)
@@ -140,18 +143,37 @@ class ExternalAddressTest {
         assertEquals(primary.origin, secure.copy(remote = primary.origin, alwaysRemote = true).route(home)?.origin)
     }
 
+    @Test fun alwaysRemoteAlsoKeepsAnApprovedManagedInstallerOnTheSelectedHttpsRoute() {
+        val saved = device.copy(remote = custom).copy(manageApps = true)
+        val remote = saved.forRemoteAddress(custom, true)
+        if (Product.managed) {
+            assertTrue(saved.localApps && remote.localApps)
+            assertEquals(lan.origin, saved.appRoute(home)?.origin)
+            assertEquals(custom, remote.appRoute(home)?.origin)
+            assertEquals(custom, remote.appRoute(home, legacyServer = true)?.origin)
+            assertEquals(custom, remote.deliveryRoute(home)?.origin)
+            assertFalse(remote.allowsDelivery(home, lan))
+            assertEquals(lan.origin, remote.forRemoteAddress(custom, false).appRoute(home)?.origin)
+        } else {
+            assertNull(saved.appRoute(home))
+            assertNull(remote.appRoute(home))
+        }
+    }
+
     @Test fun storedChoiceIsSpecificToThisHomeAndInactiveTextNeverRoutes() {
         val store = SettingsStore(RuntimeEnvironment.getApplication())
-        val manual = phone.copy(remote = custom, alwaysRemote = true)
+        val manual = device.copy(remote = custom, alwaysRemote = true)
         store.save(manual)
         assertTrue(manual.sameDelivery(checkNotNull(store.read())))
         assertEquals(custom, store.read()?.route(home)?.origin)
-        store.save(phone.copy(previousExternal = custom))
+        store.save(device.copy(previousExternal = custom))
         val linked = checkNotNull(store.read())
         assertEquals(custom, linked.previousExternal)
         assertEquals(link, linked.route(null)?.origin)
         assertEquals(lan.origin, linked.route(home)?.origin)
-        assertEquals(phone.phoneSensors, linked.phoneSensors)
+        assertEquals(device.phoneSensors, linked.phoneSensors)
+        assertEquals(device.display, linked.display)
+        assertEquals(device.installId, linked.installId)
         val other = linked.copy(dashboard = checkNotNull(Dashboard.forSetup("http://192.168.1.9")))
         assertNull(other.remote)
         assertNull(other.previousExternal)

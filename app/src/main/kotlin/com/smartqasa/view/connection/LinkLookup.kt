@@ -1,7 +1,6 @@
 package com.smartqasa.view.connection
 
 import com.smartqasa.view.Configuration
-import com.smartqasa.view.Product
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.HomeNetwork
@@ -18,7 +17,7 @@ internal suspend fun Configuration.findHomeLink(
     routes: HomeRoutes,
     connect: suspend (Session, suspend (ChannelIO) -> String?) -> String?,
 ): String? {
-    if (Product.kiosk || display.kiosk || !registered) return null
+    if (!canEditServer) return null
     val store = SettingsStore(routes.app)
     return try {
         val networkAtStart = routes.activeNetwork ?: return null

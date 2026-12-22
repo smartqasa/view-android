@@ -18,8 +18,10 @@ class ExternalCredentialTest {
     @Test fun changingTheHomeIpBindsTheNewOriginWithoutTransferringLocalAccess() {
         val site = checkNotNull(Dashboard.forSetup("http://192.168.1.10:8123/dash?room=1#switch"))
         val remote = "https://fixture.ui.nabu.casa"
-        val home = Configuration(site, DisplayMode(), Vault.seal("fixture", site.origin, remote),
+        val home = Configuration(site, DisplayMode(kiosk = Product.kiosk, brightness = 48),
+            Vault.seal("fixture", site.origin, remote),
             "wifi:Home", remote, "fixture-registration", reports = true, shareLocation = true,
+            beta = Product.managed, overnight = Product.managed, remoteUpdates = Product.managed,
             phoneSensors = setOf("phone_power_save"), localAccess = true)
         val candidate = checkNotNull(home.localReplacement("http://192.168.1.21:8123"))
         val moved = home.forLocalAddress(candidate)
@@ -39,6 +41,8 @@ class ExternalCredentialTest {
         for (changed in listOf(moved, edited, restored)) {
             assertEquals("fixture", changed.openCredential())
             assertEquals(home.installId, changed.installId)
+            assertEquals(home.display, changed.display)
+            assertEquals(Product.managed, changed.beta && changed.overnight && changed.remoteUpdates)
             assertEquals(site.origin, changed.dashboard.origin)
             assertEquals(home.phoneSensors, changed.phoneSensors)
             assertTrue(changed.reports && changed.shareLocation)
@@ -49,7 +53,7 @@ class ExternalCredentialTest {
         val site = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash"))
         val manual = "https://external.example.org:8443"
         val link = "https://fixture.ui.nabu.casa"
-        val home = Configuration(site, DisplayMode(), Vault.seal("fixture", site.origin, null),
+        val home = Configuration(site, DisplayMode(kiosk = Product.kiosk), Vault.seal("fixture", site.origin, null),
             "wifi:Home", installId = "fixture-registration", reports = true, shareLocation = true,
             phoneSensors = setOf("phone_power_save"), localAccess = true)
         val external = home.forRemoteAddress(manual, false)

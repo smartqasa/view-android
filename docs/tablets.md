@@ -25,6 +25,14 @@ On an HTTP-only home the selected remote features wait for **Local HTTP access**
 
 Updates, reconnections, home changes and re-registration do not reapply the initial selections. Beta.9 and beta.10 saved untouched and deliberately disabled switches identically, so Off stays off. Existing maintenance permission on those builds included reboot on managed devices. The first upgrade preserves that choice, then the switches work independently.
 
+## Change the tablet’s server addresses
+
+On a registered View Kiosk or View Managed tablet, swipe left from the right edge, unlock settings and open **Settings → Server settings**. You can edit addresses while Kiosk protection stays on. Choose **Home network** and enter the full **Internal URL**, such as `http://192.168.1.30:8123`. Leave the dashboard path out of both addresses.
+
+In **External URL**, use **Connect via Cloud** for Home Assistant Link or turn it off to type your own HTTPS address. Select **Use remote access everywhere** if you also want the external address at home. If the tablet shows **Home network required** while away, tap **External URL** and unlock settings with your PIN.
+
+Only use addresses for this same Home Assistant server. View keeps the registration, sign-in, dashboard path, PIN and startup choices. After changing an address or network, check **Remote administration** and **Apps**. Access tied to the old address, including local HTTP approval when the internal address changes, may need to be enabled again.
+
 ## View settings
 
 Swipe left from the right edge to open **View settings**. On older Android devices, start halfway down the right edge. Drag right from the left-side Area handle to open the Area drawer in Dash. You can also choose **View settings** on the Home Assistant sidebar. An administrator can also use **Settings → Companion app**. If the site hides the sidebar, check **More → View settings** in Dash or press the Android **Back** button on tablets using button navigation. Use the native settings button while offline. Wake a sleeping display first.
@@ -72,7 +80,7 @@ Open Android Accessibility settings directly on a phone or choose **Set up acces
 
 ## Other apps on the tablet
 
-Tap an installed app’s dashboard shortcut to open it directly. View, View Kiosk and View Managed resolve the shortcut on each tap. An app installed from Home Assistant is ready to open the same way. The installation itself leaves Dash on screen. Removing a shortcut leaves the app and its data in Android. App links need HTTPS or the selected home network on local HTTP. Over HTTP, View checks the connection again and reloads the saved page after leaving the app. To return to Dash, set **Dashboard settings → Dashboard path** to `/smartqasa-dash` before turning on Kiosk protection.
+Tap an installed app’s dashboard shortcut to open it directly. View, View Kiosk and View Managed resolve the shortcut on each tap. An app installed from Home Assistant is ready to open the same way. The installation itself leaves Dash on screen. Removing a shortcut leaves the app and its data in Android. App links need HTTPS or the selected home network on local HTTP. Over HTTP, View checks the connection again and reloads the saved page after leaving the app. To return to Dash, set **Server settings → Dashboard path** to `/smartqasa-dash` before turning on Kiosk protection.
 
 On a protected View Managed tablet running Android 11 or newer, choosing an app temporarily extends Android’s lock-task list to that one app alongside View. The selected app controls its own interface. Verify it is suitable for a shared tablet. Back usually returns to View. If it doesn’t, turn the screen off and on. While the app is open, a foreground service listens for display-off and enforces **Return to View after**. Choose 15, 30, 60, 120 or 240 minutes. The default is 60 minutes even during active use. The temporary entry is also removed on return or restart. System policy changes made independently are preserved.
 

@@ -1,7 +1,6 @@
 package com.smartqasa.view.connection
 
 import com.smartqasa.view.Configuration
-import com.smartqasa.view.Product
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.linkOrigin
 
@@ -15,7 +14,7 @@ internal fun externalOrigin(input: String?): String? {
 
 /** Keep the registration keyed to the original home when its external address changes. */
 internal fun Configuration.forRemoteAddress(origin: String?, always: Boolean): Configuration {
-    check(!Product.kiosk && !display.kiosk)
+    check(canEditServer)
     val next = origin?.let { requireNotNull(externalOrigin(it)) }
     if (next == remote) return copy(alwaysRemote = always)
 

@@ -195,7 +195,7 @@ class MainActivity : AppCompatActivity() {
             changeServer = { fromSettings(R.id.dashboardSettings) { setup.start(config) } },
             serverAddress = { id ->
                 val home = config
-                if (!Product.kiosk && !inKiosk && home?.registered == true) {
+                if (home?.canEditServer == true) {
                     fromSettings(R.id.dashboardSettings) { setup.startAddress(home, id) }
                 }
             },
@@ -218,7 +218,10 @@ class MainActivity : AppCompatActivity() {
             when {
                 issue == Problem.NETWORK && config?.needsSecurityChoice == true -> {
                     fun choose() = setup.start(config, networkOnly = true)
-                    if (inKiosk) protection.pin.authorize(::choose) else choose()
+                    if (inKiosk) protection.pin.authorize {
+                        if (!setup.active && issue == Problem.NETWORK)
+                            fromSettings(R.id.openSettings, ::choose)
+                    } else choose()
                 }
                 issue != Problem.SESSION -> loadHome()
                 inKiosk -> protection.pin.authorize(::reauthenticate)
@@ -228,8 +231,13 @@ class MainActivity : AppCompatActivity() {
         ui.options.setOnClickListener { controls() }
         ui.awayConnection.setOnClickListener {
             val saved = config ?: return@setOnClickListener
-            if (!inKiosk && !Product.kiosk && saved.registered && issue == Problem.NETWORK) {
-                setup.startAddress(saved, R.id.editExternal)
+            if (!saved.canEditServer || issue != Problem.NETWORK || setup.active) return@setOnClickListener
+            if (!inKiosk) setup.startAddress(saved, R.id.editExternal)
+            else protection.pin.authorize {
+                if (config === saved && issue == Problem.NETWORK && !setup.active && !screen.covered &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    fromSettings(R.id.dashboardSettings) { setup.startAddress(saved, R.id.editExternal) }
+                }
             }
         }
         ui.root.openSettings = ::controls
@@ -251,9 +259,9 @@ class MainActivity : AppCompatActivity() {
         if (state == null) launcherSettings(intent)
         Distribution.observe(this) { config?.takeUnless { setup.active } }
         homeApp.restore(state, inKiosk)
-        setup = Onboarding(this, draft, routes, cancel = {
+        setup = Onboarding(this, draft, routes, cancel = { returnToMenu ->
             if (config == null) finish() else {
-                val back = returnToSettings
+                val back = returnToSettings.takeIf { returnToMenu }
                 returnToSettings = null
                 returnAfterNetwork = false
                 open(checkNotNull(config))
@@ -322,7 +330,7 @@ class MainActivity : AppCompatActivity() {
         val enteringKiosk = saved.display.kiosk && !inKiosk
         AlertOptions(this).apply {
             retainFor(saved)
-            if (saved.foregroundTextOnly && config?.localAccess == true && config?.installId == saved.installId)
+            if (saved.foregroundTextOnly && config?.deliveryEnabled == true && config?.installId == saved.installId)
                 set(saved, "find", false)
         }
         if (Product.kiosk && saved.display.kiosk && store.firstSetup(saved)) protection.initializeRecovery()
@@ -686,7 +694,7 @@ class MainActivity : AppCompatActivity() {
         disposeBrowser()
         issue = problem
         val choose = problem == Problem.NETWORK && config?.needsSecurityChoice == true
-        val offerExternal = problem == Problem.NETWORK && !Product.kiosk && !inKiosk && config?.registered == true
+        val offerExternal = problem == Problem.NETWORK && config?.canEditServer == true
         ui.awayConnection.isVisible = offerExternal
         ui.problemTitle.setText(if (choose) R.string.connection_security else problem.title)
         ui.problemDetail.setText(when {
@@ -744,6 +752,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onUserInteraction() {
         super.onUserInteraction()
+        if (::setup.isInitialized) setup.addressInteraction()
         capture.invalidate()
         surface?.stopMotion()
     }

@@ -6,6 +6,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.Product
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
@@ -45,7 +46,7 @@ class LinkLookupTest {
     }
 
     private fun saved(site: Dashboard = local, rule: String? = wifi) =
-        Configuration(site, DisplayMode(kiosk = false), "sealed", rule, installId = "phone").also(store::save)
+        Configuration(site, DisplayMode(kiosk = Product.kiosk), "sealed", rule, installId = "fixture").also(store::save)
 
     private class Reply(private val response: JSONObject) : ChannelIO {
         val sent = mutableListOf<JSONObject>()
@@ -107,7 +108,7 @@ class LinkLookupTest {
         val home = saved()
         denied(home.copy(installId = null))
         denied(home.copy(credential = "other"))
-        denied(home.copy(display = DisplayMode(kiosk = true)))
+        denied(home.copy(display = DisplayMode(kiosk = !Product.kiosk)))
         current = "wifi:Cafe"
         denied(home)
         current = null
@@ -132,7 +133,7 @@ class LinkLookupTest {
         })
         store.save(home)
         assertNull(home.findHomeLink(routes) { _, query ->
-            query(Reply(result(cloud))).also { store.revoke("phone") }
+            query(Reply(result(cloud))).also { store.revoke("fixture") }
         })
     }
 

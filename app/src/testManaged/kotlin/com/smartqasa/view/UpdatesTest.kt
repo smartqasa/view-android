@@ -8,6 +8,7 @@ import android.content.pm.PackageInstaller
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
+import com.smartqasa.view.core.linkOrigin
 import com.smartqasa.view.connection.internalCandidate
 import com.smartqasa.view.mobile.Command
 import com.smartqasa.view.mobile.Gate
@@ -86,7 +87,7 @@ class UpdatesTest {
         }
     }
 
-    @Test fun dashboardRemainsLocalWhileControlsUseOnlyTheApprovedLink() {
+    @Test fun dashboardRemainsLocalWhileControlsUseTheApprovedExternalAddress() {
         val http = checkNotNull(Dashboard.forSetup("http://192.168.4.100:8123/dash/kitchen"))
         val link = "https://fixture.ui.nabu.casa"
         val network = HomeNetwork.wifi("Home")
@@ -99,11 +100,16 @@ class UpdatesTest {
         assertEquals(link, saved.controlRoute("wifi:Other")?.origin)
         assertNull(paired(null).controlRoute(network))
         assertNull(paired("http://fixture.ui.nabu.casa").controlRoute(network))
-        assertNull(paired("https://fixture.ui.nabu.casa.invalid").controlRoute(network))
-        assertNull(paired("https://unrelated.example").controlRoute(network))
+        // Discovery accepts only a Cloud link. A manually supplied HTTPS base is also valid.
+        assertNull(linkOrigin("https://fixture.ui.nabu.casa.invalid"))
+        val custom = "https://remote.example:8443"
+        assertNull(linkOrigin(custom))
+        assertEquals(custom, paired(custom).controlRoute(network)?.origin)
+        assertEquals(custom + http.path, paired(custom).route(null)?.url)
+        assertNull(paired("$custom/auth/authorize").controlRoute(network))
         val tls = Configuration(checkNotNull(Dashboard.forSetup("https://example.org")),
             kiosk.display, "sealed", network, link)
-        assertEquals(tls.dashboard.origin, tls.controlRoute(network)?.origin)
+        assertEquals(link, tls.controlRoute(network)?.origin)
         assertEquals(link, tls.controlRoute(null)?.origin)
     }
 

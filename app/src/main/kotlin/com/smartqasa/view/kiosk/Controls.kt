@@ -200,11 +200,13 @@ internal class Controls(
                         }
                 }
             }
-            val phoneServer = !Product.kiosk && !kiosk && saved.registered
-            if (!kiosk || !protection.locked) category(if (phoneServer) R.string.server_settings else R.string.dashboard_settings, R.string.dashboard_summary,
+            val changeHome = !kiosk || !protection.locked
+            if (saved.canEditServer || changeHome) category(
+                if (saved.canEditServer) R.string.server_settings else R.string.dashboard_settings,
+                if (saved.canEditServer) R.string.server_summary else R.string.dashboard_summary,
                 R.drawable.ic_server, R.id.dashboardSettings) {
                 section(R.string.home_server)
-                if (phoneServer) {
+                if (saved.canEditServer) {
                     val network = saved.network
                     val label = when {
                         network == HomeNetwork.ETHERNET -> activity.getString(R.string.home_ethernet)
@@ -224,7 +226,8 @@ internal class Controls(
                     entry(R.string.external_title, saved.remote ?: saved.dashboard.takeUnless { it.local }?.origin,
                         R.id.editExternal)
                 }
-                addressRow(R.string.change_server, if (phoneServer) activity.getString(R.string.change_home_detail)
+                if (!changeHome) return@category
+                addressRow(R.string.change_server, if (saved.canEditServer) activity.getString(R.string.change_home_detail)
                     else saved.dashboard.origin, R.id.changeServer) {
                     close()
                     changeServer()

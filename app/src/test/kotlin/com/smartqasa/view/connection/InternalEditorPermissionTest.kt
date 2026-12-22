@@ -9,6 +9,7 @@ import android.widget.EditText
 import androidx.lifecycle.ViewModelProvider
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.MainActivity
+import com.smartqasa.view.Product
 import com.smartqasa.view.R
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.browser.Problem
@@ -17,6 +18,8 @@ import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.openPhoneDrawer
+import com.smartqasa.view.testPin
+import com.smartqasa.view.unlockSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -33,7 +36,8 @@ import org.robolectric.annotation.Config
 class InternalEditorPermissionTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val store get() = SettingsStore(app)
-    private val local = "http://homeassistant.local:8123"
+    private val local = "http://192.168.1.32:8123"
+    private val display = DisplayMode(kiosk = Product.kiosk, keepAwake = false, brightness = 63)
     private val remote = checkNotNull(Dashboard.forSetup("https://home.example.org/dash"))
     private val wifi = checkNotNull(HomeNetwork.wifi("Home"))
     private val MainActivity.draft get() = ViewModelProvider(this)[SetupState::class.java]
@@ -42,10 +46,12 @@ class InternalEditorPermissionTest {
     private fun editor(existing: Boolean = false): MainActivity {
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         if (Build.VERSION.SDK_INT >= 37) shadowOf(app).denyPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
-        store.save(Configuration(remote, DisplayMode(), "sealed", wifi, installId = "phone",
+        if (Build.VERSION.SDK_INT < 33)
+            shadowOf(app).grantPermissions(app.packageName + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+        store.save(Configuration(remote, display, "sealed", wifi, installId = "fixture",
             internalOrigin = if (existing) local else null))
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        screen.openPhoneDrawer()
+        if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
         chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.editInternal)
         assertEquals(Step.INTERNAL, screen.draft.step)
         assertNull(shadowOf(screen).lastRequestedPermission)
@@ -90,7 +96,7 @@ class InternalEditorPermissionTest {
     }
 
     @Test @Config(sdk = [31, 37])
-    fun aGrantedOrOlderPhoneCompletesSaveWithoutAnotherTap() {
+    fun aGrantedOrOlderDeviceCompletesSaveWithoutAnotherTap() {
         // Reuse the same origin so no real Android Keystore is needed to reseal the test credential.
         val screen = editor(existing = true)
         screen.tap(R.id.saveAddress)
@@ -106,7 +112,11 @@ class InternalEditorPermissionTest {
         }
         assertNull(screen.draft.step)
         assertEquals(local, store.read()?.internalOrigin)
-        assertEquals("phone", store.read()?.installId)
+        assertEquals("fixture", store.read()?.installId)
+        assertEquals(display, store.read()?.display)
+        assertEquals(remote.url, store.read()?.dashboard?.url)
+        assertEquals(wifi, store.read()?.network)
+        if (Product.kiosk) assertTrue(screen.testPin(enroll = false).check("4792", 10))
         assertEquals(false, store.read()?.localAccess)
     }
 }
