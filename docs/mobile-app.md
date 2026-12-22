@@ -24,7 +24,7 @@ Setup starts with the Android device name. You can edit it before registering. A
 
 ## Sensors and diagnostics
 
-In personal **View**, open **Settings → Status and location → Phone sensors** after registering the phone. On SmartQasa View 0.5.0, choose among 145 individually selectable readings. Home Assistant lists them under Sensors and Diagnostic even before you start sharing. Only 21 basic readings are understood on 0.4.3. All optional choices start off. You can edit the list while **Share with this home** is off. Sharing resumes only when you turn it on.
+In personal **View**, open **Settings → Status and location → Phone sensors** after registering the phone. On SmartQasa View 0.5.0, choose among 145 individually selectable readings. Home Assistant lists them under Sensors and Diagnostic even before you start sharing. All optional choices start off. You can edit the list while **Share with this home** is off. Sharing resumes only when you turn it on.
 
 | Group | Choices |
 | --- | --- |

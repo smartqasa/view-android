@@ -25,7 +25,6 @@ internal data class Status(
     val protection: Boolean? = null,
     val remoteProtection: Boolean = false,
     val phoneSensors: Map<String, Any?>? = null,
-    val expandedSensors: Boolean = false,
 ) {
     data class DisplayReport(val brightness: Int, val awake: Boolean,
         val recovery: Boolean, val state: String)
@@ -36,14 +35,14 @@ internal data class Status(
         charging?.let { put("charging", it) }
         put("interactive", interactive)
         if (!kiosk && phoneSensors != null) {
-            if (expandedSensors) put("phone_sensors_v2", true)
+            put("phone_sensors_v2", true)
             // Empty means this phone supports the picker with no optional readings selected.
             put("phone_sensors", JSONObject().apply {
                 for ((key, value) in phoneSensors) put(key, value ?: JSONObject.NULL)
             })
-        } else {
-            put("dashboard_capture", kiosk && capture)
-            put("view_remote_maintenance", kiosk && maintenance)
+        } else if (kiosk) {
+            put("dashboard_capture", capture)
+            put("view_remote_maintenance", maintenance)
         }
         installed?.let { put("view_installed", it) }
         if (!kiosk) return@apply
@@ -84,7 +83,7 @@ internal data class Status(
                 mode.keepAwake, prefs.getBoolean("recovery", false), content) else null
             val phone = if (supportsPhoneSensors && saved.reports && saved.registered &&
                 !Product.kiosk && !mode.kiosk) {
-                val selected = com.smartqasa.view.PhoneSensorChoices.supported(saved.phoneSensors, false)
+                val selected = saved.phoneSensors
                 val readings = PhoneSensors.read(context, selected)
                 selected.associateWith { readings[it] }
             } else null

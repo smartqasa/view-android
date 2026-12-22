@@ -1,6 +1,6 @@
 package com.smartqasa.view
 
-/** Stable 0.4.3 choices, plus the expanded phone-only catalog on newer homes. */
+/** Shared Android readings and the personal app's permission-aware providers. */
 internal object PhoneSensorChoices {
     val groups = mapOf(
         R.string.phone_wifi to mapOf(
@@ -36,7 +36,6 @@ internal object PhoneSensorChoices {
     val keys = groups.values.flatMap { it.keys }.toSet()
     val allKeys by lazy { keys + ExtraPhoneSensors.keys }
 
-    fun supported(selected: Set<String>, expanded: Boolean) = selected.intersect(if (expanded) allKeys else keys)
     // Keep sensitive optional phone data on the home's encrypted connection. This never
     // changes the WebView's LAN preference or the delivery policy for a tablet.
     fun needsEncryption(key: String) = key.startsWith("health_connect_") ||

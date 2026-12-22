@@ -167,7 +167,7 @@ class ViewProtocolTest {
             initialize(ECGenParameterSpec("secp256r1"))
         }.generateKeyPair())
         for (expanded in listOf(false, true)) for (subscribed in listOf(true, false)) {
-            val features = JSONArray().put("device_permissions").put("phone_sensors_v1")
+            val features = JSONArray().put("device_permissions")
             if (expanded) features.put("phone_sensors_v2")
             val wire = OpenWire(key.id, features)
             val protocol = ViewProtocol(wire)
@@ -176,7 +176,7 @@ class ViewProtocolTest {
             assertEquals(expanded && subscribed && !Product.kiosk, open.optBoolean("phone_sensors_v2"))
             assertFalse(open.has("phone_sensors"))
             assertFalse(open.has("status"))
-            if (subscribed) assertEquals(expanded, PushChannel(protocol).supportsExpandedSensors)
+            if (subscribed) assertEquals(expanded, PushChannel(protocol).supportsPhoneSensors)
         }
     }
 
@@ -186,7 +186,7 @@ class ViewProtocolTest {
         }.generateKeyPair())
         for (supported in listOf(true, false)) {
             val features = JSONArray().put("device_permissions").put("retain_battery")
-            if (supported) features.put("phone_sensors_v1")
+            if (supported) features.put("phone_sensors_v2")
             val wire = OpenWire(key.id, features)
             val protocol = ViewProtocol(wire)
             protocol.open(key, subscribe = true)
@@ -335,10 +335,11 @@ class ViewProtocolTest {
     @Test fun flatStatusContainsOnlyAvailablePermittedReadingsAndNoIdentity() {
         for (kiosk in listOf(false, true)) for (permission in listOf(false, true)) {
             val batch = Status(null, null, true, kiosk, maintenance = permission).fields()
-            assertEquals(kiosk && permission, batch.getBoolean("view_remote_maintenance"))
+            if (kiosk) assertEquals(permission, batch.getBoolean("view_remote_maintenance"))
+            else assertFalse(batch.has("view_remote_maintenance") || batch.has("dashboard_capture"))
             assertEquals(if (kiosk) "Kiosk" else "Phone", batch.getString("display_mode"))
             java.time.Instant.parse(batch.getString("last_check_in"))
-            assertEquals(5, batch.length())
+            assertEquals(if (kiosk) 5 else 3, batch.length())
             assertFalse(batch.has("install_id") || batch.has("battery_level"))
         }
     }

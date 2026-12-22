@@ -36,10 +36,9 @@ class ExpandedSensorTest {
         assertEquals(all, saved.copy(reports = false).phoneSensors)
         assertTrue(saved.copy(installId = "other").phoneSensors.isEmpty())
         assertTrue(saved.copy(credential = null).phoneSensors.isEmpty())
-        assertEquals(21, PhoneSensorChoices.supported(all, false).size)
-        val legacy = Status.read(context, saved, "Dashboard", true).fields()
-        assertEquals(21, legacy.getJSONObject("phone_sensors").length())
-        assertFalse(legacy.has("phone_sensors_v2"))
+        val report = Status.read(context, saved, "Dashboard", true).fields()
+        assertEquals(145, report.getJSONObject("phone_sensors").length())
+        assertTrue(report.getBoolean("phone_sensors_v2"))
         assertFalse(Status.read(context, saved, "Dashboard", false).fields().has("phone_sensors"))
         assertFalse(Status.read(context, saved.copy(reports = false), "Dashboard", true).fields().has("phone_sensors"))
     }
@@ -51,8 +50,7 @@ class ExpandedSensorTest {
         assertEquals(lan.origin, health.copy(reports = false).deliveryRoute(trusted)?.origin)
         assertEquals(lan.origin, health.copy(phoneSensors = setOf("phone_battery_state")).deliveryRoute(trusted)?.origin)
         assertEquals(link, health.route(null)?.origin)
-        val packet = Status(88, false, true, false, phoneSensors = mapOf("health_connect_heart_rate" to 67),
-            expandedSensors = true).fields()
+        val packet = Status(88, false, true, false, phoneSensors = mapOf("health_connect_heart_rate" to 67)).fields()
         assertTrue(packet.getBoolean("phone_sensors_v2"))
         assertEquals(1, packet.getJSONObject("phone_sensors").length())
         assertEquals(67, packet.getJSONObject("phone_sensors").getInt("health_connect_heart_rate"))

@@ -81,7 +81,7 @@ internal class ViewClient(
     /** Only this foreground subscription writes status. Location uses its own partial report. */
     suspend fun report(session: Session, push: PushChannel, current: () -> Configuration,
         permissions: () -> DevicePermissions) {
-        val sensors = if (push.supportsExpandedSensors && !com.smartqasa.view.Product.kiosk)
+        val sensors = if (push.supportsPhoneSensors && !com.smartqasa.view.Product.kiosk)
             PhoneSession(activity) else null
         try {
             sendStatus(session, push, current, permissions, sensors)
@@ -105,7 +105,7 @@ internal class ViewClient(
             if (sensors != null) {
                 val base = sample?.phoneSensors
                 if (sample != null && base != null) {
-                    sample = sample.copy(expandedSensors = true, phoneSensors = base +
+                    sample = sample.copy(phoneSensors = base +
                         sensors.read(home, secure = !session.site.usesHttp))
                 } else sensors.close()
             }

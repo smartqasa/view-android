@@ -38,15 +38,14 @@ class SensorIntegrationTest {
                     send(JSONObject.NULL)
                     val registered = home.copy(credential = "fixture", installId = registration.installId,
                         reports = true).copy(phoneSensors = PhoneSensorChoices.allKeys)
-                    val legacy = Status.read(context, registered, "dashboard", true)
-                    assertEquals(21, legacy.phoneSensors?.size)
-                    val extras = mutableMapOf<String, Any?>().apply { ExtraPhoneSensors.keys.forEach { put(it, null) } }
+                    val sample = Status.read(context, registered, "dashboard", true)
+                    val extras = mutableMapOf<String, Any?>()
                     extras["phone_android_auto"] = false
                     extras["phone_detected_activity"] = "walking"
                     extras["health_connect_heart_rate"] = 73
                     extras["phone_geocoded_location"] = "Test address"
                     extras["phone_high_accuracy_mode"] = false
-                    val expanded = legacy.copy(expandedSensors = true, phoneSensors = legacy.phoneSensors.orEmpty() + extras)
+                    val expanded = sample.copy(phoneSensors = sample.phoneSensors.orEmpty() + extras)
                     assertEquals(145, expanded.fields().getJSONObject("phone_sensors").length())
                     send(expanded.fields())
                     send(expanded.copy(phoneSensors = emptyMap()).fields())

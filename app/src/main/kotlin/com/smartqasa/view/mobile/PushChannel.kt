@@ -55,8 +55,7 @@ internal class PushChannel(private val protocol: ViewProtocol,
     var extension: DeliveryExtension? = null
     val supportsPermissions get() = protocol.supportsPermissions
     val supportsBatteryRetention get() = protocol.supportsBatteryRetention
-    val supportsExpandedSensors get() = protocol.offered("phone_sensors_v2")
-    val supportsPhoneSensors get() = supportsExpandedSensors || protocol.offered("phone_sensors_v1")
+    val supportsPhoneSensors get() = protocol.offered("phone_sensors_v2")
     val supportsProtection get() = protocol.supportsProtection
     private var reportId = 0
     private var reportAck: CompletableDeferred<Boolean>? = null

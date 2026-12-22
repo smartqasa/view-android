@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import com.smartqasa.view.Configuration
-import com.smartqasa.view.PhoneSensorChoices
 import com.smartqasa.view.ExtraPhoneSensors
 import com.smartqasa.view.Product
 import kotlinx.coroutines.delay
@@ -69,8 +68,7 @@ internal suspend fun PushChannel.backgroundPermissions(context: Context, current
         val home = current()
         val grants = DevicePermissions.read(context, home, foreground = false, service = true)
         val selected = if (home.reports && supportsPhoneSensors && !Product.kiosk && !home.display.kiosk) {
-            val keys = PhoneSensorChoices.supported(home.phoneSensors, supportsExpandedSensors)
-            if (!supportsExpandedSensors) keys else ExtraPhoneSensors.permitted(context, keys)
+            ExtraPhoneSensors.permitted(context, home.phoneSensors)
         } else null
         val latest = current()
         if (!home.sameDelivery(latest) || home.reports != latest.reports || home.phoneSensors != latest.phoneSensors) continue
