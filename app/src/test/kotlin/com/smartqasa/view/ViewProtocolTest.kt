@@ -79,11 +79,18 @@ class ViewProtocolTest {
             server.enqueue(MockResponse.Builder().body("""{"access_token":"fixture","refresh_token":"test","expires_in":1800}""").build())
             server.enqueue(MockResponse.Builder().body("""{"version":"2026.12","components":[]}""").build())
             val local = checkNotNull(Dashboard.forSetup("http://127.0.0.1:" + server.port))
-            val grant = HomeAssistant(local) {}.authorize("test")
+            val api = HomeAssistant(local) {}
+            val grant = api.authorize("test")
             assertEquals("fixture", grant.access)
             assertEquals(2, server.requestCount)
             assertTrue(grant.dashboardOnly)
-            assertEquals(listOf("/auth/token", "/api/config"), List(2) { server.takeRequest().url.encodedPath })
+            server.enqueue(MockResponse.Builder().body("""{"access_token":"renewed","expires_in":1800}""").build())
+            assertEquals("renewed", api.refresh(grant.refresh).getString("access_token"))
+            val requests = List(3) { server.takeRequest() }
+            assertEquals(listOf("/auth/token", "/api/config", "/auth/token"), requests.map { it.url.encodedPath })
+            val client = "client_id=https%3A%2F%2Fwww.smartqasa.com"
+            assertEquals("grant_type=authorization_code&code=test&$client", requests.first().body?.utf8())
+            assertEquals("grant_type=refresh_token&refresh_token=test&$client", requests.last().body?.utf8())
         }
     }
 

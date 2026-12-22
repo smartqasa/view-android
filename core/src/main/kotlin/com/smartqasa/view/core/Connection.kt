@@ -31,7 +31,7 @@ class Authorization(val home: Dashboard) {
     }
 
     companion object {
-        const val CLIENT = "https://github.com/smartqasa/view-android"
+        const val CLIENT = "https://www.smartqasa.com"
         const val RETURN = "$CLIENT/auth-callback"
         fun encode(text: String): String = URLEncoder.encode(text, "UTF-8")
     }

@@ -9,11 +9,22 @@ class ConnectionTest {
     private val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash?room=1#light"))
     private val remote = "https://example.ui.nabu.casa"
 
+    @Test fun signInIdentifiesViewByTheSmartQasaWebsiteOnBothRoutes() {
+        for (home in listOf(local, checkNotNull(Dashboard.forSetup(remote)))) {
+            val url = Authorization(home).url
+            assertEquals(home.origin + "/auth/authorize?response_type=code" +
+                "&client_id=https%3A%2F%2Fwww.smartqasa.com" +
+                "&redirect_uri=https%3A%2F%2Fwww.smartqasa.com%2Fauth-callback", url.substringBefore("&state="))
+        }
+    }
+
     @Test fun callbackHasExactOriginStateAndSingleUseCode() {
         val auth = Authorization(local)
         val state = auth.url.substringAfter("&state=")
         val ok = Authorization.RETURN + "?code=fixture&state=" + state
-        listOf(ok.replace("github.com", "example.org"), ok + "&code=duplicate",
+        listOf(ok.replace(Authorization.CLIENT, "https://example.org"),
+            ok.replace(Authorization.CLIENT, "https://github.com/smartqasa/view-android"),
+            ok + "&code=duplicate",
             ok + "&state=duplicate", ok + "#other", ok.replace(state, "wrong"), ok + "&error=denied",
             ok.replace("/auth-callback", "/auth-callback/other")
         ).forEach { assertNull(auth.consume(it)) }
