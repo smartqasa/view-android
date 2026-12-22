@@ -116,7 +116,7 @@ internal class Page(private val activity: AppCompatActivity, title: Int, back: (
         setTextColor(activity.getColor(R.color.ink))
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         textSize = 17f
-        breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+        breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
         hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
         add(12)
     }
