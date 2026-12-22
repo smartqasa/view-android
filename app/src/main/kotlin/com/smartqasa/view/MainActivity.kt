@@ -184,6 +184,7 @@ class MainActivity : AppCompatActivity() {
             power.refresh()
         })
         protection = Protection(this, revokeRemote = {
+            store.pinChangedWhileSignedOut()
             val sensitive = setOf(ManagedGrant.PROTECTION, ManagedGrant.APPS)
             config?.takeIf { it.remoteProtection || it.manageApps || it.pending.any(sensitive::contains) }?.let {
                 updateControls(it.copy(remoteProtection = false, manageApps = false, pending = it.pending - sensitive))
@@ -330,7 +331,7 @@ class MainActivity : AppCompatActivity() {
         returnToSettings = null
         val enteringKiosk = saved.display.kiosk && !inKiosk
         AlertOptions(this).apply {
-            retainFor(saved)
+            if (saved.credential != "" || saved.installId == null) retainFor(saved)
             if (saved.foregroundTextOnly && config?.deliveryEnabled == true && config?.installId == saved.installId)
                 set(saved, "find", false)
         }
@@ -448,9 +449,8 @@ class MainActivity : AppCompatActivity() {
                         Dashboard.parse(view.url.orEmpty())?.origin == home.origin) controls()
                 },
                 signedOut = {
-                    val ended = (config ?: saved).copy(credential = "")
+                    val ended = store.signedOut(config ?: saved)
                     config = ended
-                    store.save(ended)
                     LocationSharing.schedule(this, ended)
                     AlertService.sync(this, ended)
                     showProblem(Problem.SESSION)

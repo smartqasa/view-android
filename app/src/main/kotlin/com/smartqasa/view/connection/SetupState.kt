@@ -36,6 +36,7 @@ internal class SetupState : ViewModel() {
     var shareLocation = false
     var pairing = false
     var reauth = false
+    var renewedCredential: String? = null
     // Only renewing a working pre-registration profile can keep its original access.
     val legacySignIn get() = reauth && saved != null && saved?.installId == null &&
         saved?.dashboard?.origin == site?.origin
@@ -109,6 +110,8 @@ internal class SetupState : ViewModel() {
         step = null
         saved = null
         result = null
+        reauth = false
+        renewedCredential = null
         managedChoices = null
         messages = true
         automaticUpdates = true

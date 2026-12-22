@@ -210,8 +210,15 @@ internal suspend fun Session.enroll(context: Context, origin: String, name: Stri
     }
 }
 
+/** Verify the registered device and its HA account without enrolling or starting delivery. */
+internal suspend fun Session.verifySignIn(context: Context, access: String) {
+    if (config.installId == null) return
+    withDevice(context, access = access) { checkRoute() }
+}
+
 internal suspend fun <T> Session.withDevice(
     context: Context, subscribe: Boolean = false, permissions: (() -> DevicePermissions)? = null,
+    access: String? = null,
     action: suspend (ViewProtocol) -> T,
 ): T {
     val store = SettingsStore(context)
@@ -219,7 +226,7 @@ internal suspend fun <T> Session.withDevice(
     checkRoute()
     try {
         val key = withContext(Dispatchers.IO) { DeviceIdentity.load(context, config.dashboard.origin, id) }
-        return connected { wire ->
+        return connected(access) { wire ->
             val protocol = ViewProtocol(wire)
             protocol.open(key, subscribe, permissions = permissions)
             store.issue(id, null)

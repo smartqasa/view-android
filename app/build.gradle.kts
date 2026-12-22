@@ -19,19 +19,19 @@ android {
     productFlavors {
         create("managed") {
             dimension = "product"
-            versionCode = 27
-            versionName = "0.1.0-beta.16"
+            versionCode = 29
+            versionName = "0.1.0-beta.17"
         }
         create("personal") {
             dimension = "product"
-            versionCode = 28
-            versionName = "0.1.0-internal.11"
+            versionCode = 30
+            versionName = "0.1.0-internal.12"
         }
         create("kiosk") {
             dimension = "product"
             applicationId = "com.smartqasa.view.kiosk"
-            versionCode = 6
-            versionName = "0.1.0-internal.6"
+            versionCode = 7
+            versionName = "0.1.0-internal.7"
         }
     }
     sourceSets {
@@ -76,5 +76,6 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.3.21")
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
     androidTestImplementation("androidx.test:runner:1.7.0")
 }

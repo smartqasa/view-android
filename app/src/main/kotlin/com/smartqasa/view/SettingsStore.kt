@@ -137,7 +137,7 @@ class Configuration(
     val foregroundTextOnly get() = registered && httpOnly && !localAccess
     // A change of Wi-Fi policy (or removing Link) must not carry enabled controls into
     // the foreground-text path and silently re-enable them on the next approval.
-    private val administrative = Product.kiosk && display.kiosk && !foregroundTextOnly
+    private val administrative = Product.kiosk && display.kiosk && credential != "" && !foregroundTextOnly
     val commands = commands && administrative
     val remoteDisplay = remoteDisplay && administrative
     val remoteAudio = remoteAudio && administrative
@@ -255,7 +255,44 @@ class SettingsStore(context: Context) {
         return installation.getBoolean("kiosk", Product.kiosk)
     }
 
-    fun read(): Configuration? {
+    fun read(): Configuration? = readWithCredential(prefs.getString("credential", null))
+
+    // Sign-out suspends the registration. Don't persist the inactive controls as opt-outs.
+    internal fun signedOut(saved: Configuration): Configuration {
+        val current = read() ?: return saved.copy(credential = "")
+        if (!current.sameSession(saved)) return current
+        prefs.edit { putString("credential", "") }
+        return checkNotNull(read())
+    }
+
+    // Changing the kiosk PIN invalidates these approvals even during a suspended login.
+    internal fun pinChangedWhileSignedOut() {
+        if (prefs.getString("credential", null) != "") return
+        val waiting = prefs.getStringSet("pendingManaged", null).orEmpty() -
+            setOf(ManagedGrant.PROTECTION.name, ManagedGrant.APPS.name)
+        prefs.edit {
+            remove("remoteProtection")
+            remove("manageApps")
+            remove("localApps")
+            if (waiting.isEmpty()) remove("pendingManaged") else putStringSet("pendingManaged", waiting)
+        }
+    }
+
+    private fun Configuration.sameSession(other: Configuration, editingNetwork: Boolean = false) =
+        dashboard.origin == other.dashboard.origin && installId == other.installId &&
+            credential == other.credential && display.kiosk == other.display.kiosk &&
+            (editingNetwork || network == other.network) && internalOrigin == other.internalOrigin &&
+            remote == other.remote && alwaysRemote == other.alwaysRemote
+
+    // Only after verifying the existing installation using the new login. Read the
+    // latest choices so a late callback cannot undo a more recent opt-out.
+    internal fun afterSignIn(saved: Configuration, credential: String): Configuration? {
+        if (credential.isBlank() || read()?.sameSession(saved) != true) return null
+        if (saved.installId == null) return saved.copy(credential = credential)
+        return readWithCredential(credential)?.takeIf { it.installId == saved.installId }
+    }
+
+    private fun readWithCredential(credential: String?): Configuration? {
         val home = Dashboard.forSetup(prefs.getString("address", null) ?: return null) ?: return null
         if (!installation.contains("configured")) installation.edit { putBoolean("configured", true) }
         val brightness = prefs.getInt("brightness", 0).takeIf { it in 0..100 } ?: 0
@@ -271,7 +308,7 @@ class SettingsStore(context: Context) {
             kiosk = profile(),
             keepAwake = prefs.getBoolean("awake", true),
             brightness = brightness,
-        ), prefs.getString("credential", null), prefs.getString("network", null),
+        ), credential, prefs.getString("network", null),
             prefs.getString("remote", null), id,
             prefs.getBoolean("reports", false), commands,
             id != null && prefs.getBoolean("remoteDisplay", false), id != null && prefs.getBoolean("remoteAudio", false),
@@ -314,8 +351,30 @@ class SettingsStore(context: Context) {
 
     fun save(config: Configuration) {
         if (!installation.contains("configured")) installation.edit(commit = true) { putBoolean("configured", true) }
+        // Local display and software settings can still be edited from the sign-in screen.
+        val suspended = if (config.credential == "" && config.installId != null)
+            read()?.takeIf { it.sameSession(config, editingNetwork = true) } else null
         prefs.edit {
             putString("address", config.dashboard.url)
+            putBoolean("awake", config.display.keepAwake)
+            putInt("brightness", config.display.brightness)
+            putBoolean("beta", config.beta)
+            putBoolean("overnight", config.display.kiosk && config.overnight)
+            if (suspended != null) {
+                // Keep the same scope as Configuration.copy for real edits while signed out.
+                if (suspended.dashboard.url != config.dashboard.url || suspended.network != config.network) {
+                    remove("dashboardCapture")
+                    remove("pendingManaged")
+                }
+                if (suspended.network != config.network) {
+                    putString("network", config.network)
+                    remove("localAccess")
+                    remove("localApps")
+                    remove("manageApps")
+                    remove("remoteProtection")
+                }
+                return@edit
+            }
             putString("internalOrigin", config.internalOrigin)
             putBoolean("shareLocation", config.shareLocation)
             putBoolean("localAccess", config.localAccess)
@@ -324,8 +383,6 @@ class SettingsStore(context: Context) {
             putBoolean("manageApps", config.manageApps)
             putBoolean("localApps", config.localApps)
             putBoolean("kiosk", installation.getBoolean("kiosk", config.display.kiosk))
-            putBoolean("awake", config.display.keepAwake)
-            putInt("brightness", config.display.brightness)
             putString("credential", config.credential)
             putString("network", config.network)
             putString("remote", config.remote)
@@ -344,8 +401,6 @@ class SettingsStore(context: Context) {
             putBoolean("remoteReboot", config.remoteReboot)
             if (config.pending.isEmpty()) remove("pendingManaged")
             else putStringSet("pendingManaged", config.pending.mapTo(mutableSetOf()) { it.name })
-            putBoolean("beta", config.beta)
-            putBoolean("overnight", config.display.kiosk && config.overnight)
         }
     }
 }

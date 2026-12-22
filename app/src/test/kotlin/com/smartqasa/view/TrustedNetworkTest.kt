@@ -661,6 +661,44 @@ class TrustedNetworkTest {
         assertNull(store.read())
     }
 
+    @Test fun choosingTheCurrentHomeAgainAlsoRenewsTheExistingRegistration() {
+        wifi("Home")
+        store.save(Configuration(external, DisplayMode(kiosk = Product.kiosk), "sealed", home, installId = "device"))
+        val current = store.signedOut(checkNotNull(store.read()))
+        val screen = launch()
+        screen.draft.start(current)
+        screen.draft.go(Step.MANUAL)
+        screen.tap(R.id.open)
+        assertTrue(screen.draft.reauth)
+        assertEquals(Step.LOGIN, screen.draft.step)
+        assertEquals("device", screen.draft.saved?.installId)
+    }
+
+    @Test fun verifiedLoginCompletesWithoutOverwritingTheHomeChoices() {
+        wifi("Home")
+        store.save(Configuration(local, DisplayMode(kiosk = Product.kiosk), "sealed", home, installId = "device",
+            localAccess = true, reports = true, commands = true, remoteUpdates = true, capture = true))
+        val screen = launch()
+        val current = checkNotNull(store.read())
+        screen.draft.apply {
+            saved = current
+            mode = current.display
+            site = current.dashboard
+            reauth = true
+            authOrigin = local.origin
+            grant = Grant("access", "refresh", 120)
+            renewedCredential = "new"
+            go(Step.DONE)
+        }
+        val renewed = checkNotNull(store.read())
+        assertEquals("new", renewed.credential)
+        assertTrue(renewed.localAccess)
+        assertEquals(Product.managed, renewed.remoteUpdates)
+        assertEquals(Product.kiosk, renewed.capture)
+        assertFalse(screen.draft.reauth)
+        assertNull(screen.draft.renewedCredential)
+    }
+
     @Test fun firstLoginNeedsItsOriginalNetworkAndReauthenticationUsesTheSavedRule() {
         wifi("Cafe")
         val routes = HomeRoutes(app, launch().lifecycle)

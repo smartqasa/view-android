@@ -178,7 +178,14 @@ internal class Onboarding(
             Step.SECURITY -> security()
             Step.NETWORK -> network()
             Step.DONE -> {
-                val result = checkNotNull(draft.result)
+                val result = if (draft.reauth) {
+                    val verified = draft.renewedCredential ?: return draft.fail(Problem.SESSION)
+                    val saved = draft.saved ?: return draft.fail(Problem.SESSION)
+                    if (draft.authOrigin == null || loginTarget().resolve()?.origin != draft.authOrigin)
+                        return draft.fail(Problem.NETWORK, Step.LOGIN)
+                    store.afterSignIn(saved, verified)
+                        ?: return draft.fail(Problem.SESSION, Step.LOGIN)
+                } else checkNotNull(draft.result)
                 fun finishSetup(home: Configuration) {
                     if (draft.pairing || draft.grant != null) {
                         RegistrationLabels(activity).save(home, draft.grant, draft.name.takeUnless { draft.reauth })
@@ -343,6 +350,13 @@ internal class Onboarding(
 
     private fun connect(home: Dashboard, manual: Boolean, reviewed: Boolean = false) {
         fun proceed() {
+            // Selecting the current home again from Change server is a login renewal too.
+            val existing = draft.saved
+            if (existing?.installId != null && routes.resolve(existing)?.origin == home.origin &&
+                !store.revoked(existing.installId)) {
+                draft.start(existing, signInAgain = true)
+                return
+            }
             draft.fromManual = manual
             if (draft.site?.origin != home.origin) {
                 val saved = draft.saved
@@ -383,6 +397,7 @@ internal class Onboarding(
         if (home.local && !activity.canReachLocalHomes()) return draft.fail(Problem.PERMISSION)
         draft.authOrigin = home.origin
         draft.grant = null
+        draft.renewedCredential = null
         draft.dashboardOnly = false
         draft.installId = null
         val request = Authorization(home)
@@ -426,11 +441,21 @@ internal class Onboarding(
 
     private fun authorize(target: LoginRoute, site: Dashboard, code: String) {
         val api = HomeAssistant(site) { target.check(site) }
-        draft.run(Step.LOGIN, { api.authorize(code) }) { grant ->
+        val saved = draft.saved?.takeIf { draft.reauth }
+        draft.run(Step.LOGIN, {
+            val grant = api.authorize(code)
+            val renewal = saved?.let {
+                Session.guarded(it, site) { target.check(site) }.verifySignIn(routes.app, grant.access)
+                Vault.seal(grant.refresh, it.dashboard.origin, it.remote, it.internalOrigin)
+            }
+            grant to renewal
+        }) { (grant, renewal) ->
             if (target.resolve()?.origin != site.origin) return@run draft.fail(Problem.NETWORK)
             draft.grant = grant
-            if (draft.reauth) finish(draft.saved?.network, draft.saved?.remote)
-            else {
+            if (renewal != null) {
+                draft.renewedCredential = renewal
+                draft.go(Step.DONE)
+            } else {
                 draft.dashboardOnly = grant.dashboardOnly
                 draft.go(if (grant.dashboardOnly) Step.DASHBOARD else Step.NAME)
             }
@@ -734,9 +759,7 @@ internal class Onboarding(
         val edit = draft.networkEdit
         val registration = draft.installId
         val shareLocation = draft.shareLocation
-        val newConnection = !edit && !draft.reauth
-        val internal = saved?.internalOrigin?.takeIf { draft.reauth && saved.dashboard.origin == home.origin }
-        if (newConnection && registration.isNullOrBlank() && !(draft.dashboardOnly && grant?.dashboardOnly == true &&
+        if (!edit && registration.isNullOrBlank() && !(draft.dashboardOnly && grant?.dashboardOnly == true &&
                 draft.authOrigin == home.origin && !draft.reports && !shareLocation)) {
             draft.fail(Problem.REGISTRATION, Step.LOGIN)
             return
@@ -754,16 +777,14 @@ internal class Onboarding(
             return
         }
         val reports = draft.reports
-        val retry = if (home.usesHttp && !draft.reauth) Step.SECURITY else Step.LOGIN
+        val retry = if (home.usesHttp) Step.SECURITY else Step.LOGIN
         draft.run(retry, {
-            val credential = Vault.seal(checkNotNull(grant).refresh, home.origin, remote, internal)
-            val id = registration ?: saved?.installId?.takeIf { !newConnection && !store.revoked(it) }
-            if (draft.reauth && saved != null) saved.copy(credential = credential, installId = id)
-            else Configuration(home, mode, credential, policy, remote, id,
+            val credential = Vault.seal(checkNotNull(grant).refresh, home.origin, remote)
+            Configuration(home, mode, credential, policy, remote, registration,
                 reports, beta = saved?.beta == true, overnight = saved?.overnight == true,
                 shareLocation = shareLocation, cloud = remote != null)
         }) {
-            if (newConnection && it.registered) AlertOptions(routes.app).offerAfterLoad(it)
+            if (it.registered) AlertOptions(routes.app).offerAfterLoad(it)
             draft.result = it
             draft.go(Step.DONE)
         }
