@@ -1,9 +1,20 @@
 <resources>
     <item type="id" name="phoneSensors" />
     <string name="phone_sensors">Phone sensors</string>
-    <string name="phone_sensors_summary">Choose Wi-Fi, screen, sound and power readings.</string>
+    <string name="phone_sensors_summary">Choose which readings to share with this home.</string>
     <string name="phone_sensors_count">%1$d of %2$d</string>
-    <string name="phone_sensors_help">Choose what to share while View is open. Your phone settings stay unchanged. Home Assistant keeps the last readings. Requires SmartQasa View integration 0.4.3 or later.</string>
+    <string name="phone_sensors_help">Select a category to share individual readings while View is open. Home Assistant keeps the last readings. Additional sensors require SmartQasa View 0.5.0 or later.</string>
+    <string name="sensor_unavailable">Access unavailable or denied. This sensor is still off.</string>
+    <string name="sensor_health">Choose the Health Connect readings to share with this home. Android may ask for access to a record type. Only selected readings are sent. A compatible app or device must first record the data.</string>
+    <string name="sensor_health_missing">Health Connect is unavailable. Install or update Health Connect on a supported phone to use these readings.</string>
+    <string name="sensor_car">Vehicle readings require a supported car and an active View session in Android Auto. Some cars only provide connection status.</string>
+    <string name="sensor_activity">Google Play services estimates activity and sleep while View is open. Sleep estimates can take hours. For recorded sleep, choose Health Connect.</string>
+    <string name="sensor_apps">Android may ask for Usage access or Notification access. View shares the selected app identifiers or count, without message text.</string>
+    <string name="sensor_network">Network identifiers and street addresses can reveal your location to this home.</string>
+    <string name="sensor_encryption">Sensitive readings wait for an encrypted connection. Set up Home Assistant Link or an HTTPS address in Server settings → External URL.</string>
+    <string name="sensor_accuracy">Shows whether View can use precise GPS for location sharing and its scheduled interval. Selecting these sensors does not enable tracking.</string>
+    <string name="sensor_external_ip">Contacts api64.ipify.org to find your public IP address.</string>
+    <string name="sensor_street">Uses your location and Android’s address lookup service independently of the device tracker.</string>
     <string name="phone_sensors_paused">Sharing is paused. Your choices stay on this phone until you turn on “Share with this home” in Status and location.</string>
     <string name="phone_wifi">Wi-Fi</string>
     <string name="phone_wifi_enabled">Wi-Fi enabled</string>

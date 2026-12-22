@@ -2,6 +2,7 @@ package com.smartqasa.view
 
 import android.content.Context
 import androidx.core.content.edit
+import com.smartqasa.view.connection.externalOrigin
 import com.smartqasa.view.connection.internalUrl
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
@@ -20,7 +21,7 @@ class Configuration(
     val display: DisplayMode,
     val credential: String? = null,
     val network: String? = null,
-    val remote: String? = null,
+    remote: String? = null,
     val installId: String? = null,
     val reports: Boolean = false,
     commands: Boolean = false,
@@ -39,7 +40,16 @@ class Configuration(
     manageApps: Boolean = false,
     localApps: Boolean = false,
     phoneSensors: Set<String> = emptySet(),
+    alwaysRemote: Boolean = false,
+    previousExternal: String? = null,
 ) {
+    private val personal = !Product.kiosk && !display.kiosk
+    val remote = if (personal) externalOrigin(remote) else linkOrigin(remote)
+    val alwaysRemote = personal && this.remote != null && alwaysRemote
+    // A text field suggestion only. Routing never consults an inactive address.
+    val previousExternal = if (personal && linkOrigin(this.remote) != null && !installId.isNullOrBlank())
+        externalOrigin(previousExternal)?.takeIf { linkOrigin(it) == null } else null
+
     fun copy(
         dashboard: Dashboard = this.dashboard,
         display: DisplayMode = this.display,
@@ -62,16 +72,22 @@ class Configuration(
         pending: Set<ManagedGrant> = this.pending,
         manageApps: Boolean = this.manageApps,
         phoneSensors: Set<String> = this.phoneSensors,
+        remote: String? = this.remote,
+        alwaysRemote: Boolean = this.alwaysRemote,
+        previousExternal: String? = this.previousExternal,
     ): Configuration {
         val sameHome = this.display.kiosk == display.kiosk && installId == this.installId &&
             dashboard.origin == this.dashboard.origin
         val sameRegistration = sameHome && display.kiosk
         val sameRoute = sameHome && credential == this.credential && network == this.network &&
             internalOrigin == this.internalOrigin
-        return Configuration(dashboard, display, credential, network, remote, installId, reports,
+        val changedHome = personal && this.dashboard.origin != dashboard.origin
+        val activeRemote = if (changedHome) null else remote
+        val activeInternal = if (changedHome) null else internalOrigin
+        return Configuration(dashboard, display, credential, network, activeRemote, installId, reports,
             sameRegistration && commands, sameRegistration && remoteDisplay,
             sameRegistration && remoteAudio, sameRegistration && remoteUpdates,
-            beta, display.kiosk && overnight, internalOrigin, shareLocation,
+            beta, display.kiosk && overnight, activeInternal, shareLocation,
             localAccess && network == this.network && dashboard.origin == this.dashboard.origin &&
                 internalOrigin == this.internalOrigin && installId == this.installId && credential == this.credential,
             capture && sameRoute && dashboard.url == this.dashboard.url,
@@ -81,24 +97,28 @@ class Configuration(
             manageApps && sameRoute && remote == this.remote,
             // Only the app management switch can extend a grant to an already approved LAN.
             localApps || (!this.manageApps && manageApps && this.localAccess),
-            if (sameHome) phoneSensors else emptySet())
+            if (sameHome) phoneSensors else emptySet(), alwaysRemote,
+            if (sameHome) previousExternal else null)
     }
 
-    val needsSecurityChoice get() = dashboard.usesHttp && !HomeNetwork.hasSecurityChoice(network) && linkOrigin(remote) == null
+    val needsSecurityChoice get() = httpOnly && !HomeNetwork.hasSecurityChoice(network)
 
     val canEditInternal get() = !dashboard.usesHttp && !credential.isNullOrBlank() && !installId.isNullOrBlank()
     val canEditConnection get() = dashboard.usesHttp || remote != null || canEditInternal
-    val httpOnly get() = dashboard.usesHttp && linkOrigin(remote) == null
+    // A phone enrolled over HTTP keeps that origin as its registration identity.
+    // Once edited it must never be used as a fallback address or LAN grant.
+    private val localOverride = personal && dashboard.usesHttp && internalOrigin != null
+    private val localSite = if (dashboard.usesHttp && !localOverride) dashboard else internalUrl(internalOrigin)
+    val httpOnly get() = dashboard.usesHttp && remote == null && localSite?.usesHttp != false
     val registered get() = !installId.isNullOrBlank() && !credential.isNullOrBlank()
     // Keep choices when sharing is paused. Only the registered personal app can use them.
     val phoneSensors: Set<String> = if (!Product.kiosk && !display.kiosk && registered && phoneSensors.isNotEmpty())
-        phoneSensors.intersect(PhoneSensorChoices.keys) else emptySet()
-    val localHttp get() = (if (dashboard.usesHttp) dashboard else internalUrl(internalOrigin))
-        ?.takeIf { it.local && it.usesHttp }
+        phoneSensors.intersect(PhoneSensorChoices.allKeys) else emptySet()
+    val localHttp get() = localSite?.takeIf { it.local && it.usesHttp }
     // An independent grant for this registration, HTTP origin and home rule. A dashboard
     // exception, existing HTTPS permission or old foreground text opt-in is never a grant.
     val localAccess = localAccess && registered && localHttp != null && HomeNetwork.trusted(network)
-    val secureHome get() = registered && (!dashboard.usesHttp || linkOrigin(remote) != null)
+    val secureHome get() = registered && !httpOnly
     val manageApps = Product.managed && display.kiosk && manageApps &&
         (secureHome || this.localAccess && localApps)
     val localApps = this.manageApps && this.localAccess && localApps
@@ -137,15 +157,29 @@ class Configuration(
             pending = emptySet())
     }
 
+    val secureReadings get() = personal && reports && phoneSensors.any(PhoneSensorChoices::needsEncryption)
+
     fun sameDelivery(other: Configuration) = dashboard.origin == other.dashboard.origin &&
         display.kiosk == other.display.kiosk && capture == other.capture && remoteProtection == other.remoteProtection &&
-        internalOrigin == other.internalOrigin && remote == other.remote && network == other.network &&
+        internalOrigin == other.internalOrigin && remote == other.remote && alwaysRemote == other.alwaysRemote &&
+        network == other.network &&
         manageApps == other.manageApps && localApps == other.localApps &&
-        credential == other.credential && installId == other.installId && localAccess == other.localAccess
+        credential == other.credential && installId == other.installId && localAccess == other.localAccess &&
+        secureReadings == other.secureReadings
 
     fun route(current: String?): Dashboard? {
-        if (internalOrigin != null && !dashboard.usesHttp && HomeNetwork.trusted(network) && network == current) {
-            return internalUrl(internalOrigin)?.withPath(dashboard.path)
+        val atHome = HomeNetwork.trusted(network) && network == current
+        // Personal View switches before connecting. An unrestricted HTTP dashboard rule
+        // cannot identify the home network. Never retry a failed external request over HTTP.
+        if (personal && remote != null && (alwaysRemote || !atHome || !dashboard.local && internalOrigin == null)) {
+            return Dashboard.forSetup(remote + dashboard.path)
+        }
+        if (localOverride) {
+            if (!atHome && network != HomeNetwork.LESS_SECURE) return null
+            return localSite?.withPath(dashboard.path)
+        }
+        if (internalOrigin != null && !dashboard.usesHttp && atHome) {
+            return localSite?.withPath(dashboard.path)
         }
         return HomeNetwork.route(dashboard, network, current, remote)
     }
@@ -164,7 +198,7 @@ class Configuration(
     fun controlRoute(current: String?): Dashboard? {
         val active = route(current) ?: return null
         if (!active.usesHttp) return active
-        return linkOrigin(remote)?.let { Dashboard.forSetup(it) } ?: dashboard.takeUnless { it.usesHttp }
+        return remote?.let { Dashboard.forSetup(it) } ?: dashboard.takeUnless { it.usesHttp }
     }
 
     fun allowsDelivery(current: String?, site: Dashboard) = deliveryRoute(current)?.origin == site.origin ||
@@ -179,7 +213,8 @@ class Configuration(
 
     /** Choose before connecting. A failed HTTPS connection never authorizes a different route. */
     fun deliveryRoute(current: String?): Dashboard? {
-        if (localAccess && network == current) return localHttp
+        if (secureReadings) controlRoute(current)?.let { return it }
+        if (!alwaysRemote && localAccess && network == current) return localHttp
         return controlRoute(current)
     }
 }
@@ -226,7 +261,7 @@ class SettingsStore(context: Context) {
             keepAwake = prefs.getBoolean("awake", true),
             brightness = brightness,
         ), prefs.getString("credential", null), prefs.getString("network", null),
-            linkOrigin(prefs.getString("remote", null)), id,
+            prefs.getString("remote", null), id,
             prefs.getBoolean("reports", false), commands,
             id != null && prefs.getBoolean("remoteDisplay", false), id != null && prefs.getBoolean("remoteAudio", false),
             id != null && prefs.getBoolean("remoteUpdates", false), prefs.getBoolean("beta", false),
@@ -237,7 +272,8 @@ class SettingsStore(context: Context) {
             if (waiting == null || id == null) emptySet()
             else ManagedGrant.entries.filterTo(mutableSetOf()) { it.name in waiting },
             id != null && prefs.getBoolean("manageApps", false) && ManagedDevice(app).isOwner(),
-            prefs.getBoolean("localApps", false), prefs.getStringSet("phoneSensors", null).orEmpty())
+            prefs.getBoolean("localApps", false), prefs.getStringSet("phoneSensors", null).orEmpty(),
+            prefs.getBoolean("alwaysRemote", false), prefs.getString("previousExternal", null))
     }
 
     internal fun revoked(id: String) = prefs.getBoolean("removed:$id", false)
@@ -245,7 +281,10 @@ class SettingsStore(context: Context) {
     // Remember deletion even across process death or a late settings callback. Never
     // reuse a removed identity, even when returning to an earlier server.
     internal fun revoke(id: String) {
-        prefs.edit(commit = true) { putBoolean("removed:$id", true) }
+        prefs.edit(commit = true) {
+            putBoolean("removed:$id", true)
+            if (prefs.getString("installId", null) == id) remove("previousExternal")
+        }
     }
 
     internal fun issue(id: String, error: ViewError?) = prefs.edit {
@@ -275,6 +314,8 @@ class SettingsStore(context: Context) {
             putString("credential", config.credential)
             putString("network", config.network)
             putString("remote", config.remote)
+            putBoolean("alwaysRemote", config.alwaysRemote)
+            putString("previousExternal", config.previousExternal)
             remove("webhook")
             putString("installId", config.installId?.takeUnless(::revoked))
             putBoolean("reports", config.reports)

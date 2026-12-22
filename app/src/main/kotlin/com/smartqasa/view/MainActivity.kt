@@ -193,6 +193,12 @@ class MainActivity : AppCompatActivity() {
             maintenance = ::maintenanceSettings,
             dashboard = ::loadHome,
             changeServer = { fromSettings(R.id.dashboardSettings) { setup.start(config) } },
+            serverAddress = { id ->
+                val home = config
+                if (!Product.kiosk && !inKiosk && home?.registered == true) {
+                    fromSettings(R.id.dashboardSettings) { setup.startAddress(home, id) }
+                }
+            },
             connection = { category ->
                 returnAfterNetwork = category != null
                 fromSettings(category ?: R.id.openSettings) { setup.start(config, networkOnly = true) }
@@ -220,6 +226,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
         ui.options.setOnClickListener { controls() }
+        ui.awayConnection.setOnClickListener {
+            val saved = config ?: return@setOnClickListener
+            if (!inKiosk && !Product.kiosk && saved.registered && issue == Problem.NETWORK) {
+                setup.startAddress(saved, R.id.editExternal)
+            }
+        }
         ui.root.openSettings = ::controls
 
         ui.root.handleBack(this, { inKiosk }) { openDrawer ->
@@ -519,6 +531,7 @@ class MainActivity : AppCompatActivity() {
         Distribution.changed(this, previous, updated)
         if (previous.dashboard != updated.dashboard) loadHome()
         else if (previous.localAccess != updated.localAccess || previous.commands != updated.commands ||
+            previous.secureReadings != updated.secureReadings ||
             previous.capture != updated.capture || previous.remoteProtection != updated.remoteProtection ||
             previous.reports != updated.reports || previous.remoteAudio != updated.remoteAudio ||
             previous.remoteDisplay != updated.remoteDisplay || previous.manageApps != updated.manageApps ||
@@ -673,8 +686,14 @@ class MainActivity : AppCompatActivity() {
         disposeBrowser()
         issue = problem
         val choose = problem == Problem.NETWORK && config?.needsSecurityChoice == true
+        val offerExternal = problem == Problem.NETWORK && !Product.kiosk && !inKiosk && config?.registered == true
+        ui.awayConnection.isVisible = offerExternal
         ui.problemTitle.setText(if (choose) R.string.connection_security else problem.title)
-        ui.problemDetail.setText(if (choose) R.string.upgrade_network_help else problem.detail)
+        ui.problemDetail.setText(when {
+            offerExternal -> R.string.external_recovery
+            choose -> R.string.upgrade_network_help
+            else -> problem.detail
+        })
         ui.retry.setText(if (choose) R.string.choose_security else R.string.retry)
         if (problem == Problem.OFFLINE || problem == Problem.SERVER) {
             val remaining = 1_600 - (SystemClock.elapsedRealtime() - startedAt)

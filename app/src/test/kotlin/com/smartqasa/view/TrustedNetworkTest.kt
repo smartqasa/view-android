@@ -271,7 +271,7 @@ class TrustedNetworkTest {
         assertNull(findViewById<View>(R.id.lessSecure))
         draft.registered(Registration("test_installation", remote)) { _, _ -> error("Missing security choice") }
         assertEquals(Step.LOCAL, draft.step)
-        if (remote != null) tap(R.id.useCloud)
+        if (remote != null && !findViewById<android.widget.CheckBox>(R.id.useCloud).isChecked) tap(R.id.useCloud)
         tap(R.id.next)
         assertEquals(Step.LOCATION, draft.step)
         assertNull(findViewById<View>(R.id.mostSecure))
@@ -495,7 +495,7 @@ class TrustedNetworkTest {
         assertEquals(local, routes.resolve(saved))
         assertNull(routes.resolve(saved, push = true))
         val linked = Configuration(local, DisplayMode(), network = HomeNetwork.LESS_SECURE, remote = link)
-        assertEquals(local, routes.resolve(linked))
+        assertEquals(if (Product.kiosk) local.url else link + local.path, routes.resolve(linked)?.url)
         assertEquals(link, routes.resolve(linked, push = true)?.origin)
     }
 

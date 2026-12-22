@@ -55,6 +55,9 @@ internal class Onboarding(
             Step.MANUAL -> if (granted) submit() else manualAfterDenial()
             Step.CONFIRM_LOCAL -> if (granted) saveLocalAddress()
                 else draft.fail(Problem.PERMISSION, Step.CONFIRM_LOCAL)
+            Step.INTERNAL -> if (draft.external != null && draft.localCandidate != null) {
+                AddressEditor(activity, draft, routes, ::back).localPermissionResult(granted)
+            }
             else -> Unit
         }
     }
@@ -92,6 +95,25 @@ internal class Onboarding(
 
     fun pair(saved: Configuration) = draft.pair(saved)
 
+    fun startAddress(saved: Configuration, field: Int) {
+        if (!saved.registered || Product.kiosk || saved.display.kiosk) return
+        draft.clear()
+        draft.mode = saved.display
+        draft.saved = saved
+        draft.networkEdit = true
+        draft.site = saved.dashboard
+        draft.remote = saved.remote
+        draft.external = ExternalDraft(saved)
+        draft.internalText = saved.internalOrigin ?: saved.dashboard.takeIf { it.local }?.origin.orEmpty()
+        draft.homeRule = saved.network?.takeIf(HomeNetwork::trusted)
+        draft.editHomeNetwork = field == R.id.homeNetwork
+        go(when (field) {
+            R.id.homeNetwork -> Step.NETWORK
+            R.id.editInternal -> Step.INTERNAL
+            else -> Step.EXTERNAL
+        })
+    }
+
     fun render() {
         release()
         when (draft.step) {
@@ -118,7 +140,8 @@ internal class Onboarding(
             Step.LOCAL -> page(R.string.local_title).apply {
                 copy(text(R.string.local_info))
                 draft.remote?.let { link ->
-                    checkOption(R.id.useCloud, activity.getString(R.string.offer_cloud, link), draft.auto)
+                    val label = if (!Product.kiosk && !kiosk) R.string.external_auto else R.string.offer_cloud
+                    checkOption(R.id.useCloud, activity.getString(label, link), draft.auto)
                         .setOnCheckedChangeListener { _, checked -> draft.auto = checked }
                 }
                 action(R.id.next, R.string.got_it, true) {
@@ -129,6 +152,10 @@ internal class Onboarding(
             Step.LOCATION -> sharing()
             Step.BACKGROUND -> backgroundChoice()
             Step.ADDRESSES -> addresses()
+            Step.EXTERNAL -> AddressEditor(activity, draft, routes, ::back).external()
+            Step.INTERNAL -> AddressEditor(activity, draft, routes, ::back).internalAddress {
+                denied.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            }
             Step.CONFIRM_LOCAL -> confirmLocal()
             Step.SECURITY -> security()
             Step.LINK -> linkChoice()
@@ -401,6 +428,7 @@ internal class Onboarding(
     }
 
     private fun nameDevice() = page(R.string.device_title).apply {
+        draft.suggestPhoneName(activity)
         copy(text(R.string.device_info))
         val input = input(R.id.name, R.string.device_label, draft.name, false) { draft.name = it }
         val reporting = checkReports(draft.reports)
@@ -442,9 +470,17 @@ internal class Onboarding(
                     val updated = saved.copy(installId = result.installId, reports = draft.reports,
                         commands = false, remoteDisplay = false, remoteAudio = false, remoteUpdates = false, remoteReboot = false,
                         capture = false, localAccess = false, shareLocation = false)
-                    AlertOptions(routes.app).offerAfterLoad(updated)
-                    draft.result = updated
-                    go(Step.DONE)
+                    fun completePairing(home: Configuration) {
+                        if (!approved()) return draft.fail(Problem.NETWORK, Step.NAME)
+                        AlertOptions(routes.app).offerAfterLoad(home)
+                        draft.result = home
+                        go(Step.DONE)
+                    }
+                    val link = linkOrigin(result.remote)
+                    if (!kiosk && !Product.kiosk && original.local && link != null &&
+                        saved.remote == null && link != original.origin && link != saved.internalOrigin) {
+                        draft.run(Step.NAME, { updated.forRemoteAddress(link, always = false) }, ::completePairing)
+                    } else completePairing(updated)
                 }
             }
         }
@@ -490,6 +526,8 @@ internal class Onboarding(
     private fun security() = page(R.string.security_title).apply {
         copy(activity.getString(R.string.http_security_intro, checkNotNull(draft.site).origin))
         val choices = securityLevels(draft.security)
+        val phone = !Product.kiosk && !kiosk
+        if (phone && draft.remote != null && (draft.auto || draft.networkEdit)) copy(text(R.string.external_less))
         val paused = if (draft.shareLocation && !draft.auto)
             copy(text(R.string.location_paused), R.color.warning).apply {
                 isVisible = draft.security == HttpSecurity.LESS_SECURE
@@ -497,7 +535,8 @@ internal class Onboarding(
         fun label() = if (draft.security == HttpSecurity.LESS_SECURE) R.string.allow_any else R.string.next
         val next = action(R.id.next, label(), true) {
             if (draft.security == null) return@action
-            if (draft.networkEdit && draft.remote != null) go(Step.LINK) else chooseLocal(withLink = draft.auto)
+            if (draft.networkEdit && draft.remote != null && !phone) go(Step.LINK)
+            else chooseLocal(withLink = draft.auto || (draft.networkEdit && draft.remote != null))
         }
         next.isEnabled = draft.security != null
         choices.setOnCheckedChangeListener { _, id ->
@@ -509,6 +548,9 @@ internal class Onboarding(
             next.isEnabled = draft.security != null
             paused?.isVisible = draft.security == HttpSecurity.LESS_SECURE
             next.setText(label())
+        }
+        draft.saved?.takeIf { phone && draft.networkEdit && it.registered }?.let { saved ->
+            action(R.id.editExternal, R.string.external_title) { startAddress(saved, R.id.editExternal) }
         }
         link(R.id.back, R.string.go_back) { back() }
     }
@@ -541,6 +583,9 @@ internal class Onboarding(
         val rule = draft.homeRule
         val home = saved.copy(network = rule)
         copy(activity.getString(R.string.external_url, saved.remote ?: saved.dashboard.origin))
+        if (!Product.kiosk && !kiosk) {
+            action(R.id.editExternal, R.string.external_title) { startAddress(saved, R.id.editExternal) }
+        }
         val label = when {
             rule == null -> text(R.string.choose_home_network)
             rule == HomeNetwork.ETHERNET -> text(R.string.home_ethernet)
@@ -577,7 +622,7 @@ internal class Onboarding(
         }
         if (saved.internalOrigin != null) {
             link(R.id.removeInternal, R.string.remove_internal) { saveLocalAddress(clear = true) }
-        } else if (saved.remote != null) {
+        } else if (saved.remote != null && (Product.kiosk || kiosk)) {
             link(R.id.linkSettings, R.string.link_settings) { go(Step.LINK) }
         }
         link(R.id.back, R.string.go_back) { back() }
@@ -632,6 +677,16 @@ internal class Onboarding(
                 draft.wifiName = null
                 return render()
             }
+            if (draft.external != null) {
+                val saved = checkNotNull(draft.saved)
+                if (store.read()?.sameDelivery(saved) != true) return draft.fail(Problem.NETWORK, Step.NETWORK)
+                draft.homeRule = id
+                if (draft.editHomeNetwork) {
+                    draft.result = saved.copy(network = id, alwaysRemote = false)
+                    go(Step.DONE)
+                } else go(Step.INTERNAL)
+                return
+            }
             if (draft.editingAddresses && !draft.auto) {
                 draft.homeRule = id
                 return go(Step.ADDRESSES)
@@ -663,6 +718,10 @@ internal class Onboarding(
                     action(R.id.homeWifi, R.string.ssid_permission, true) { requestLocation() }
                 }
             }
+        }
+        if (!Product.kiosk && !kiosk && draft.auto && draft.remote != null && !draft.networkEdit) {
+            copy(text(R.string.external_disabled))
+            action(R.id.alwaysLink, R.string.use_link) { finish(null, draft.remote) }
         }
         link(R.id.back, R.string.go_back) { back() }
     }
@@ -702,7 +761,8 @@ internal class Onboarding(
             draft.fail(Problem.REGISTRATION, Step.LOGIN)
             return
         }
-        if (home.usesHttp && !HomeNetwork.hasSecurityChoice(policy) && linkOrigin(remote) == null) {
+        if (home.usesHttp && !HomeNetwork.hasSecurityChoice(policy) &&
+            (if (Product.kiosk || kiosk) linkOrigin(remote) else externalOrigin(remote)) == null) {
             draft.fail(Problem.NETWORK, Step.SECURITY)
             return
         }
@@ -764,16 +824,23 @@ internal class Onboarding(
             Step.SECURITY -> if (draft.networkEdit) exit() else go(if (draft.dashboardOnly) Step.DASHBOARD else Step.LOCATION)
             Step.BACKGROUND -> go(Step.LOCATION)
             Step.LOCATION -> if (draft.locationEdit || draft.site?.local != true) exit() else go(Step.LOCAL)
-            Step.ERROR, Step.CHECKING -> if (draft.editingAddresses) go(Step.ADDRESSES) else previousServer()
+            Step.ERROR, Step.CHECKING -> when {
+                draft.external != null -> go(draft.retry)
+                draft.editingAddresses -> go(Step.ADDRESSES)
+                else -> previousServer()
+            }
             Step.LINK -> when {
                 draft.editingAddresses -> go(Step.ADDRESSES)
                 draft.site?.usesHttp == true -> go(Step.SECURITY)
                 else -> previousServer()
             }
             Step.NETWORK -> when {
+                draft.editHomeNetwork -> exit()
+                draft.external != null -> go(Step.INTERNAL)
                 draft.editingAddresses && !draft.auto -> go(Step.ADDRESSES)
-                draft.networkEdit && draft.remote != null -> go(Step.LINK)
+                draft.networkEdit && draft.remote != null && (Product.kiosk || kiosk) -> go(Step.LINK)
                 draft.site?.usesHttp == true -> go(Step.SECURITY)
+                draft.auto && draft.site?.local == true -> go(Step.LOCATION)
                 else -> previousServer()
             }
             Step.CONFIRM_LOCAL -> go(Step.ADDRESSES)

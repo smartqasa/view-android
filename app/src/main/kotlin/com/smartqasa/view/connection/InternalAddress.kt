@@ -1,6 +1,7 @@
 package com.smartqasa.view.connection
 
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.Product
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.HomeNetwork
@@ -59,11 +60,27 @@ internal fun Configuration.internalCandidate(input: String?): Dashboard? {
     return site.withPath(dashboard.path)
 }
 
+/** A typed phone address can be saved from anywhere. Only the network rule selects it for use. */
+internal fun Configuration.localReplacement(input: String?): Dashboard? {
+    if (Product.kiosk || display.kiosk || !registered) return null
+    val site = internalUrl(input) ?: return null
+    if (site.origin == remote || site.origin == dashboard.origin && !dashboard.local) return null
+    return site.withPath(dashboard.path)
+}
+
+internal fun Configuration.forLocalAddress(candidate: Dashboard): Configuration {
+    check(localReplacement(candidate.origin)?.url == candidate.url)
+    return bindInternal(candidate.origin.takeUnless { it == dashboard.origin })
+}
+
 /** Adding, replacing or clearing a home route keeps the installation keyed to the original server. */
 internal fun Configuration.forInternalAddress(candidate: Dashboard?): Configuration {
     check(canEditInternal)
     if (candidate != null) check(internalCandidate(candidate.origin)?.url == candidate.url)
-    val origin = candidate?.origin
+    return bindInternal(candidate?.origin)
+}
+
+private fun Configuration.bindInternal(origin: String?): Configuration {
     if (origin == internalOrigin) return this
     return copy(
         internalOrigin = origin,

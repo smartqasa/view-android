@@ -57,7 +57,8 @@ internal class DeviceSettings(
     private val sheet = SideSheetBehavior<LinearLayout>()
     private var current: Int? = null
     private var indexScroll = 0
-    private class Detail(val title: Int, val scroll: Int, val rows: DeviceSettings.() -> Unit)
+    private class Detail(val title: String, val scroll: Int, val rows: DeviceSettings.() -> Unit,
+        val parent: Detail? = null)
     private var detailPage: Detail? = null
     // Only scheduled for a focused kiosk page. A child prompt cancels it until focus returns.
     private val timeout = Runnable { dismiss() }
@@ -171,7 +172,7 @@ internal class DeviceSettings(
 
     private fun back() {
         detailPage?.let { detail ->
-            detailPage = null
+            detailPage = detail.parent
             refresh()
             scroll.scrollTo(0, detail.scroll)
             return
@@ -190,7 +191,7 @@ internal class DeviceSettings(
 
     fun refresh() {
         if (kiosk) window?.viewBrightness(host.window.attributes.screenBrightness)
-        val title = detailPage?.title ?: current ?: R.string.drawer_banner
+        val title = detailPage?.title ?: context.getString(current ?: R.string.drawer_banner)
         setTitle(title)
         heading.setText(title)
         val drawer = current == null
@@ -342,11 +343,21 @@ internal class DeviceSettings(
 
     fun detailRow(title: Int, value: String, id: Int, detail: Int, content: DeviceSettings.() -> Unit) {
         row(title, value, id, detail) {
-            detailPage = Detail(title, scroll.scrollY, content)
+            detailPage = Detail(context.getString(title), scroll.scrollY, content)
             refresh()
             scroll.scrollTo(0, 0)
         }
     }
+
+    fun sensorGroup(name: String, count: String, content: DeviceSettings.() -> Unit) =
+        item(0, count, View.NO_ID, 0, 0, {
+            detailPage = Detail(name, scroll.scrollY, content, detailPage)
+            refresh()
+            scroll.scrollTo(0, 0)
+        }, labelText = name)
+
+    fun sensorSwitch(name: String, selected: Boolean, detail: String, action: () -> Unit) =
+        item(0, "", View.NO_ID, 0, 0, action, selected, description = detail, labelText = name)
 
     fun description(message: Int) {
         list.addView(text(15f, R.color.secondary_text).apply {
@@ -364,7 +375,8 @@ internal class DeviceSettings(
 
     private fun item(title: Int, value: String, viewId: Int, icon: Int, detail: Int, action: () -> Unit,
         checked: Boolean? = null, enabled: Boolean = true, arrow: Boolean = true,
-        description: String = if (detail != 0) context.getString(detail) else "") {
+        description: String = if (detail != 0) context.getString(detail) else "",
+        labelText: String = context.getString(title)) {
         if (list.isNotEmpty() && list.getChildAt(list.childCount - 1).isClickable) {
             list.addView(View(context).apply { setBackgroundColor(context.getColor(R.color.line)) },
                 LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(if (icon == 0) 20 else 64) })
@@ -378,7 +390,7 @@ internal class DeviceSettings(
             setPadding(dp(20), dp(12), dp(16), dp(12))
             isFocusable = true
             setBackgroundResource(android.R.drawable.list_selector_background)
-            contentDescription = listOf(context.getString(title), value, description)
+            contentDescription = listOf(labelText, value, description)
                 .filter { it.isNotBlank() }.joinToString(", ")
             // Remote changes can rebuild the page while a local click is still queued.
             setOnClickListener {
@@ -390,7 +402,7 @@ internal class DeviceSettings(
             }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(20) })
             val label = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(text(17f, R.color.ink, icon != 0).apply { setText(title) })
+                addView(text(17f, R.color.ink, icon != 0).apply { text = labelText })
                 if (description.isNotEmpty()) addView(text(14f, R.color.secondary_text).apply {
                     text = description
                     setPadding(0, dp(2), 0, 0)

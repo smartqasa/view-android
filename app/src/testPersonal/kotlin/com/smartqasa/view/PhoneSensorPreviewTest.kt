@@ -52,8 +52,11 @@ class PhoneSensorPreviewTest {
             page.layout(0, 0, width, height)
             val scroll = page.descendants.filterIsInstance<ScrollView>().single()
             val switches = scroll.descendants.filterIsInstance<CompoundButton>().toList()
-            assertEquals(21, switches.size)
-            assertEquals(selected.size, switches.count { it.isChecked })
+            assertTrue(switches.isEmpty())
+            val counts = scroll.descendants.mapNotNull { it.contentDescription?.toString() }
+                .mapNotNull { Regex("(\\d+) of (\\d+)$").find(it)?.groupValues }.toList()
+            assertEquals(145, counts.sumOf { it[2].toInt() })
+            assertEquals(selected.size, counts.sumOf { it[1].toInt() })
             for (label in scroll.descendants.filterIsInstance<TextView>().filter { it.text.isNotEmpty() }) {
                 assertTrue(label.width > 0 && label.lineCount > 0, label.text.toString())
                 assertTrue(label.height >= label.layout.height, label.text.toString())
@@ -71,6 +74,14 @@ class PhoneSensorPreviewTest {
             scroll.scrollTo(0, list.height)
             assertTrue(list.bottom - scroll.scrollY <= scroll.height)
             render("bottom")
+            scroll.descendants.single { it.contentDescription?.toString() == "Health Connect, 0 of 37" }.performClick()
+            settleDrawer()
+            page.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            page.layout(0, 0, width, height)
+            scroll.scrollTo(0, 0)
+            assertEquals(37, scroll.descendants.filterIsInstance<CompoundButton>().count())
+            render("health")
             settingsPage().dismiss()
         } finally {
             controller.pause().stop().destroy()

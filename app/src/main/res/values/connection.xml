@@ -1,7 +1,7 @@
 <resources>
     <string name="go_back">Go back</string>
     <string name="welcome">@string/app_name</string>
-    <string name="welcome_info">Connect to your Home Assistant dashboard on this device. View can find your server on the home network, or you can enter its address.</string>
+    <string name="welcome_info">Find your server on your home network. Away from home? Choose Enter address manually and paste your Home Assistant Link or external HTTPS address.</string>
     <string name="connect_server">Connect to my Home Assistant server</string>
     <string name="learn_more">Learn more</string>
     <string name="learn_detail">View can find your home on this network. You can also enter an address from anywhere with remote access. Only sign in to a server you recognize.</string>

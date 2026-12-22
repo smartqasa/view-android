@@ -6,10 +6,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.ManagedGrant
+import com.smartqasa.view.Product
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
+import com.smartqasa.view.core.linkOrigin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,7 +20,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class Step {
     WELCOME, SEARCH, MANUAL, LOGIN, CHECKING, ERROR, DASHBOARD, NAME, LOCAL, SECURITY, LINK, NETWORK,
-    LOCATION, BACKGROUND, ADDRESSES, CONFIRM_LOCAL, DONE
+    LOCATION, BACKGROUND, ADDRESSES, CONFIRM_LOCAL, EXTERNAL, INTERNAL, DONE
 }
 
 internal enum class HttpSecurity { MOST_SECURE, LESS_SECURE }
@@ -39,9 +41,17 @@ internal class SetupState : ViewModel() {
     val legacySignIn get() = reauth && saved != null && saved?.installId == null &&
         saved?.dashboard?.origin == site?.origin
     var manual = ""
+    var nameInitialized = false
+        private set
     var name = Build.MODEL.orEmpty().take(60)
+        set(value) {
+            field = value
+            nameInitialized = true
+        }
     var denied = false
     var directEntry = false
+    var external: ExternalDraft? = null
+    var editHomeNetwork = false
     var fromManual = false
     var site: Dashboard? = null
     var grant: Grant? = null
@@ -126,8 +136,11 @@ internal class SetupState : ViewModel() {
         wifiName = null
         remote = null
         manual = ""
+        nameInitialized = false
         denied = false
         directEntry = false
+        external = null
+        editHomeNetwork = false
         fromManual = false
         networkWarning = false
         setupNetwork = null
@@ -154,9 +167,9 @@ internal class SetupState : ViewModel() {
         installId = registration.installId
         setupNetwork = null
         if (reauth) return finish(saved?.network, saved?.remote)
-        remote = registration.remote?.takeIf { it != home.origin }
-        // A discovered private server works without remote access. Never promote a suggested
-        // Cloud URL into an approved route merely because registration returned one.
+        remote = linkOrigin(registration.remote)?.takeIf { home.local && it != home.origin }
+        // The phone shows the Link and its selected switch before the user continues.
+        auto = !Product.kiosk && mode?.kiosk == false && remote != null
         go(if (home.local) Step.LOCAL else Step.LOCATION)
     }
 
@@ -168,6 +181,7 @@ internal class SetupState : ViewModel() {
                 go(Step.DONE)
             }
             site?.usesHttp == true -> go(Step.SECURITY)
+            auto && remote != null && mode?.kiosk == false && !Product.kiosk -> go(Step.NETWORK)
             else -> finish(null, remote.takeIf { auto })
         }
     }

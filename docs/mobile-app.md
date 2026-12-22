@@ -18,9 +18,13 @@ View leaves older Mobile App entries alone. Existing Mobile App scripts and blue
 
 To disconnect a device, remove its entry in the SmartQasa View integration. It will stay removed after a restart. **Register device** deliberately creates a fresh registration after removal, with fresh permissions. Removing a registration leaves the Home Assistant dashboard session intact. Revoke that session separately in Home Assistant to end dashboard access.
 
-## Diagnostic entities
+## Connections on a phone
 
-In personal **View**, open **Settings → Status and location → Phone sensors** after registering the phone. On a home running SmartQasa View 0.4.3 or later, choose individual readings for this registration. All 21 additional choices start off. You can edit the list while **Share with this home** is off. Sharing resumes only when you turn it on.
+Setup starts with the Android device name. You can edit it before registering. A local registration that discovers a Home Assistant Link offers Cloud by default. Under **Server settings** set **Home network**, **Internal URL** and **External URL** for this registration. On the selected home network the internal URL opens the dashboard. Elsewhere View uses the external address. Use the Link or turn off **Connect via Cloud** and enter the HTTPS origin for the same home. An external address can also be entered from **Home network required** while away, or as the first address for a new installation. Use only a trusted address because View uses your existing sign-in there.
+
+## Sensors and diagnostics
+
+In personal **View**, open **Settings → Status and location → Phone sensors** after registering the phone. On SmartQasa View 0.5.0, choose among 145 individually selectable readings. Home Assistant lists them under Sensors and Diagnostic even before you start sharing. Only 21 basic readings are understood on 0.4.3. All optional choices start off. You can edit the list while **Share with this home** is off. Sharing resumes only when you turn it on.
 
 | Group | Choices |
 | --- | --- |
@@ -29,7 +33,9 @@ In personal **View**, open **Settings → Status and location → Phone sensors*
 | Sound | Media, alarm, notification, ringtone, call and system volumes, ringer mode, music active |
 | Power | Battery state, charger type, battery temperature, power saver |
 
-These sensors report while View is open. Wi-Fi readings exclude network names and addresses. Sound readings exclude audio and media titles. Android may omit a reading when a device lacks the hardware or an active Wi-Fi connection. The extra sensors use existing Android permissions. No background sampling or remote phone controls are added.
+The table covers the original 21 readings. Version 0.5.0 also supports individual Android, connectivity, environment, apps, vehicle, activity and Health Connect sensors. Allow the relevant Android permission when selecting a sensor or leave it off. Other readings continue working independently. A source must supply data before a value appears. Health Connect needs records from an app or device. Geocoded location uses Android’s address provider and works independently of the GPS tracker. Public IP uses ipify. Notification and media sensors share counts or app identifiers, never message bodies or media titles.
+
+View reads while open. For sensitive choices including health, vehicle and geocoded location, set up Home Assistant Link or another HTTPS address. The dashboard can still use local HTTP. A vehicle must support the Android Auto hardware interface and have an active View car session. Sleep estimates require Play services and sufficient observation. High accuracy describes View’s scheduled precise location fallback. The transmitter sensor reflects View’s own state. Neither sensor enables tracking or advertising.
 
 Home Assistant shows the last shared values and their **Reported at** time. **Last check-in** shows the last phone status sample. The push connection can stay online without refreshing that time. Turning off a sensor or pausing sharing clears its reading when the withdrawal reaches the home. The home's history policy still applies. An older home continues to receive its usual status fields only.
 

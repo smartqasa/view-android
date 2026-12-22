@@ -27,6 +27,7 @@ import com.smartqasa.view.databinding.NotificationOfferBinding
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.ManagedGrant
 import com.smartqasa.view.PhoneSensorChoices
+import com.smartqasa.view.ExtraPhoneSensors
 import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.discovery.canReachLocalHomes
@@ -103,6 +104,7 @@ internal class Controls(
     private val dashboard: () -> Unit,
     private val changeServer: () -> Unit,
     private val connection: (Int?) -> Unit,
+    private val serverAddress: (Int) -> Unit,
     private val location: () -> Unit,
     private val register: () -> Unit,
     private val retryRegistration: () -> Unit,
@@ -114,6 +116,7 @@ internal class Controls(
     val apps = TabletApps(activity, protection)
     private val routes = HomeRoutes(activity, activity.lifecycle)
     private val options = AlertOptions(activity)
+    private val extraSensors = ExtraPhoneSensors(activity)
     private val prefs get() = screen.prefs
     private fun label(id: Int) = activity.getString(id)
     private val form = SetupForm(activity)
@@ -197,10 +200,32 @@ internal class Controls(
                         }
                 }
             }
-            if (!kiosk || !protection.locked) category(R.string.dashboard_settings, R.string.dashboard_summary,
+            val phoneServer = !Product.kiosk && !kiosk && saved.registered
+            if (!kiosk || !protection.locked) category(if (phoneServer) R.string.server_settings else R.string.dashboard_settings, R.string.dashboard_summary,
                 R.drawable.ic_server, R.id.dashboardSettings) {
                 section(R.string.home_server)
-                addressRow(R.string.change_server, saved.dashboard.origin, R.id.changeServer) {
+                if (phoneServer) {
+                    val network = saved.network
+                    val label = when {
+                        network == HomeNetwork.ETHERNET -> activity.getString(R.string.home_ethernet)
+                        network == HomeNetwork.VPN -> activity.getString(R.string.home_vpn)
+                        HomeNetwork.isWired(network) -> activity.getString(R.string.home_wired)
+                        HomeNetwork.trusted(network) -> network?.removePrefix(HomeNetwork.WIFI)
+                        else -> null
+                    }
+                    fun entry(title: Int, value: String?, id: Int) =
+                        addressRow(title, value ?: activity.getString(R.string.address_not_set), id) {
+                            close()
+                            serverAddress(id)
+                        }
+                    entry(R.string.home_network_label, label, R.id.homeNetwork)
+                    entry(R.string.internal_url, saved.internalOrigin ?: saved.dashboard.takeIf { it.local }?.origin,
+                        R.id.editInternal)
+                    entry(R.string.external_title, saved.remote ?: saved.dashboard.takeUnless { it.local }?.origin,
+                        R.id.editExternal)
+                }
+                addressRow(R.string.change_server, if (phoneServer) activity.getString(R.string.change_home_detail)
+                    else saved.dashboard.origin, R.id.changeServer) {
                     close()
                     changeServer()
                 }
@@ -568,7 +593,7 @@ internal class Controls(
             else confirm(R.string.reports, R.string.report_detail, ::toggleReports)
         }
         if (!Product.kiosk && !saved.display.kiosk) {
-            val count = activity.getString(R.string.phone_sensors_count, saved.phoneSensors.size, PhoneSensorChoices.keys.size)
+            val count = activity.getString(R.string.phone_sensors_count, saved.phoneSensors.size, PhoneSensorChoices.allKeys.size)
             detailRow(R.string.phone_sensors, count, R.id.phoneSensors, R.string.phone_sensors_summary) {
                 phoneSensorRows()
             }
@@ -583,22 +608,42 @@ internal class Controls(
     private fun DeviceSettings.phoneSensorRows() {
         val saved = read()?.takeIf { it.registered && !it.display.kiosk && !Product.kiosk } ?: return
         description(if (saved.reports) R.string.phone_sensors_help else R.string.phone_sensors_paused)
-        for ((group, sensors) in PhoneSensorChoices.groups) {
-            section(group)
-            for ((key, name) in sensors) {
-                val selected = key in saved.phoneSensors
-                val detail = when (name) {
-                    R.string.phone_wifi_connected -> R.string.phone_wifi_connected_detail
-                    R.string.phone_screen_brightness -> R.string.phone_screen_brightness_detail
-                    else -> 0
-                }
-                toggleRow(name, selected, detail = detail) {
-                    val latest = read() ?: return@toggleRow
-                    if (latest.reports != saved.reports || !saved.sameDelivery(latest)) return@toggleRow
+        val basic = PhoneSensorChoices.groups.entries.associate { (id, choices) ->
+            label(id) to choices.mapValues { label(it.value) }
+        }
+        for ((group, choices) in (basic + ExtraPhoneSensors.groups).toSortedMap()) {
+            val count = activity.getString(R.string.phone_sensors_count,
+                choices.keys.count { it in saved.phoneSensors }, choices.size)
+            sensorGroup(group, count) { sensorRows(group, choices) }
+        }
+    }
+
+    private fun DeviceSettings.sensorRows(group: String, choices: Map<String, String>) {
+        val saved = read()?.takeIf { it.registered && !it.display.kiosk && !Product.kiosk } ?: return
+        if (!saved.reports) description(R.string.phone_sensors_paused)
+        extraSensors.hint(group).takeIf { it != 0 }?.let { description(it) }
+        if (!saved.secureHome && choices.keys.any(PhoneSensorChoices::needsEncryption))
+            description(R.string.sensor_encryption)
+        for ((key, name) in choices) {
+            val selected = key in saved.phoneSensors
+            val detail = when (key) {
+                "phone_wifi_connected" -> label(R.string.phone_wifi_connected_detail)
+                "phone_screen_brightness" -> label(R.string.phone_screen_brightness_detail)
+                "phone_public_ip" -> label(R.string.sensor_external_ip)
+                "phone_geocoded_location" -> label(R.string.sensor_street)
+                else -> ""
+            }
+            sensorSwitch(name, selected, detail) {
+                fun applyChoice(allowed: Boolean) {
+                    val latest = read() ?: return
+                    if (latest.reports != saved.reports || !saved.sameDelivery(latest) ||
+                        (key in latest.phoneSensors) != selected) return
+                    if (!allowed) return activity.note(R.string.sensor_unavailable)
                     val next = if (selected) latest.phoneSensors - key else latest.phoneSensors + key
                     save(latest.copy(phoneSensors = next))
-                    refresh()
+                    if (isShowing) refresh()
                 }
+                if (selected) applyChoice(true) else extraSensors.request(key, ::applyChoice)
             }
         }
     }

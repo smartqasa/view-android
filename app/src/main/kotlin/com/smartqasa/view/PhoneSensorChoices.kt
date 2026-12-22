@@ -1,6 +1,6 @@
 package com.smartqasa.view
 
-/** The only optional readings a personal registration can select, in settings order. */
+/** Stable 0.4.3 choices, plus the expanded phone-only catalog on newer homes. */
 internal object PhoneSensorChoices {
     val groups = mapOf(
         R.string.phone_wifi to mapOf(
@@ -34,4 +34,16 @@ internal object PhoneSensorChoices {
         ),
     )
     val keys = groups.values.flatMap { it.keys }.toSet()
+    val allKeys by lazy { keys + ExtraPhoneSensors.keys }
+
+    fun supported(selected: Set<String>, expanded: Boolean) = selected.intersect(if (expanded) allKeys else keys)
+    // Keep sensitive optional phone data on the home's encrypted connection. This never
+    // changes the WebView's LAN preference or the delivery policy for a tablet.
+    fun needsEncryption(key: String) = key.startsWith("health_connect_") ||
+        key.startsWith("phone_sleep_") || key.startsWith("phone_car_") || key in sensitiveChoices
+    private val sensitiveChoices = setOf("phone_detected_activity", "phone_steps", "phone_geocoded_location",
+        "phone_last_used_app", "phone_last_notification", "phone_last_removed_notification",
+        "phone_active_notification_count", "phone_media_session", "phone_wifi_bssid",
+        "phone_wifi_connection", "phone_public_ip", "phone_wifi_ip_address", "phone_ipv6_addresses",
+        "phone_phone_state", "phone_bluetooth_connection")
 }

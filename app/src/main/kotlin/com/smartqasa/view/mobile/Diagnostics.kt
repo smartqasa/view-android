@@ -13,7 +13,7 @@ import com.smartqasa.view.updates.UpdateReport
 import java.time.Instant
 import org.json.JSONObject
 
-/** No network identifiers, location, microphone data, addresses or personal identifiers. */
+/** Phone extras are included only for explicit selections and negotiated support. */
 internal data class Status(
     val battery: Int?, val charging: Boolean?, val interactive: Boolean, val kiosk: Boolean,
     val levels: Map<Sound, Int> = emptyMap(),
@@ -25,6 +25,7 @@ internal data class Status(
     val protection: Boolean? = null,
     val remoteProtection: Boolean = false,
     val phoneSensors: Map<String, Any?>? = null,
+    val expandedSensors: Boolean = false,
 ) {
     data class DisplayReport(val brightness: Int, val awake: Boolean,
         val recovery: Boolean, val state: String)
@@ -35,6 +36,7 @@ internal data class Status(
         charging?.let { put("charging", it) }
         put("interactive", interactive)
         if (!kiosk && phoneSensors != null) {
+            if (expandedSensors) put("phone_sensors_v2", true)
             // Empty means this phone supports the picker with no optional readings selected.
             put("phone_sensors", JSONObject().apply {
                 for ((key, value) in phoneSensors) put(key, value ?: JSONObject.NULL)
@@ -82,8 +84,9 @@ internal data class Status(
                 mode.keepAwake, prefs.getBoolean("recovery", false), content) else null
             val phone = if (supportsPhoneSensors && saved.reports && saved.registered &&
                 !Product.kiosk && !mode.kiosk) {
-                val readings = PhoneSensors.read(context, saved.phoneSensors)
-                saved.phoneSensors.associateWith { readings[it] }
+                val selected = com.smartqasa.view.PhoneSensorChoices.supported(saved.phoneSensors, false)
+                val readings = PhoneSensors.read(context, selected)
+                selected.associateWith { readings[it] }
             } else null
             return Status(level, level?.let { runCatching { battery.isCharging }.getOrNull() },
                 context.getSystemService(PowerManager::class.java).isInteractive, mode.kiosk, audio, screen,

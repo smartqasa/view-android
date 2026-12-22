@@ -7,6 +7,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.PhoneSession
 import com.smartqasa.view.kiosk.inControls
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.R
@@ -80,6 +81,17 @@ internal class ViewClient(
     /** Only this foreground subscription writes status. Location uses its own partial report. */
     suspend fun report(session: Session, push: PushChannel, current: () -> Configuration,
         permissions: () -> DevicePermissions) {
+        val sensors = if (push.supportsExpandedSensors && !com.smartqasa.view.Product.kiosk)
+            PhoneSession(activity) else null
+        try {
+            sendStatus(session, push, current, permissions, sensors)
+        } finally {
+            sensors?.close()
+        }
+    }
+
+    private suspend fun sendStatus(session: Session, push: PushChannel, current: () -> Configuration,
+        permissions: () -> DevicePermissions, sensors: PhoneSession?) {
         var previous: Status? = null
         var lastGrants: DevicePermissions? = null
         var next = 0L
@@ -90,6 +102,13 @@ internal class ViewClient(
             var sample = if (home.reports) withContext(Dispatchers.IO) {
                 Status.read(activity, home, content, push.supportsPhoneSensors)
             } else null
+            if (sensors != null) {
+                val base = sample?.phoneSensors
+                if (sample != null && base != null) {
+                    sample = sample.copy(expandedSensors = true, phoneSensors = base +
+                        sensors.read(home, secure = !session.site.usesHttp))
+                } else sensors.close()
+            }
             session.checkRoute()
             val live = current()
             // A setting can change while a status report is being sampled on IO.

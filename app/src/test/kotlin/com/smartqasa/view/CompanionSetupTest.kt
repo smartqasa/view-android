@@ -42,7 +42,7 @@ class CompanionSetupTest {
     private val saved = Configuration(home, DisplayMode(), "sealed", wifi, installId = "hook")
     private fun MainActivity.tap(id: Int) = findViewById<View>(id).performClick()
     private val MainActivity.draft get() = ViewModelProvider(this)[SetupState::class.java]
-    private fun setup(kiosk: Boolean = false, offeredLink: String? = null): MainActivity {
+    private fun setup(kiosk: Boolean = false, offeredLink: String? = null, optOut: Boolean = false): MainActivity {
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val draft = screen.draft
         draft.mode = DisplayMode(kiosk)
@@ -50,6 +50,11 @@ class CompanionSetupTest {
         draft.grant = Grant("test", "test", 120)
         draft.registered(Registration("fixture", offeredLink)) { _, _ -> error("Unexpected shortcut") }
         assertEquals(Step.LOCAL, draft.step)
+        if (offeredLink != null) {
+            val option = screen.findViewById<android.widget.CheckBox>(R.id.useCloud)
+            assertEquals(!Product.kiosk && !kiosk, option.isChecked)
+            if (optOut && option.isChecked) option.performClick()
+        }
         assertNull(shadowOf(screen).lastRequestedPermission)
         screen.tap(R.id.next)
         assertEquals(Step.LOCATION, draft.step)
@@ -97,7 +102,7 @@ class CompanionSetupTest {
     @Test fun anUnapprovedCloudOfferDoesNotHideThePausedLocationWarning() {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        val screen = setup(offeredLink = "https://demo.ui.nabu.casa")
+        val screen = setup(offeredLink = "https://demo.ui.nabu.casa", optOut = true)
         screen.tap(R.id.shareLocation)
         assertEquals(Step.SECURITY, screen.draft.step)
         screen.tap(R.id.lessSecure)

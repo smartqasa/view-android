@@ -1,0 +1,29 @@
+<resources>
+    <item type="id" name="editInternal" />
+    <item type="id" name="editExternal" />
+    <item type="id" name="remoteAddress" />
+    <item type="id" name="refreshLink" />
+    <item type="id" name="removeRemote" />
+    <item type="id" name="saveAddress" />
+    <string name="server_settings">Server settings</string>
+    <string name="home_network_label">Home network</string>
+    <string name="address_not_set">Not set</string>
+    <string name="change_home_detail">Set up another Home Assistant server</string>
+    <string name="external_title">External URL</string>
+    <string name="external_recovery">You’re away from the selected home network, or View can’t identify it. Enter your Home Assistant Link or another HTTPS address for this home to connect from here.</string>
+    <string name="external_switch">Connect via Cloud</string>
+    <string name="external_hint">View uses the external address when you leave your home network. On your home network it uses the internal address.</string>
+    <string name="external_only_hint">View will use this address everywhere until you set an internal URL and home network in Server settings.</string>
+    <string name="external_manual">Enter the Home Assistant Link or HTTPS address for this same home, including the port if needed. View will use your existing sign-in here.</string>
+    <string name="external_invalid">Enter an HTTPS server address, such as https://home.example.org:8123, without a dashboard path.</string>
+    <string name="external_missing">View couldn’t find a Home Assistant Link. Enter the HTTPS address below or try again on your home network.</string>
+    <string name="lookup_link">Find Home Assistant Link</string>
+    <string name="external_remove">Remove external URL</string>
+    <string name="external_reset">Use original server address</string>
+    <string name="external_local_hint">Enter the internal address for this same home, including http:// or https:// and the port if needed. Your dashboard path stays the same.</string>
+    <string name="local_address_rule">Choose your home network first so View knows where to use this address.</string>
+    <string name="external_auto">Use Home Assistant Link away from home\n%1$s</string>
+    <string name="external_disabled">Only the selected home network can use the local address. If you skip network access, you can still use the external address.</string>
+    <string name="external_less">With an external address and no home network selected, View uses HTTPS everywhere.</string>
+    <string name="local_http_detail">Only enter an address you trust. HTTP connections are unencrypted. Anyone who can intercept one could read your sign-in and data.</string>
+</resources>

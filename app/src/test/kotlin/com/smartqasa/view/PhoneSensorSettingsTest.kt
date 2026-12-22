@@ -77,17 +77,30 @@ class PhoneSensorSettingsTest {
             fun checked(row: ViewGroup) = row.children.filterIsInstance<CompoundButton>().single().isChecked
             chooseSetting(R.id.phoneSensors)
             assertEquals("Phone sensors", title())
-            assertEquals(21, rows().size)
-            assertTrue(rows().all { it.isEnabled && !checked(it) })
+            fun openCategory(name: String) {
+                assertTrue(root.descendants.first { it.isClickable &&
+                    it.contentDescription?.startsWith("$name, ") == true }.performClick())
+                assertEquals(name, title())
+            }
+            assertTrue(rows().isEmpty())
             assertTrue(PhoneSensorChoices.groups.keys.all { group ->
                 root.descendants.filterIsInstance<TextView>().any { it.text == host.getString(group) }
             })
-            val first = rows().first()
-            for ((index, key) in PhoneSensorChoices.keys.withIndex()) {
-                rows()[index].performClick()
-                assertTrue(checked(rows()[index]), key)
-                assertEquals(PhoneSensorChoices.keys.take(index + 1).toSet(), store.read()?.phoneSensors)
+            val chosen = mutableSetOf<String>()
+            for ((id, group) in PhoneSensorChoices.groups) {
+                openCategory(host.getString(id))
+                assertEquals(group.size, rows().size)
+                assertTrue(rows().all { it.isEnabled && !checked(it) })
+                for ((index, key) in group.keys.withIndex()) {
+                    rows()[index].performClick()
+                    assertTrue(checked(rows()[index]), key)
+                    chosen.add(key)
+                    assertEquals(chosen.toSet(), store.read()?.phoneSensors)
+                }
+                page.onBackPressedDispatcher.onBackPressed()
             }
+            openCategory(host.getString(R.string.phone_wifi))
+            val first = rows().first()
             rows().first().performClick()
             first.performClick() // Detached, cannot restore an old choice.
             assertFalse(checked(rows().first()))
@@ -95,16 +108,18 @@ class PhoneSensorSettingsTest {
             assertNull(shadowOf(host).lastRequestedPermission)
             assertFalse(checkNotNull(store.read()).shareLocation)
             page.onBackPressedDispatcher.onBackPressed()
+            page.onBackPressedDispatcher.onBackPressed()
             assertEquals("Status and location", title())
-            assertTrue(root.findViewById<View>(R.id.phoneSensors).contentDescription.contains("20 of 21"))
+            assertTrue(root.findViewById<View>(R.id.phoneSensors).contentDescription.contains("20 of 145"))
             chooseSetting(R.id.reports, R.id.phoneSensors)
             assertFalse(checkNotNull(store.read()).reports)
             assertTrue(root.descendants.filterIsInstance<TextView>()
                 .any { it.text == host.getString(R.string.phone_sensors_paused) })
+            openCategory(host.getString(R.string.phone_power))
             rows().last().performClick()
             assertFalse(checkNotNull(store.read()).reports)
             assertEquals(19, checkNotNull(store.read()).phoneSensors.size)
-            chooseSetting(R.id.settings_back, R.id.settings_back)
+            chooseSetting(R.id.settings_back, R.id.settings_back, R.id.settings_back)
             assertEquals("Settings", title())
         }
         page.dismiss()

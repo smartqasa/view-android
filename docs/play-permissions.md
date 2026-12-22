@@ -53,7 +53,16 @@ The local release manifests request **13 Android permissions for View**, **15 fo
 - **Accessibility** uses a system-protected service binding. Its XML disables screen retrieval, key filtering and gestures. No event types are requested. If enabled, the accessibility volume level can be included in reports only when remote volume and status sharing are both on.
 - **Managed devices** use system-protected Device Admin and provisioning components. The ordinary app install does not grant Device Owner. Kiosk protection temporarily limits the Android lock task policy to View. Android handles enrollment. The optional Home role is separate.
 - **Package visibility** is limited to the Home intent so View can check the current launcher. No all-packages permission. [Android package visibility](https://developer.android.com/training/package-visibility/declaring)
-- **Other exclusions** include contacts, SMS, phone numbers, call logs, broad photo or file access, notification listener, exact alarms, overlay access and advertising ID. No separate analytics, advertising or crash-reporting SDK appeared in the reviewed runtime dependencies. Review scripts and integrations delivered by the selected home separately.
+- **Other exclusions** include contacts, SMS, phone numbers, call logs, broad photo or file access, exact alarms, overlay access and advertising ID. Review scripts and integrations delivered by the selected home separately.
+
+## Personal View internal.9
+
+Optional phone sensors are off until selected by the user. Only the personal flavor includes these new providers. Do not transfer their declarations to either tablet product.
+
+- Health Connect reads 25 record types for 37 individually selected measurements. It reads only with Android permission and foreground sharing. No health writes, historical access grant or background health grant. The permission rationale opens the bundled privacy policy. Review [Health Connect publication requirements](https://developer.android.com/health-and-fitness/guides/health-connect/publish) and the [Play health declaration](https://support.google.com/googleplay/android-developer/answer/14738291) before promotion.
+- Physical activity, nearby Bluetooth devices, cellular status, NFC, Android Auto and supported vehicle hardware are separate Android capabilities. Steps, sleep estimates and motion can depend on hardware or Google Play services. Android Auto uses a read-only connection status template. Verify with the actual host and vehicle before wider distribution.
+- Usage access and Notification access are separate system settings. Only selected counts or app identifiers leave the phone. Public IP uses ipify. Geocoded location uses Android’s location and address providers. Include these flows in the public policy and Data safety review.
+- Compare the release manifest with the previous upload. Review Play’s permission and policy notices for the app and track. Internal test availability does not establish production approval.
 
 ## Data safety working notes
 

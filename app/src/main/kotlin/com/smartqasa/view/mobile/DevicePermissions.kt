@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.PhoneSensorChoices
+import com.smartqasa.view.ExtraPhoneSensors
 import com.smartqasa.view.Product
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -36,15 +38,17 @@ internal class BackgroundPermissions(private val retention: Boolean) {
     private var last: DevicePermissions? = null
     private var next = 0L
     private var sharing = false
+    private var retained: Set<String>? = null
 
     fun fields(current: DevicePermissions, reports: Boolean, now: Long,
         phoneSensors: Set<String>? = null): JSONObject? {
         val grants = current.copy(reboot = false)
         val withdraw = sharing && !reports
         sharing = reports
-        if (!withdraw && grants == last && now < next) return null
+        val changed = reports && retained != phoneSensors
+        if (!withdraw && !changed && grants == last && now < next) return null
         val fields = JSONObject().put("permissions", grants.fields())
-        if (last == null || withdraw) {
+        if (last == null || withdraw || changed) {
             fields.put("status", JSONObject.NULL)
             if (retention && reports) {
                 fields.put("retain_battery", true)
@@ -53,6 +57,7 @@ internal class BackgroundPermissions(private val retention: Boolean) {
             }
         }
         last = grants
+        retained = phoneSensors
         next = now + PERMISSION_INTERVAL
         return fields
     }
@@ -63,8 +68,12 @@ internal suspend fun PushChannel.backgroundPermissions(context: Context, current
     while (true) {
         val home = current()
         val grants = DevicePermissions.read(context, home, foreground = false, service = true)
-        val selected = if (supportsPhoneSensors && !Product.kiosk && !home.display.kiosk)
-            home.phoneSensors else null
+        val selected = if (home.reports && supportsPhoneSensors && !Product.kiosk && !home.display.kiosk) {
+            val keys = PhoneSensorChoices.supported(home.phoneSensors, supportsExpandedSensors)
+            if (!supportsExpandedSensors) keys else ExtraPhoneSensors.permitted(context, keys)
+        } else null
+        val latest = current()
+        if (!home.sameDelivery(latest) || home.reports != latest.reports || home.phoneSensors != latest.phoneSensors) continue
         background.fields(grants, home.reports, SystemClock.elapsedRealtime(), selected)?.let { report(it) }
         delay(10_000)
     }

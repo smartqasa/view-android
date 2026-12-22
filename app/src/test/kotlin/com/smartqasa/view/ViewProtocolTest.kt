@@ -162,6 +162,24 @@ class ViewProtocolTest {
         }
     }
 
+    @Test fun phoneCapabilityRequiresNegotiationAndSubscriptionEvenWithNoReadings() = runBlocking {
+        val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair())
+        for (expanded in listOf(false, true)) for (subscribed in listOf(true, false)) {
+            val features = JSONArray().put("device_permissions").put("phone_sensors_v1")
+            if (expanded) features.put("phone_sensors_v2")
+            val wire = OpenWire(key.id, features)
+            val protocol = ViewProtocol(wire)
+            protocol.open(key, subscribe = subscribed)
+            val open = wire.sent.last()
+            assertEquals(expanded && subscribed && !Product.kiosk, open.optBoolean("phone_sensors_v2"))
+            assertFalse(open.has("phone_sensors"))
+            assertFalse(open.has("status"))
+            if (subscribed) assertEquals(expanded, PushChannel(protocol).supportsExpandedSensors)
+        }
+    }
+
     @Test fun personalStatusIsOptInPerSensorAndOnlyOnCompatibleSubscriptions() = runBlocking {
         val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
             initialize(ECGenParameterSpec("secp256r1"))

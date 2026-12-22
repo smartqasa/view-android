@@ -24,8 +24,8 @@ android {
         }
         create("personal") {
             dimension = "product"
-            versionCode = 23
-            versionName = "0.1.0-internal.8"
+            versionCode = 24
+            versionName = "0.1.0-internal.9"
         }
         create("kiosk") {
             dimension = "product"
@@ -62,6 +62,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.webkit:webkit:1.18.0")
+    add("personalImplementation", "androidx.health.connect:connect-client:1.1.0")
+    add("personalImplementation", "com.google.android.gms:play-services-location:21.3.0")
+    add("personalImplementation", "androidx.car.app:app:1.8.0")
+    add("personalImplementation", "androidx.car.app:app-projected:1.8.0")
     for (product in listOf("kiosk", "managed")) {
         add("${product}Implementation", "androidx.camera:camera-camera2:1.6.2")
         add("${product}Implementation", "androidx.camera:camera-lifecycle:1.6.2")

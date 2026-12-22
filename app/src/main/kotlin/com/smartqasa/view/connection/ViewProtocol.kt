@@ -136,6 +136,8 @@ internal class ViewProtocol(val wire: ChannelIO) {
         val fields = withContext(Dispatchers.IO) { identity.proof(nonce, name != null) }
             .put("subscribe", subscribe)
         val negotiate = subscribe && challenge.advertises("device_permissions")
+        if (subscribe && name == null && !com.smartqasa.view.Product.kiosk && challenge.advertises("phone_sensors_v2"))
+            fields.put("phone_sensors_v2", true)
         if (negotiate) fields.put("permissions", (permissions?.invoke() ?: DevicePermissions()).fields())
         if (name != null) {
             require(name.isNotBlank() && name.length <= 80)
