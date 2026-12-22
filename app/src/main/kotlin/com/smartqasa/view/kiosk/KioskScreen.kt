@@ -32,11 +32,44 @@ internal class KioskScreen(
     private val activity: AppCompatActivity,
     private val controller: KioskController,
     private val changed: () -> Unit = {},
+    private val brightnessChanged: () -> Unit = {},
 ) {
     val prefs = activity.getSharedPreferences("tablet", Context.MODE_PRIVATE)
     private val motion = MotionWake(activity)
     private val parent get() = activity.findViewById<ViewGroup>(android.R.id.content)
     private var display = DisplayMode()
+    private var dash: DashBrightness? = null
+    private var manualFor: DashBrightness? = null
+    private var saverLevel: Int? = null
+    // HA and the local slider describe the dashboard even under a saver or blank cover.
+    val dashboardBrightness: Int
+        get() = dash?.takeUnless { it.sameTarget(manualFor) }?.level ?: display.brightness
+    private val effectiveDisplay get() = display.copy(brightness = saverLevel ?: dashboardBrightness)
+
+    fun dashBrightness(next: DashBrightness?, active: Boolean) {
+        val saver = if (active) next?.saver else null
+        if (dash == next && saverLevel == saver) return
+        val previous = dashboardBrightness
+        if (next?.level != null && !next.sameTarget(manualFor)) manualFor = null
+        dash = next
+        saverLevel = saver
+        if (!covered) controller.brightness(effectiveDisplay)
+        if (previous != dashboardBrightness) brightnessChanged()
+    }
+
+    /** An explicit manual choice wins even if it repeats the stored pre-Dash value. */
+    fun manualBrightness() {
+        val previous = dashboardBrightness
+        manualFor = dash
+        if (!covered) controller.brightness(effectiveDisplay)
+        if (previous != dashboardBrightness) brightnessChanged()
+    }
+
+    fun forgetBrightness() {
+        manualFor = null
+        dashBrightness(null, false)
+    }
+
     private var cover: FrameLayout? = null
     private var underneath = emptyMap<View, Int>()
     private var resumed = false
@@ -65,14 +98,14 @@ internal class KioskScreen(
     fun configure(mode: DisplayMode) {
         display = mode
         when {
-            !mode.kiosk -> dismiss()
+            !mode.kiosk -> { forgetBrightness(); dismiss() }
             covered -> dim()
-            else -> controller.apply(mode)
+            else -> controller.apply(effectiveDisplay)
         }
     }
 
     fun resume() { resumed = true }
-    fun pause() { resumed = false; dismiss() }
+    fun pause() { resumed = false; dashBrightness(null, false); dismiss() }
     fun close() { pause(); motion.release() }
 
     fun monitor(sensitivity: Motion.Sensitivity?, signal: () -> Unit) {
@@ -94,7 +127,7 @@ internal class KioskScreen(
         underneath.forEach { (child, previous) -> child.importantForAccessibility = previous }
         underneath = emptyMap()
         state = "Dashboard"
-        controller.apply(display)
+        controller.apply(effectiveDisplay)
     }
 
     private fun dim() {

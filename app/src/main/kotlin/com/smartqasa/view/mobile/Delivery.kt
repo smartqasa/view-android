@@ -20,6 +20,19 @@ import com.smartqasa.view.connection.withDevice
 import com.smartqasa.view.connection.ViewError
 import com.smartqasa.view.connection.ViewFailure
 import org.json.JSONObject
+import kotlin.random.Random
+
+internal class DeliveryBackoff(private val initial: Long = 2_000L) {
+    private var limit = initial
+
+    fun reset() { limit = initial }
+
+    fun next(): Long {
+        val wait = Random.nextLong(limit * 3 / 4, limit + 1)
+        limit = (limit * 2).coerceAtMost(60_000L)
+        return wait
+    }
+}
 
 /** One subscription per registration. The legacy dashboard-only path can show plain text only. */
 internal fun Configuration.wantsDelivery(inFront: Boolean, service: Boolean, messages: Boolean, find: Boolean) =
@@ -57,6 +70,8 @@ internal object Delivery {
     private var alerts: AlertService? = null
     var connected = false
         private set
+    private var rejectedStatusFor: String? = null
+    fun statusRejected(home: Configuration) = home.installId != null && home.installId == rejectedStatusFor
 
     fun attach(client: ViewClient) {
         foreground = client
@@ -100,7 +115,7 @@ internal object Delivery {
         }
         worker = scope.launch {
             val owner = coroutineContext.job
-            var backoff = 2_000L
+            val backoff = DeliveryBackoff()
             var localUntil = 0L
             var legacyServer = false
             while (isActive) {
@@ -141,8 +156,11 @@ internal object Delivery {
                         val push = PushChannel(protocol, eligible = {
                             session.checkRoute()
                             client?.eligible(current()) == true
-                        }, refresh = { client?.refreshStatus() })
-                        backoff = 2_000L
+                        }, refresh = { client?.refreshStatus() }, reportResult = { accepted ->
+                            session.checkRoute()
+                            if (accepted) backoff.reset()
+                            if (client != null) rejectedStatusFor = if (accepted) null else saved.installId
+                        })
                         session.checkRoute()
                         connected = saved.deliveryEnabled
                         if (connected) service?.state(true)
@@ -158,11 +176,13 @@ internal object Delivery {
                             }
                             // Also close an idle subscription if Android stops exposing the SSID.
                             val watch = launch {
+                                val stable = android.os.SystemClock.elapsedRealtime() + 60_000L
                                 while (isActive) {
                                     delay(10_000)
                                     if (local && android.os.SystemClock.elapsedRealtime() >= localUntil)
                                         throw ConnectionFailure(Problem.NETWORK)
                                     session.checkRoute()
+                                    if (android.os.SystemClock.elapsedRealtime() >= stable) backoff.reset()
                                 }
                             }
                             try {
@@ -199,6 +219,9 @@ internal object Delivery {
                             }
                         }
                     }
+                } catch (_: BackgroundPermissions.Resubscribe) {
+                    // The old socket is closed. Re-read current grants and authenticate from scratch.
+                    continue
                 } catch (e: CancellationException) {
                     if (!isActive) throw e
                 } catch (e: ViewFailure) {
@@ -212,8 +235,7 @@ internal object Delivery {
                         service?.state(false)
                     }
                 }
-                delay(backoff)
-                backoff = (backoff * 2).coerceAtMost(60_000L)
+                delay(backoff.next())
             }
         }
     }

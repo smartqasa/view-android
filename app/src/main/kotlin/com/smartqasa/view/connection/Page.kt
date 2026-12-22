@@ -108,6 +108,19 @@ internal class Page(private val activity: AppCompatActivity, title: Int, back: (
 
     fun progress() = ProgressBar(activity).apply { add(20) }
 
+    fun serverAddress(origin: String) = TextView(activity).apply {
+        id = R.id.httpServer
+        text = origin
+        textDirection = View.TEXT_DIRECTION_LTR
+        gravity = if (body.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.TOP) Gravity.START else Gravity.CENTER
+        setTextColor(activity.getColor(R.color.ink))
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        textSize = 17f
+        breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+        hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+        add(12)
+    }
+
     fun securityLevels(selected: HttpSecurity?) = RadioGroup(activity).apply {
         orientation = RadioGroup.VERTICAL
         isSaveEnabled = false

@@ -5,7 +5,7 @@ import androidx.core.content.edit
 import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.Configuration
 
-internal class UpdateLog(context: Context) {
+internal class UpdateLog(context: Context, private val channel: Boolean = false) {
     private val prefs = context.getSharedPreferences("view_updates", Context.MODE_PRIVATE)
     val pending get() = prefs.getInt("session", -1)
     private val target get() = prefs.getInt("target", -1)
@@ -20,7 +20,10 @@ internal class UpdateLog(context: Context) {
         if (night != null) putString("night", night)
     }
 
-    fun status(value: String) = prefs.edit { putString("status", value) }
+    fun status(value: String) = prefs.edit {
+        putString("status", value)
+        putBoolean("statusBeta", channel)
+    }
     fun found(release: Release?, beta: Boolean, now: Long) = prefs.edit {
         putLong("checked", now)
         putBoolean("beta", beta)
@@ -32,7 +35,9 @@ internal class UpdateLog(context: Context) {
         val known = matches(config.beta)
         val latest = if (known) prefs.getString("latest", null) ?: "No release" else "Not checked"
         val available = known && prefs.getInt("code", 0) > BuildConfig.VERSION_CODE
-        return UpdateReport(latest, available, prefs.getString("status", null) ?: "Not checked",
+        val status = if (prefs.contains("statusBeta") && prefs.getBoolean("statusBeta", false) == config.beta)
+            prefs.getString("status", null) else null
+        return UpdateReport(latest, available, status ?: "Not checked",
             if (config.beta) "Beta" else "Stable", config.overnight, config.remoteUpdates)
     }
 
@@ -41,7 +46,7 @@ internal class UpdateLog(context: Context) {
         check(pending < 0)
         check(prefs.edit().putInt("session", id).putInt("target", release.code)
             .putString("targetName", release.name).putLong("submitted", System.currentTimeMillis())
-            .putString("status", "Installing " + release.name).commit())
+            .putBoolean("statusBeta", channel).putString("status", "Installing " + release.name).commit())
     }
 
     @Suppress("UseKtx") // A successful commit consumes the single-use relaunch request.

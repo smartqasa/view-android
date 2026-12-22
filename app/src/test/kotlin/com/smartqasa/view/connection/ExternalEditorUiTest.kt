@@ -59,7 +59,7 @@ internal fun openConnectionInformation(external: String, network: String, intern
     assertTrue(header.isShown)
     val rows = list.children.drop(list.indexOfChild(header) + 1).filter { it.isClickable && it.isShown }.take(4).toList()
     assertEquals(listOf(R.id.editExternal, R.id.homeNetwork, R.id.editInternal, R.id.editNetwork), rows.map { it.id })
-    val titles = listOf("Home Assistant URL", "Home network", "Internal connection URL", "Remote connection security level")
+    val titles = listOf("Home Assistant URL", "Home network", "Internal connection URL", "Connection security")
     val values = listOf(external, network, internalAddress)
     for ((index, row) in rows.withIndex()) {
         assertTrue(row.isEnabled && row.isFocusable)

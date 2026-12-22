@@ -5,11 +5,17 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.browser.DashPower
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.Dashboard
+import com.smartqasa.view.kiosk.DashClock
+import com.smartqasa.view.kiosk.DashVolume
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -48,20 +54,43 @@ object FrontendAuth {
         }
     """.trimIndent()
 
+    private fun busReply(id: Int, result: Any?, error: String): String {
+        val message = JSONObject().put("id", id).put("type", "result").put("success", result != null)
+        if (result == null) message.put("error", JSONObject()
+            .put("code", error).put("message", "Device control unavailable."))
+        else message.put("result", result)
+        return JSONObject().put("bus", message).toString()
+    }
+
     internal sealed interface Request {
         data object Settings : Request
         data object Refresh : Request
         data object Revoke : Request
         data class ShowAssist(val pipeline: String?) : Request
+        data class Volume(val id: Int, val action: DashVolume?) : Request {
+            fun reply(result: JSONObject?) = busReply(id, result, "volume_unavailable")
+        }
+        data class Clock(val id: Int, val action: DashClock.Action?) : Request {
+            fun reply(ok: Boolean) = busReply(id, true.takeIf { ok }, "clock_unavailable")
+        }
 
         // HA waits for this result before requesting a token.
         data class Capabilities(val id: Int) : Request {
-            fun reply(): String = JSONObject().put("bus", JSONObject()
+            fun reply(routeApproved: Boolean): String = JSONObject().put("bus", JSONObject()
                 .put("id", id).put("type", "result").put("success", true)
                 .put("result", JSONObject().put("hasAssist", true)
                     .put("hasSettingsScreen", true).put("smartqasaView", true)
                     .put("smartqasaViewKiosk", com.smartqasa.view.Product.kiosk)
-                    .apply { if (com.smartqasa.view.Product.kiosk) put("smartqasaDashMotion", true) }
+                    .apply {
+                        if (com.smartqasa.view.Product.kiosk) {
+                            put("smartqasaDashMotion", true)
+                            put("smartqasaDashBrightness", routeApproved)
+                            if (routeApproved) {
+                                put("smartqasaDashVolume", true)
+                                put("smartqasaDashClock", true)
+                            }
+                        }
+                    }
                     .put("smartqasaAppLaunch", true))).toString()
         }
     }
@@ -71,6 +100,8 @@ object FrontendAuth {
         if (id <= 0) return null
         return when (message.optString("type")) {
             "config/get" -> Request.Capabilities(id)
+            DashVolume.GET, DashVolume.SET -> Request.Volume(id, DashVolume.parse(message))
+            DashClock.PLAY, DashClock.STOP -> Request.Clock(id, DashClock.parse(message))
             "config_screen/show" -> Request.Settings.takeIf { message.length() == 2 }
             "assist/show" -> {
                 // Never accept prompts, direct submissions or permission to record from a page.
@@ -94,7 +125,12 @@ object FrontendAuth {
             val envelope = JSONObject(data)
             val payload = envelope.getJSONObject("payload")
             when (envelope.getString("type")) {
-                "externalBus" -> bus(payload)?.takeIf { it != Request.Settings || envelope.length() == 2 }
+                "externalBus" -> when (val request = bus(payload)) {
+                    Request.Settings -> request.takeIf { envelope.length() == 2 }
+                    is Request.Volume -> if (envelope.length() == 2) request else request.copy(action = null)
+                    is Request.Clock -> if (envelope.length() == 2) request else request.copy(action = null)
+                    else -> request
+                }
                 "getExternalAuth" -> Request.Refresh.takeIf { payload.optString("callback") == "externalAuthSetToken" }
                 "revokeExternalAuth" -> Request.Revoke.takeIf { payload.optString("callback") == "externalAuthRevokeToken" }
                 else -> null
@@ -102,10 +138,57 @@ object FrontendAuth {
         }.getOrNull()
     }
 
+    /** One main-thread front-end session. Revoke invalidates every pending token immediately. */
+    internal class Tokens(
+        private val scope: CoroutineScope,
+        private val current: () -> Boolean,
+        private val authenticated: () -> Unit,
+        private val signedOut: () -> Unit,
+        private val problem: (Problem) -> Unit,
+        private val exchange: suspend (Boolean) -> JSONObject?,
+    ) {
+        private val serial = Mutex()
+        private var ended = false
+
+        fun request(revoke: Boolean, reply: (String) -> Unit) {
+            fun respond(ok: Boolean, token: JSONObject? = null) {
+                if (!current()) return
+                val message = JSONObject().put("revoke", revoke).put("ok", ok).put("token", token)
+                // WebView may disappear between the document check and the reply.
+                try { reply(message.toString()) } catch (_: RuntimeException) { }
+            }
+            if (ended) return respond(false)
+            if (revoke) {
+                ended = true
+                // Local sign-out must survive a stalled server, cancelled scope or destroyed document.
+                signedOut()
+            }
+            scope.launch {
+                serial.withLock {
+                    if (!revoke && (ended || !current())) return@withLock respond(false)
+                    val token = try {
+                        exchange(revoke)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        respond(false)
+                        if (!ended && current()) problem(error.asProblem())
+                        return@withLock
+                    }
+                    if (!revoke && ended) return@withLock respond(false)
+                    respond(true, token)
+                    if (!revoke && !ended && current()) authenticated()
+                }
+            }
+        }
+    }
+
     internal fun install(
         view: WebView, scope: CoroutineScope, config: Configuration, site: Dashboard, routes: HomeRoutes,
         current: () -> Boolean, problem: (Problem) -> Unit, signedOut: () -> Unit,
         showAssist: (String?) -> Unit, showSettings: () -> Unit, authenticated: () -> Unit,
+        volume: (DashVolume, (JSONObject?) -> Unit) -> Unit,
+        clock: (DashClock.Action, (Boolean) -> Unit) -> Unit,
     ) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -113,42 +196,41 @@ object FrontendAuth {
             return
         }
         val allowed = setOf(site.origin)
-        var busy = false
+        val tokens = Tokens(scope, current, authenticated, signedOut, problem) { revoke ->
+            withContext(Dispatchers.IO) {
+                val secret = config.openCredential()
+                val api = HomeAssistant(site) { routes.check(config, site) }
+                if (revoke) {
+                    api.revoke(secret)
+                    null
+                } else api.refresh(secret)
+            }
+        }
         WebViewCompat.addWebMessageListener(view, BRIDGE, allowed) { _, message, source, main, reply ->
             if (!main || !current() || message.type != WebMessageCompat.TYPE_STRING ||
                 Dashboard.parse(source.toString())?.origin != site.origin) return@addWebMessageListener
+            fun respond(value: String) {
+                // Only reply to this document, even if navigation overtakes the check.
+                try { reply.postMessage(value) } catch (_: RuntimeException) { }
+            }
             val revoke = when (val request = request(message.data.orEmpty())) {
                 null -> return@addWebMessageListener
-                is Request.Capabilities -> return@addWebMessageListener reply.postMessage(request.reply())
+                is Request.Capabilities -> return@addWebMessageListener respond(
+                    request.reply(DashPower.approved(config, site, routes.currentFor(config.network))))
                 is Request.ShowAssist -> return@addWebMessageListener showAssist(request.pipeline)
+                is Request.Volume -> {
+                    val action = request.action ?: return@addWebMessageListener respond(request.reply(null))
+                    return@addWebMessageListener volume(action) { respond(request.reply(it)) }
+                }
+                is Request.Clock -> {
+                    val action = request.action ?: return@addWebMessageListener respond(request.reply(false))
+                    return@addWebMessageListener clock(action) { respond(request.reply(it)) }
+                }
                 Request.Settings -> return@addWebMessageListener showSettings()
                 Request.Refresh -> false
                 Request.Revoke -> true
             }
-            if (busy) return@addWebMessageListener
-            busy = true
-            scope.launch {
-                val result = runCatching {
-                    withContext(Dispatchers.IO) {
-                        val secret = config.openCredential()
-                        val api = HomeAssistant(site) { routes.check(config, site) }
-                        if (revoke) {
-                            api.revoke(secret)
-                            null
-                        } else api.refresh(secret)
-                    }
-                }
-                busy = false
-                if (!current()) return@launch
-                val response = JSONObject().put("revoke", revoke).put("ok", result.isSuccess)
-                    .put("token", result.getOrNull())
-                reply.postMessage(response.toString())
-                when {
-                    result.isFailure -> problem(checkNotNull(result.exceptionOrNull()).asProblem())
-                    revoke -> signedOut()
-                    else -> authenticated()
-                }
-            }
+            tokens.request(revoke) { reply.postMessage(it) }
         }
         val sidebar = view.resources.openRawResource(com.smartqasa.view.R.raw.view_settings)
             .bufferedReader().use { it.readText() }

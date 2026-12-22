@@ -13,6 +13,25 @@ import com.smartqasa.view.updates.UpdateReport
 import java.time.Instant
 import org.json.JSONObject
 
+/** Display-only text accepted by older HA isprintable() validators. Never change a network identifier. */
+internal fun diagnosticText(value: String): String? {
+    val text = StringBuilder()
+    var offset = 0
+    while (offset < value.length) {
+        val point = value.codePointAt(offset)
+        offset += Character.charCount(point)
+        when {
+            Character.isSpaceChar(point) -> text.append(' ')
+            Character.isISOControl(point) -> continue
+            else -> when (Character.getType(point).toByte()) {
+                Character.FORMAT, Character.PRIVATE_USE, Character.SURROGATE, Character.UNASSIGNED -> return null
+                else -> text.appendCodePoint(point)
+            }
+        }
+    }
+    return text.toString().trim().take(240).dropLastWhile(Char::isHighSurrogate).trimEnd().ifEmpty { null }
+}
+
 /** Phone extras are included only for explicit selections and negotiated support. */
 internal data class Status(
     val battery: Int?, val charging: Boolean?, val interactive: Boolean, val kiosk: Boolean,
@@ -38,7 +57,15 @@ internal data class Status(
             put("phone_sensors_v2", true)
             // Empty means this phone supports the picker with no optional readings selected.
             put("phone_sensors", JSONObject().apply {
-                for ((key, value) in phoneSensors) put(key, value ?: JSONObject.NULL)
+                for ((key, value) in phoneSensors) {
+                    val reading = when (value) {
+                        is String -> diagnosticText(value)
+                        is Number -> value.takeIf { it.toDouble().isFinite() }
+                        is Boolean -> value
+                        else -> null
+                    }
+                    put(key, reading ?: JSONObject.NULL)
+                }
             })
         } else if (kiosk) {
             put("dashboard_capture", capture)
@@ -69,7 +96,7 @@ internal data class Status(
 
     companion object {
         fun read(context: Context, saved: Configuration, content: String,
-            supportsPhoneSensors: Boolean = false): Status {
+            supportsPhoneSensors: Boolean = false, brightness: Int = saved.display.brightness): Status {
             val battery = context.getSystemService(BatteryManager::class.java)
             val level = runCatching { battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) }
                 .getOrNull()?.takeIf { it in 0..100 }
@@ -79,7 +106,7 @@ internal data class Status(
             val audio = if (mode.kiosk && saved.remoteAudio) Sound.entries.mapNotNull { sound ->
                 levels.read(sound)?.let { sound to it.percent }
             }.toMap() else emptyMap()
-            val screen = if (mode.kiosk && saved.remoteDisplay) DisplayReport(mode.brightness,
+            val screen = if (mode.kiosk && saved.remoteDisplay) DisplayReport(brightness,
                 mode.keepAwake, prefs.getBoolean("recovery", false), content) else null
             val phone = if (supportsPhoneSensors && saved.reports && saved.registered &&
                 !Product.kiosk && !mode.kiosk) {

@@ -406,6 +406,7 @@ internal class DeviceSettings(
             if (action != null) setBackgroundResource(android.R.drawable.list_selector_background)
             contentDescription = listOf(labelText, value, description)
                 .filter { it.isNotBlank() }.joinToString(", ")
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             // Remote changes can rebuild the page while a local click is still queued.
             if (action != null) setOnClickListener {
                 if (enabled && parent === list && isShowing && visibility == View.VISIBLE) action()
@@ -452,6 +453,9 @@ internal class DeviceSettings(
                 }
             } else if (arrow) addView(ImageView(context).apply { setImageResource(R.drawable.ic_forward) },
                 LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(10) })
+            // The row already announces its label, value, detail and optional switch state.
+            for (i in 0 until childCount) getChildAt(i).importantForAccessibility =
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
         list.addView(item, -1, -2)
     }

@@ -41,7 +41,8 @@
     <string name="background_detail">Choose “%1$s” to let View periodically send location to Home Assistant in the background. Android can delay updates. Otherwise View shares only while it is open.</string>
     <string name="allow_background">Allow background location</string>
     <string name="foreground_only">Only while using View</string>
-    <string name="security_title">Secure your remote connection</string>
+    <item type="id" name="httpServer" />
+    <string name="security_title">Where can View use HTTP?</string>
     <string name="wifi_label">Name of your home Wi-Fi network</string>
     <string name="wifi_warning">Only add networks you trust. A public network with the same name could expose your Home Assistant account.</string>
     <string name="wifi_invalid">Enter your home Wi-Fi name.</string>
@@ -63,11 +64,11 @@
     <string name="internal_detail">Confirm this is the same Home Assistant server. View will use your existing sign-in and registration at this address on your chosen home network. Elsewhere it will use %1$s.</string>
     <string name="internal_controls">Alerts and remote controls use HTTPS unless you turn on Local HTTP access for this home.</string>
     <string name="use_link">Use remote access everywhere</string>
-    <string name="http_security_intro">Your connection to %1$s uses unencrypted HTTP. View can recognize your home network and switch to HTTPS when you’re away if available.</string>
-    <string name="most_secure">Most secure (recommended)</string>
-    <string name="most_secure_detail">Allow HTTP only at home. Identifying Wi-Fi requires precise location permission.</string>
-    <string name="less_secure">Less secure</string>
-    <string name="less_secure_detail">Use HTTP on any network. Another server could receive your login, commands and voice requests.</string>
+    <string name="http_security_intro">HTTP is unencrypted. Someone on the network could read or change your login, commands and voice requests.</string>
+    <string name="most_secure">Only on my home network</string>
+    <string name="most_secure_detail">Recommended. View uses HTTPS away from home if available. Recognizing Wi-Fi requires precise location access.</string>
+    <string name="less_secure">On any network</string>
+    <string name="less_secure_detail">Skip the network check. Another server could receive your login and commands.</string>
     <string name="location_paused">Location sharing will pause without a selected home network or an approved HTTPS address.</string>
     <string name="allow_any">Allow HTTP on any network</string>
     <string name="setup_interrupted">Sign-in interrupted</string>
@@ -90,7 +91,7 @@
     <string name="session">Please sign in again</string>
     <string name="session_help">Your session ended. Your saved address and display settings are still here.</string>
     <string name="change_server">Connect to another address</string>
-    <string name="connection_security">Remote connection security level</string>
+    <string name="connection_security">Connection security</string>
     <string name="dashboard_path">Dashboard path</string>
     <string name="path_hint">Use / for your default dashboard or paste a path such as /lovelace.</string>
     <string name="path_invalid">Start with / and leave out the server name, sign-in details and tokens.</string>

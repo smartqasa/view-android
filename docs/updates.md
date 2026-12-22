@@ -17,9 +17,9 @@ With either option enabled View checks for new releases periodically while open,
 
 Already signed in through HTTPS? Open **Server settings → Home network** on a registered Kiosk, choose a home network and [set the internal URL](../README.md#find-a-registered-homes-local-address). The original HTTPS address can carry secure commands without another Link address or device registration.
 
-For an HTTP home, open **Software updates → Local HTTP access**. If prompted, use **Remote connection security level → Most secure**, choose the trusted home network and tap **Next**. Check the displayed address and network before approving unencrypted access. Check **Remote updates** and close settings. If you selected it at setup, the local approval prompt lists it. This works independently of home notifications and location sharing. Android requires precise location access to read the Wi-Fi name.
+For an HTTP home, open **Software updates → Local HTTP access**. If prompted, use **Connection security → Only on my home network**, choose the trusted home network and tap **Next**. Check the displayed address and network before approving unencrypted access. Check **Remote updates** and close settings. If you selected it at setup, the local approval prompt lists it. This works independently of home notifications and location sharing. Android requires precise location access to read the Wi-Fi name.
 
-The same local grant covers the home’s enabled controls, finder and alerts. Anyone intercepting HTTP traffic could read your session or alter commands. Use HTTPS whenever possible. Changing the home network rule or internal address requires new local approval. **Less secure** alone cannot authorize local commands.
+The same local grant covers the home’s enabled controls, finder and alerts. Anyone intercepting HTTP traffic could read your session or alter commands. Use HTTPS whenever possible. Changing the home network rule or internal address requires new local approval. **On any network** alone cannot authorize local commands.
 
 While internet is down, an approved local connection can still receive update commands, including channel and schedule changes. Version checks and APK downloads still need GitHub over HTTPS. Send a missed or failed manual request again after connectivity returns. View never accepts an APK or download address from a command.
 

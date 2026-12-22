@@ -4,7 +4,12 @@ import android.os.SystemClock
 import android.webkit.WebView
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.Motion
+import com.smartqasa.view.kiosk.DashBrightness
+import com.smartqasa.view.kiosk.DashClock
+import com.smartqasa.view.kiosk.DashVolume
+import com.smartqasa.view.kiosk.Levels
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,6 +33,9 @@ internal class DashboardSurface(
     private val monitor: (Motion.Sensitivity?, () -> Unit) -> Unit = { _, _ -> },
     private val overlayChanged: () -> Unit = {},
     private val dashboardAllowed: () -> Boolean = { false },
+    private val brightness: (DashBrightness?, Boolean) -> Unit = { _, _ -> },
+    private val audioAllowed: () -> Boolean = { false },
+    private val clockPlayer: DashClock? = null,
 ) {
     var dashboardVisible = false
         private set(value) {
@@ -48,14 +56,86 @@ internal class DashboardSurface(
     private var listening: Motion.Sensitivity? = null
     private var listeningUrl: String? = null
     private var generation = 0L
+    private var clockGeneration = 0L
+    private var pendingClock: String? = null
+    private var activeClock: String? = null
+    private var clockUrl: String? = null
 
     fun stop() {
-        power?.stop()
         cancelWatch()
+        clearPanel()
+    }
+
+    private fun clearPanel() {
+        stopClock()
+        power?.stop()
+        brightness(null, false)
         engaged = false
     }
 
     fun powerChanged() { power?.changed() }
+
+    fun volume(action: DashVolume, levels: Levels, reply: (JSONObject?) -> Unit) {
+        verifyAudio(clock = false) { allowed -> reply(if (allowed) DashVolume.execute(action, levels) else null) }
+    }
+
+    /** Stops are token-scoped and never wait for a renderer which may be leaving this page. */
+    fun clock(action: DashClock.Action, reply: (Boolean) -> Unit) {
+        val player = clockPlayer ?: return reply(false)
+        if (action is DashClock.Stop) {
+            if (action.token != pendingClock && action.token != activeClock) return reply(false)
+            stopClock(action.token)
+            return reply(true)
+        }
+        if (action !is DashClock.Play) return reply(false)
+        val ticket = ++clockGeneration
+        pendingClock = action.token
+        clockUrl = view.url
+        verifyAudio(clock = true) { allowed ->
+            if (ticket != clockGeneration) return@verifyAudio reply(false)
+            pendingClock = null
+            if (!allowed || !player.play(action.token, action.kind, action.volume)) {
+                stopClock()
+                return@verifyAudio reply(false)
+            }
+            activeClock = action.token
+            reply(true)
+        }
+    }
+
+    private fun stopClock(token: String? = null) {
+        if (token == null || pendingClock == token) {
+            clockGeneration++
+            pendingClock = null
+        }
+        if (activeClock != null && (token == null || activeClock == token)) {
+            clockPlayer?.stop(token)
+            activeClock = null
+        }
+        if (pendingClock == null && activeClock == null) clockUrl = null
+    }
+
+    fun routeChanged(url: String) {
+        if (clockUrl != null && url != clockUrl) stopClock()
+    }
+
+    private fun verifyAudio(clock: Boolean, reply: (Boolean) -> Unit) {
+        val url = view.url
+        val document = watch
+        fun allowed() = document?.isActive == true && document === watch && current() &&
+            view.url == url && DashPower.onDash(site, url) && (clock || !engaged) && audioAllowed()
+        if (!allowed()) return reply(false)
+        scope.launch {
+            val visible = try {
+                evaluate(audioProof(site.origin, clock)) == "true"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                false
+            }
+            reply(visible && allowed())
+        }
+    }
 
     /** An authorized display request is independent of motion detection and camera consent. */
     fun requestDashboard() {
@@ -110,19 +190,17 @@ internal class DashboardSurface(
     fun refresh() {
         cancelWatch()
         if (!current()) {
-            engaged = false
-            power?.stop()
+            clearPanel()
             return
         }
-        if (!DashPower.onDash(site, view.url)) engaged = false
+        if (!DashPower.onDash(site, view.url)) clearPanel()
         watch = scope.launch {
             val start = startedAt ?: now().also { startedAt = it }
             while (isActive && current()) {
                 val url = view.url.orEmpty()
                 if (Dashboard.parse(url)?.origin != site.origin) {
-                    power?.stop()
                     stopMotion()
-                    engaged = false
+                    clearPanel()
                     return@launch
                 }
                 val ticket = generation
@@ -130,25 +208,28 @@ internal class DashboardSurface(
                 if (!isActive) return@launch
                 if (!current()) {
                     stopMotion()
-                    engaged = false
-                    power?.stop()
+                    clearPanel()
                     return@launch
                 }
                 if (view.url != url) {
-                    power?.stop()
                     stopMotion()
-                    engaged = false
+                    clearPanel()
                     continue
                 }
-                val state = result?.removeSurrounding("\"")?.removePrefix("+")
+                val data = if (result?.startsWith("{") == true && result.length <= 4096)
+                    runCatching { JSONObject(result) }.getOrNull() else null
+                val label = data?.opt("state") as? String ?: result?.removeSurrounding("\"")
+                val state = label?.removePrefix("+")
                 val sensitivity = Motion.Sensitivity.entries.firstOrNull { state == it.name.lowercase() }
                 // Removing View's blank cover or sending the event does not prove Dash
                 // has dismissed its overlay. Wait for the renderer on this same page.
                 val onDash = DashPower.onDash(site, url)
                 val active = (state == "active" || sensitivity != null) && onDash
                 val panel = state == "ready" || active || state == "community"
+                if (clockUrl != null && (!panel || !onDash || clockUrl != url || !audioAllowed())) stopClock()
                 if (panel || !onDash) engaged = active
-                power?.panel(panel, result?.startsWith("\"+") == true)
+                power?.panel(panel, label?.startsWith("+") == true)
+                brightness(if (onDash && panel && data != null) DashBrightness.read(data) else null, active)
                 if (ticket == generation) listen(url, sensitivity)
                 val time = now()
                 dashboardVisible = panel || state == "other"
@@ -171,8 +252,7 @@ internal class DashboardSurface(
             }
             if (isActive) {
                 stopMotion()
-                engaged = false
-                power?.stop()
+                clearPanel()
             }
         }
     }
@@ -188,7 +268,7 @@ internal class DashboardSurface(
     internal companion object {
         // The same read-only probe runs again in the renderer before dispatch. Nothing is
         // sent to the network, and View never creates, schedules or dismisses an overlay.
-        const val STATUS = """(() => {
+        private const val PANEL = """(() => {
             if (window !== window.top ||
                 /^\/(auth|api|config|onboarding|profile|admin|developer-tools)(\/|$)/i.test(location.pathname))
                 return 'private';
@@ -219,9 +299,42 @@ internal class DashboardSurface(
             return 'other';
         })()"""
 
+        // Keep the old string response unless Dash opts into a local window override.
+        // Share the existing probe with motion, without another timer or JS interface.
+        const val STATUS = """(() => {
+            const state = $PANEL;
+            if (!['ready','community','active','low','normal','high'].includes(state.replace(/^\+/, '')) ||
+                document.visibilityState !== 'visible') return state;
+            try {
+                const hass = document.querySelector('home-assistant')?.hass;
+                const app = hass?.auth?.external?.config;
+                if (hass?.connected !== true || hass.connection?.connected !== true ||
+                    app?.smartqasaView !== true || app.smartqasaViewKiosk !== true ||
+                    app.smartqasaDashBrightness !== true) return state;
+                const value = window.smartqasaDashSaverV1?.brightness?.();
+                if (!value) return state;
+                const {phase, level, saver} = value;
+                const valid = n => n === null || (Number.isInteger(n) && n >= 0 && n <= 100);
+                if (typeof phase === 'string' && phase.length <= 512 && valid(level) && valid(saver))
+                    return {state, phase, level, saver};
+            } catch (_) {}
+            return state;
+        })()"""
+
+        fun audioProof(origin: String, clock: Boolean) = """(() => {
+            if (location.origin !== ${JSONObject.quote(origin)} || document.visibilityState !== 'visible' ||
+                !['ready','community'${if (clock) ",'active','low','normal','high'" else ""}]
+                    .includes(($PANEL).replace(/^\+/, ''))) return false;
+            const hass = document.querySelector('home-assistant')?.hass;
+            const app = hass?.auth?.external?.config;
+            return hass?.connected === true && hass.connection?.connected === true &&
+                app?.smartqasaView === true && app.smartqasaViewKiosk === true &&
+                app.${if (clock) "smartqasaDashClock" else "smartqasaDashVolume"} === true;
+        })()"""
+
         fun event(origin: String, sensitivity: Motion.Sensitivity) = """(() => {
             if (location.origin !== ${JSONObject.quote(origin)}) return;
-            if (($STATUS).replace(/^\+/, '') === '${sensitivity.name.lowercase()}')
+            if (($PANEL).replace(/^\+/, '') === '${sensitivity.name.lowercase()}')
                 window.dispatchEvent(new Event('smartqasa-view-motion-v1'));
         })()"""
 

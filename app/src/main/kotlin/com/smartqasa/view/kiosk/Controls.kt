@@ -168,6 +168,15 @@ internal class Controls(
             val saved = read() ?: return@DeviceSettings
             val mode = saved.display
             val registered = saved.registered
+            val route by lazy {
+                val site = routes.resolve(saved)
+                when {
+                    routes.activeNetwork == null -> R.string.route_offline
+                    site == null || site.local && !activity.canReachLocalHomes() -> R.string.route_unavailable
+                    site.usesHttp -> R.string.route_http
+                    else -> R.string.route_https
+                }
+            }
             drawerAction(R.string.reload, R.drawable.ic_refresh, R.id.reload) {
                 close()
                 reload()
@@ -228,17 +237,22 @@ internal class Controls(
                         }
                     val external = saved.remote ?: saved.primaryExternal
                     val security = when {
+                        saved.localHttp == null -> R.string.server_encrypted
                         HomeNetwork.trusted(network) -> R.string.server_secure_home
-                        saved.localHttp == null || external != null -> R.string.server_encrypted
+                        external != null -> R.string.server_encrypted
                         network == HomeNetwork.LESS_SECURE -> R.string.server_allow_any
                         else -> R.string.address_not_set
                     }
+                    serverRow(R.string.dashboard_route, label(route), R.drawable.ic_connection)
                     entry(R.string.external_title, if (!saved.cloud) external
                         else activity.getString(R.string.external_switch), R.drawable.ic_globe, R.id.editExternal)
                     entry(R.string.home_network_label, label, R.drawable.ic_wifi, R.id.homeNetwork)
                     entry(R.string.internal_url, saved.internalOrigin ?: saved.dashboard.takeIf { it.local }?.origin,
                         R.drawable.ic_display, R.id.editInternal)
                     entry(R.string.connection_security, activity.getString(security), R.drawable.ic_lock, R.id.editNetwork)
+                    if (saved.localHttp != null) serverRow(R.string.local_access,
+                        label(if (saved.localAccess) R.string.feature_access_on else R.string.feature_access_off),
+                        R.drawable.ic_lock)
                 }
                 if (!changeHome) return@category
                 section(R.string.home_server, inset = saved.canEditServer)
@@ -258,7 +272,7 @@ internal class Controls(
                 close()
                 connection(null)
             }
-            link(R.string.dashboard_home, R.string.return_summary, R.drawable.ic_dashboard, R.id.returnHome) {
+            link(R.string.dashboard_home, if (kiosk && protection.locked) 0 else route, R.drawable.ic_dashboard, R.id.returnHome) {
                 close()
                 dashboard()
             }
@@ -274,9 +288,10 @@ internal class Controls(
                         activity.showVolumeAdjustments(levels, protection, kiosk = true)
                     }
                     section(R.string.display_section)
-                    row(R.string.brightness, if (mode.brightness == 0) label(R.string.follow_system)
-                        else activity.getString(R.string.percent, mode.brightness), R.id.brightnessSetting) {
-                        brightnessSlider(mode.brightness) { setBrightness(it); refresh() }
+                    val brightness = screen.dashboardBrightness
+                    row(R.string.brightness, if (brightness == 0) label(R.string.follow_system)
+                        else activity.getString(R.string.percent, brightness), R.id.brightnessSetting) {
+                        brightnessSlider(brightness) { setBrightness(it); refresh() }
                     }
                     toggleRow(R.string.screen_awake, mode.keepAwake, R.id.keepAwake, R.string.awake_summary) {
                         save(saved.copy(display = mode.copy(keepAwake = !mode.keepAwake)))
@@ -534,6 +549,7 @@ internal class Controls(
         val saved = read() ?: return Outcome.DENIED
         if (!saved.display.kiosk || value !in 0..100) return Outcome.DENIED
         save(saved.copy(display = saved.display.copy(brightness = value)))
+        screen.manualBrightness()
         return Outcome.APPLIED
     }
 
@@ -600,6 +616,7 @@ internal class Controls(
 
     private fun DeviceSettings.statusRows(saved: Configuration) {
         section(R.string.status_sharing)
+        if (com.smartqasa.view.mobile.Delivery.statusRejected(saved)) description(R.string.status_rejected)
         fun toggleReports() {
             val latest = read() ?: return
             if (latest.installId != saved.installId || latest.display.kiosk != saved.display.kiosk) return

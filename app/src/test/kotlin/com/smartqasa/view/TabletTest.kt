@@ -410,6 +410,54 @@ class TabletTest {
         assertEquals(Outcome.UNSUPPORTED, device.apply(Sound.ASSISTANT, 33))
     }
 
+    @Test fun dashKeepsManualLevelThroughTheSaverAndBlankCoverAndReportsDashboardChangesOnly() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        var reports = 0
+        val screen = KioskScreen(activity, KioskController(activity.window), brightnessChanged = { reports++ })
+        val morning = DashBrightness("Morning", 75, 8)
+        screen.configure(DisplayMode(true, true, 37))
+        screen.resume()
+        screen.dashBrightness(morning, false)
+        screen.dashBrightness(morning, false)
+        assertEquals(1, reports)
+        assertEquals(0.75f, activity.window.attributes.screenBrightness)
+        screen.manualBrightness()
+        screen.dashBrightness(morning, true)
+        assertEquals(0.08f, activity.window.attributes.screenBrightness)
+        assertEquals(37, screen.dashboardBrightness)
+        screen.blank()
+        screen.dashBrightness(morning.copy(saver = 0), true)
+        assertEquals(0.01f, activity.window.attributes.screenBrightness)
+        screen.wake()
+        assertEquals(-1f, activity.window.attributes.screenBrightness)
+        screen.dashBrightness(morning, false)
+        assertEquals(0.37f, activity.window.attributes.screenBrightness)
+        screen.pause()
+        screen.resume()
+        screen.dashBrightness(morning, false)
+        assertEquals(0.37f, activity.window.attributes.screenBrightness)
+        assertEquals(2, reports)
+        screen.dashBrightness(morning.copy(level = 63), false)
+        assertEquals(0.63f, activity.window.attributes.screenBrightness)
+        assertEquals(3, reports)
+        screen.dashBrightness(null, false)
+        assertEquals(0.37f, activity.window.attributes.screenBrightness)
+        screen.close()
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun dashOnlyAcceptsExplicitPercentagesOrSystemAndAllowsASaverWithoutAPhase() {
+        assertEquals(DashBrightness("", null, 0), DashBrightness.read(
+            JSONObject("""{"phase":"","level":null,"saver":0}""")))
+        for (value in listOf("-1", "101", "3.5", "true", "\"90\"")) {
+            assertNull(DashBrightness.read(JSONObject("""{"phase":"Night","level":$value,"saver":7}""")))
+            assertNull(DashBrightness.read(JSONObject("""{"phase":"Night","level":70,"saver":$value}""")))
+        }
+        assertNull(DashBrightness.read(JSONObject("""{"phase":"","level":90,"saver":0}""")))
+        assertNull(DashBrightness.read(JSONObject("""{"phase":"Day","level":90}""")))
+    }
+
     @Test fun blankScreenWakesLocallyAndResetsWindowBrightnessWithoutADeviceLock() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()

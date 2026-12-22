@@ -51,7 +51,7 @@ Enable only the controls you need on the device. On SmartQasa View 0.3.2 the dev
 
 The separate location choice starts off. If you opt in, View sends a location report with latitude, longitude, time and accuracy to your registration. Android determines the precision. View asks separately about background access on supported versions. The device can sample at dashboard start and periodically while open. With background access, Android schedules a separate job at roughly 15-minute intervals and can delay it. This is periodic reporting, without instant zone crossing events or stored location history in View.
 
-Updates prefer HTTPS. If only local HTTP is available, location can be sent unencrypted on a matching trusted network. With **Less secure** and no HTTPS alternative, location sharing pauses. Unavailable routes and stale fixes are dropped. User permissions, the registration and the route are rechecked before sending. To stop, choose **Settings → Status and location → Location for automations → Do not share my location**. Home Assistant keeps any previous history according to its own settings.
+Updates prefer HTTPS. If only local HTTP is available, location can be sent unencrypted on a matching trusted network. With **On any network** and no HTTPS alternative, location sharing pauses. Unavailable routes and stale fixes are dropped. User permissions, the registration and the route are rechecked before sending. To stop, choose **Settings → Status and location → Location for automations → Do not share my location**. Home Assistant keeps any previous history according to its own settings.
 
 ## Assist
 

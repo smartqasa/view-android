@@ -63,11 +63,13 @@ internal class ExtraPhoneSensors(private val activity: AppCompatActivity) {
 internal class PhoneSession(private val activity: AppCompatActivity) {
     private var selection = emptySet<String>()
     private var registration: String? = null
+    private var generation = 0L
     private var medical = emptyMap<String, Any>()
     private var nextHealth = 0L
     private val travel = TravelWindow(activity)
 
     fun close() {
+        generation++
         travel.close()
         if (selection.isNotEmpty()) DeviceSensors.clear()
         selection = emptySet()
@@ -90,17 +92,25 @@ internal class PhoneSession(private val activity: AppCompatActivity) {
             selection = chosen
         }
         if (chosen.isEmpty()) return selected.associateWith { null }
+        val current = generation
         val values = coroutineScope {
-            val device = async { DeviceSensors.read(activity, chosen) }
+            val device = async {
+                if (current == generation) DeviceSensors.read(activity, chosen) else emptyMap()
+            }
             val movement = travel.read(chosen)
             val now = SystemClock.elapsedRealtime()
-            if (now >= nextHealth && chosen.any { it in HealthSensors.labels }) {
-                medical = withContext(Dispatchers.IO) { HealthSensors.read(activity, chosen) }
-                nextHealth = now + 240_000L
+            if (current == generation && now >= nextHealth && chosen.any { it in HealthSensors.labels }) {
+                val sample = withContext(Dispatchers.IO) { HealthSensors.read(activity, chosen) }
+                if (current == generation) {
+                    medical = sample
+                    nextHealth = now + 240_000L
+                }
             }
             movement + device.await() + accuracyStatus(home)
         }
         val allowed = ExtraPhoneSensors.permitted(activity, chosen)
+        if (current != generation) return emptyMap()
+        DeviceSensors.retain(allowed)
         medical = medical.filterKeys { it in allowed }
         return selected.associateWith { if (it in allowed) medical[it] ?: values[it] else null }
     }

@@ -42,7 +42,8 @@
     <string name="clear_message">This deletes View settings, cookies and local sessions, then closes the app. To revoke a session on the server, sign out in Home Assistant first.</string>
     <string name="clear_failed">Clear storage in Android Settings under Apps → %1$s → Storage.</string>
     <string name="dashboard_home">Return to dashboard</string>
-    <string name="reload">Reload Dashboard</string>
+    <string name="status_rejected">Home Assistant rejected a device reading. View will try a fresh report automatically. Check the readings you share if this continues.</string>
+    <string name="reload">Reload dashboard</string>
     <string name="settings">View settings</string>
     <string name="controls">Kiosk controls</string>
     <string name="connect_failed">Can’t reach your home</string>

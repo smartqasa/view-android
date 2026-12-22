@@ -84,7 +84,7 @@ class SettingsAccessTest {
             val list = assertNotNull(page.findViewById<View>(R.id.openSettings)).parent as ViewGroup
             val actions = list.children.filter { it.isClickable }.toList()
             assertEquals(listOf(R.id.openSettings, R.id.reload, R.id.exitView), actions.map { it.id })
-            assertEquals(listOf("Settings", "Reload Dashboard", "Exit View"),
+            assertEquals(listOf("Settings", "Reload dashboard", "Exit View"),
                 actions.map { it.contentDescription.toString().substringBefore(',') })
             assertNotNull(page.findViewById<View>(R.id.device_ip))
             assertTrue(list.children.filterIsInstance<TextView>().any { it.text.endsWith(BuildConfig.VERSION_NAME) })
@@ -94,7 +94,10 @@ class SettingsAccessTest {
         chooseSetting(R.id.openSettings)
         assertNull(page.findViewById<View>(R.id.device_ip))
         assertNull(page.findViewById<View>(R.id.reload))
-        assertNotNull(page.findViewById<View>(R.id.returnHome))
+        val home = assertNotNull(page.findViewById<ViewGroup>(R.id.returnHome))
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, home.importantForAccessibility)
+        assertTrue(home.children.all { it.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS })
+        assertFalse(home.contentDescription.contains("Go back to the saved dashboard"))
         assertEquals(Product.kiosk, page.findViewById<View>(R.id.kioskMode) != null)
         assertEquals(Product.managed, page.findViewById<View>(R.id.tabletApps) != null)
         chooseSetting(R.id.sharingSettings)

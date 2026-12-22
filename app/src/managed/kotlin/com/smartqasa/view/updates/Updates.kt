@@ -16,6 +16,7 @@ import java.io.File
 import java.io.IOException
 import java.time.ZonedDateTime
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,25 +55,51 @@ internal object Updates {
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
                 .setPeriodic(60 * 60 * 1000L).build()
             if (runCatching { scheduler.schedule(job) }.getOrNull() != JobScheduler.RESULT_SUCCESS)
-                UpdateLog(context).status("Overnight checks need View open")
+                UpdateLog(context, config.beta).status("Overnight checks need View open")
         }
     }
 
-    fun request(context: Context, config: Configuration, trigger: Trigger, remote: Boolean = false): Outcome {
+    fun request(context: Context, config: Configuration, trigger: Trigger, remote: Boolean = false,
+        worker: CoroutineScope = scope, source: ReleaseSource = GitHub): Outcome {
         val app = context.applicationContext
         if (!supported(app, config)) return Outcome.UNSUPPORTED
         if (remote && !config.remoteUpdates) return Outcome.DENIED
-        val log = UpdateLog(app)
-        log.reconcile(System.currentTimeMillis())
-        if (busy.get() || log.pending >= 0) return Outcome.BUSY
-        scope.launch { run(app, config, trigger, remote) }
-        return Outcome.REQUESTED
+        if (!busy.compareAndSet(false, true)) return Outcome.BUSY
+        // Reserve synchronously. Completion also releases a job cancelled before dispatch.
+        var dispatched = false
+        try {
+            val log = UpdateLog(app, config.beta)
+            log.reconcile(System.currentTimeMillis())
+            if (log.pending >= 0) return Outcome.BUSY
+            if (trigger != Trigger.PERIODIC) log.status(if (trigger == Trigger.CHECK) "Checking" else "Preparing update")
+            worker.launch { perform(app, config, trigger, remote, source) }.invokeOnCompletion {
+                try {
+                    if (it is CancellationException && log.pending < 0) log.status("Update cancelled")
+                } finally {
+                    busy.set(false)
+                }
+            }
+            dispatched = true
+            return Outcome.REQUESTED
+        } finally {
+            if (!dispatched) busy.set(false)
+        }
     }
 
     suspend fun run(app: Context, saved: Configuration, trigger: Trigger, remote: Boolean = false,
         source: ReleaseSource = GitHub) {
         if (Build.VERSION.SDK_INT < 31 || !supported(app, saved) || !busy.compareAndSet(false, true)) return
-        val log = UpdateLog(app)
+        try {
+            perform(app, saved, trigger, remote, source)
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    private suspend fun perform(app: Context, saved: Configuration, trigger: Trigger, remote: Boolean,
+        source: ReleaseSource) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val log = UpdateLog(app, saved.beta)
         val work = currentCoroutineContext()
         val temp = File(app.cacheDir, "view-upgrade.apk")
         try {
@@ -91,7 +118,10 @@ internal object Updates {
                     (!automatic || live.overnight && ZonedDateTime.now().hour in 2..4) &&
                     (trigger != Trigger.PERIODIC || live.remoteUpdates || live.overnight)
             }
-            if (!authorized()) return
+            if (!authorized()) {
+                if (trigger != Trigger.PERIODIC) log.status("Update superseded by a settings change")
+                return
+            }
             log.attempt(millis, null)
             log.status("Checking")
             val release = source.latest(saved.beta)
@@ -116,6 +146,8 @@ internal object Updates {
             log.status("Verifying")
             log.attempt(millis, night)
             Installer(app, log).install(release, temp, ::authorized)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: IOException) {
             log.status("Download failed. Check the network and storage.")
         } catch (_: SecurityException) {
@@ -126,7 +158,6 @@ internal object Updates {
             log.status("Update could not be verified")
         } finally {
             temp.delete()
-            busy.set(false)
         }
     }
 }

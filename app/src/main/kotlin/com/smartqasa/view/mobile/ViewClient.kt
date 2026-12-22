@@ -36,6 +36,7 @@ internal class ViewClient(
     private val commandFocused: (Command) -> Boolean,
     private val dashboard: DashboardCapture,
     private val protection: () -> KioskLock,
+    private val dashboardBrightness: () -> Int,
     private val displayState: () -> String,
 ) {
     private val prefs = activity.getSharedPreferences("maintenance", Context.MODE_PRIVATE)
@@ -45,6 +46,13 @@ internal class ViewClient(
 
     private val refresh = Channel<Unit>(Channel.CONFLATED)
     fun refreshStatus() { refresh.trySend(Unit) }
+    private var activeSensors: PhoneSession? = null
+    private var sensorGeneration = 0L
+
+    fun invalidateSensors() {
+        sensorGeneration++
+        activeSensors?.close()
+    }
 
     fun start(session: Session) {
         stop()
@@ -83,9 +91,11 @@ internal class ViewClient(
         permissions: () -> DevicePermissions) {
         val sensors = if (push.supportsPhoneSensors && !com.smartqasa.view.Product.kiosk)
             PhoneSession(activity) else null
+        activeSensors = sensors
         try {
             sendStatus(session, push, current, permissions, sensors)
         } finally {
+            if (activeSensors === sensors) activeSensors = null
             sensors?.close()
         }
     }
@@ -95,13 +105,17 @@ internal class ViewClient(
         var previous: Status? = null
         var lastGrants: DevicePermissions? = null
         var next = 0L
+        val invalidReport = DeliveryBackoff(10_000L)
         refresh.tryReceive()
         while (currentCoroutineContext().isActive) {
             val home = current()
+            val generation = sensorGeneration
             val content = displayState()
+            val brightness = dashboardBrightness()
             var sample = if (home.reports) withContext(Dispatchers.IO) {
-                Status.read(activity, home, content, push.supportsPhoneSensors)
+                Status.read(activity, home, content, push.supportsPhoneSensors, brightness)
             } else null
+            if (generation != sensorGeneration) continue
             if (sensors != null) {
                 val base = sample?.phoneSensors
                 if (sample != null && base != null) {
@@ -112,8 +126,8 @@ internal class ViewClient(
             session.checkRoute()
             val live = current()
             // A setting can change while a status report is being sampled on IO.
-            if (!home.sameDelivery(live) || home.display != live.display ||
-                home.remoteDisplay && content != displayState() ||
+            if (generation != sensorGeneration || !home.sameDelivery(live) || home.display != live.display ||
+                home.remoteDisplay && (content != displayState() || brightness != dashboardBrightness()) ||
                 home.overnight != live.overnight || home.beta != live.beta ||
                 home.reports != live.reports || home.phoneSensors != live.phoneSensors ||
                 home.commands != live.commands ||
@@ -130,7 +144,12 @@ internal class ViewClient(
                 if (!live.shareLocation || !LocationSharing.permitted(activity))
                     fields.put("location", JSONObject.NULL)
                 if (grants != null) fields.put("permissions", grants.fields())
-                push.report(fields)
+                if (!push.report(fields)) {
+                    next = 0L
+                    delay(invalidReport.next())
+                    continue
+                }
+                invalidReport.reset()
                 previous = sample
                 lastGrants = grants
                 next = if (sample == null && grants == null) Long.MAX_VALUE else now + PERMISSION_INTERVAL
@@ -217,6 +236,7 @@ internal class ViewClient(
     }
 
     fun stop() {
+        invalidateSensors()
         Delivery.detach(this)
         location?.cancel()
         location = null

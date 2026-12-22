@@ -199,13 +199,17 @@ internal class DeviceSensors(private val activity: AppCompatActivity) : DefaultL
         }
 
         fun clear() { visible?.clear() }
+        fun retain(permitted: Set<String>) { visible?.retain(permitted.intersect(keys)) }
 
-        suspend fun read(context: Context, keys: Set<String>): Map<String, Any> = withContext(Dispatchers.IO) {
-            val window = visible ?: return@withContext emptyMap()
+        suspend fun read(context: Context, keys: Set<String>): Map<String, Any> {
+            val window = visible ?: return emptyMap()
+            return sample(context, keys, window, window.epoch)
+        }
+
+        private suspend fun sample(context: Context, keys: Set<String>, window: SensorWindow, start: Long) = withContext(Dispatchers.IO) {
             val selected = keys.intersect(DeviceSensors.keys).filterTo(mutableSetOf()) { granted(context, it) }
-            window.retain(selected)
+            val epoch = window.beginSample(start, selected) ?: return@withContext emptyMap<String, Any>()
             if (selected.isEmpty()) return@withContext emptyMap()
-            val epoch = window.epoch
             val snapshot = DeviceSnapshot(context, window, epoch)
             selected.map { key ->
                 async {
@@ -213,8 +217,7 @@ internal class DeviceSensors(private val activity: AppCompatActivity) : DefaultL
                         if (visible !== window || window.epoch != epoch || !granted(context, key)) return@async null
                         val value = withTimeoutOrNull(3_000) { snapshot.value(key) } ?: return@async null
                         if (visible !== window || window.epoch != epoch || !granted(context, key)) return@async null
-                        val clean = if (value is String) cleanText(value) ?: return@async null else value
-                        key to clean
+                        key to value
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -224,8 +227,5 @@ internal class DeviceSensors(private val activity: AppCompatActivity) : DefaultL
                 }
             }.awaitAll().filterNotNull().toMap()
         }
-
-        internal fun cleanText(value: String): String? = value.filterNot(Char::isISOControl)
-            .trim().take(240).dropLastWhile(Char::isHighSurrogate).takeIf(String::isNotEmpty)
     }
 }

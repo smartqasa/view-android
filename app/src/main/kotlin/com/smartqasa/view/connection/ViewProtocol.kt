@@ -25,7 +25,7 @@ import org.json.JSONObject
 
 internal const val VIEW_API = "smartqasa_view/v1/"
 internal class Registration(val installId: String, val remote: String?)
-internal enum class ViewError { REVOKED, AUTHORIZATION, MISSING, REPLACED, UNAVAILABLE, INVALID }
+internal enum class ViewError { REVOKED, AUTHORIZATION, MISSING, REPLACED, UNAVAILABLE, INVALID_REPORT, INVALID }
 internal class ViewFailure(val reason: ViewError) : java.io.IOException()
 
 internal fun JSONObject.viewResult(id: Int): JSONObject {
@@ -35,6 +35,7 @@ internal fun JSONObject.viewResult(id: Int): JSONObject {
         "not_authorized", "unauthorized" -> ViewError.AUTHORIZATION
         "unknown_command" -> ViewError.MISSING
         "unavailable" -> ViewError.UNAVAILABLE
+        "invalid_report" -> ViewError.INVALID_REPORT
         else -> ViewError.INVALID
     })
     return optJSONObject("result") ?: JSONObject()

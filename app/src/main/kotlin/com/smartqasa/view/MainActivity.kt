@@ -53,6 +53,7 @@ import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.databinding.ActivityMainBinding
 import com.smartqasa.view.discovery.canReachLocalHomes
 import com.smartqasa.view.kiosk.HomeApp
+import com.smartqasa.view.kiosk.DashAlarm
 import com.smartqasa.view.kiosk.KioskController
 import com.smartqasa.view.kiosk.KioskScreen
 import com.smartqasa.view.kiosk.Controls
@@ -135,7 +136,8 @@ class MainActivity : AppCompatActivity() {
             Dashboard.parse(it.url.orEmpty())?.origin == site.origin }
     }
     private val client by lazy {
-        ViewClient(this, routes, ::maintenance, ::maintenanceFocused, capture, { protection.lock }) {
+        ViewClient(this, routes, ::maintenance, ::maintenanceFocused, capture, { protection.lock },
+            { screen.dashboardBrightness }) {
             if (screen.state == "Blank") "Blank" else if (surface?.engaged == true) "Screensaver" else "Dashboard"
         }
     }
@@ -182,6 +184,8 @@ class MainActivity : AppCompatActivity() {
             capture.invalidate()
             surface?.refresh()
             power.refresh()
+        }, brightnessChanged = {
+            if (config?.remoteDisplay == true && config?.reports == true) client.refreshStatus()
         })
         protection = Protection(this, revokeRemote = {
             store.pinChangedWhileSignedOut()
@@ -353,6 +357,8 @@ class MainActivity : AppCompatActivity() {
     private fun open(saved: Configuration) {
         setup.release()
         fitScreen(ui.root)
+        if (config?.dashboard?.origin != saved.dashboard.origin || config?.credential != saved.credential)
+            screen.forgetBrightness()
         config = saved
         LocationSharing.schedule(this, saved)
         Distribution.schedule(this, saved)
@@ -401,7 +407,11 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             routeChanged = { url ->
-                if (web === view) ui.root.dash = DashPower.onDash(home, url)
+                if (web === view) {
+                    ui.root.dash = DashPower.onDash(home, url)
+                    surface?.routeChanged(url)
+                    if (!ui.root.dash) screen.dashBrightness(null, false)
+                }
             },
             problem = { reason ->
                 if (web === view) {
@@ -442,6 +452,16 @@ class MainActivity : AppCompatActivity() {
                 authenticated = { authenticatedPage = view },
                 problem = ::showProblem,
                 showAssist = ::openHomeAssist,
+                volume = { action, reply ->
+                    val panel = surface
+                    if (web !== view || panel == null) reply(null)
+                    else panel.volume(action, device.levels, reply)
+                },
+                clock = { action, reply ->
+                    val panel = surface
+                    if (web !== view || panel == null) reply(false)
+                    else panel.clock(action, reply)
+                },
                 showSettings = {
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && hasWindowFocus() &&
                         !showingOffline && !screen.covered && !protection.pin.showing &&
@@ -449,7 +469,8 @@ class MainActivity : AppCompatActivity() {
                         Dashboard.parse(view.url.orEmpty())?.origin == home.origin) controls()
                 },
                 signedOut = {
-                    val ended = store.signedOut(config ?: saved)
+                    val ended = store.signedOut(saved)
+                    if (ended.credential != "") return@install
                     config = ended
                     LocationSharing.schedule(this, ended)
                     AlertService.sync(this, ended)
@@ -474,7 +495,7 @@ class MainActivity : AppCompatActivity() {
                 DashPower.approved(live, home, routes.currentFor(live.network)) &&
                 (!home.local || canReachLocalHomes())
         }
-        fun visiblePanel() = trustedPanel() && !screen.covered && !device.showing && !protection.pin.showing &&
+        fun inForeground() = !screen.covered && !device.showing && !protection.pin.showing &&
             !ui.loading.isVisible && issue == null && hasWindowFocus() && view.isShown &&
             view.hasWindowFocus() && getSystemService(PowerManager::class.java).isInteractive &&
             !getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -483,14 +504,29 @@ class MainActivity : AppCompatActivity() {
                 web === view && !setup.active && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                     routes.resolve(saved)?.origin == home.origin && (!home.local || canReachLocalHomes())
             },
-            motionAllowed = { visiblePanel() && screen.motionApproved },
+            motionAllowed = { trustedPanel() && inForeground() && screen.motionApproved },
             dashboardAllowed = {
-                visiblePanel() && config?.remoteDisplay == true && config?.installId == saved.installId &&
+                trustedPanel() && inForeground() && config?.remoteDisplay == true && config?.installId == saved.installId &&
                     !isFinishing && !isDestroyed && !isChangingConfigurations &&
                     !isInMultiWindowMode && !isInPictureInPictureMode &&
                     !getSystemService(KeyguardManager::class.java).isDeviceLocked
             },
             monitor = screen::monitor,
+            clockPlayer = if (Product.kiosk && inKiosk && !saved.credential.isNullOrEmpty()) DashAlarm(this) else null,
+            audioAllowed = {
+                trustedPanel() && inForeground() && !isFinishing && !isDestroyed && !isChangingConfigurations &&
+                    !getSystemService(KeyguardManager::class.java).isDeviceLocked
+            },
+            brightness = { request, active ->
+                // The handshake advertises support. Recheck the actual foreground
+                // document and network before every change, independently of HA grants.
+                if (request == null || !trustedPanel() || !DashPower.onDash(home, view.url)) {
+                    screen.dashBrightness(null, false)
+                } else if (inForeground() && !isFinishing && !isDestroyed && !isChangingConfigurations &&
+                    !getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+                    screen.dashBrightness(request, active)
+                }
+            },
             overlayChanged = {
                 capture.invalidate()
                 if (config?.remoteDisplay == true) client.refreshStatus()
@@ -534,6 +570,8 @@ class MainActivity : AppCompatActivity() {
         val previous = config ?: return
         if (previous.installId != updated.installId || updated.installId?.let(store::revoked) == true) return
         if (previous.manageApps && !previous.sameDelivery(updated)) com.smartqasa.view.mobile.Delivery.withdrawApps()
+        if (previous.phoneSensors != updated.phoneSensors || previous.reports && !updated.reports)
+            client.invalidateSensors()
         config = updated
         store.save(updated)
         if (previous.display != updated.display) screen.configure(updated.display)

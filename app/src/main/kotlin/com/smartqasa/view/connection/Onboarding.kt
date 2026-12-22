@@ -598,7 +598,9 @@ internal class Onboarding(
                 action(R.id.homeNetwork, R.string.home_network_label) { startAddress(saved, R.id.homeNetwork) }
             return@apply
         }
-        copy(activity.getString(R.string.http_security_intro, local.origin))
+        heading(R.string.security_title)
+        serverAddress(local.origin)
+        copy(text(R.string.http_security_intro))
         val choices = securityLevels(draft.security)
         if (draft.remote != null && (draft.auto || draft.networkEdit) || saved?.primaryExternal != null) copy(text(R.string.external_less))
         val paused = if (draft.shareLocation && !draft.auto)

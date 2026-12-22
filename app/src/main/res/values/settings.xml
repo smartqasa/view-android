@@ -40,7 +40,6 @@
     <string name="help_privacy">Help and privacy</string>
     <string name="help_summary">Get sign-in help and read the privacy policy.</string>
     <string name="help_reset_summary">Get sign-in help, review privacy or clear local data.</string>
-    <string name="return_summary">Go back to the saved dashboard.</string>
     <string name="exit_view">Exit View</string>
     <string name="exit_protected_summary">Pause Kiosk protection until you reopen View</string>
     <string name="exit_restricted">Android couldn’t exit View. Check screen pinning and Kiosk protection.</string>

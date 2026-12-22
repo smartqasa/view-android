@@ -15,6 +15,7 @@
     <string name="remote_updates_summary">Let this home install signed updates, change the channel and schedule automatic updates.</string>
     <string name="update_title">Software updates</string>
     <string name="update_check">Check for updates</string>
+    <string name="update_busy">Another update or check is in progress. Try again shortly.</string>
     <string name="update_install">Update software</string>
     <string name="update_now">Update now</string>
     <string name="update_confirm">View Managed will check the selected channel and install a newer signed version if available. The dashboard will briefly close and reopen. Your home and settings stay on this tablet.</string>

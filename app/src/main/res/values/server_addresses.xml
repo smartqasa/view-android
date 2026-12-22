@@ -10,8 +10,15 @@
     <string name="registration_heading">Device registration</string>
     <string name="connection_info">Connection information</string>
     <string name="server_name">Server name</string>
-    <string name="server_secure_home">Most secure: Allow this app to know when you’re home</string>
-    <string name="server_allow_any">Less secure: Allow HTTP on any network</string>
+    <string name="server_secure_home">HTTP only on my home network</string>
+    <string name="server_allow_any">HTTP on any network</string>
+    <string name="dashboard_route">Dashboard connection</string>
+    <string name="route_https">HTTPS · Encrypted</string>
+    <string name="route_http">HTTP · Unencrypted</string>
+    <string name="route_unavailable">No approved connection available</string>
+    <string name="route_offline">No network connection</string>
+    <string name="feature_access_on">Allowed for enabled features on your home network</string>
+    <string name="feature_access_off">Off for alerts and remote controls</string>
     <string name="server_encrypted">HTTPS</string>
     <string name="secure_only_detail">This connection uses HTTPS. Choose a home network to use a separate internal address at home.</string>
     <string name="home_network_label">Home network</string>

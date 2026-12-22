@@ -297,6 +297,41 @@ class UpdatesTest {
         assertEquals("Installation not confirmed", log.report(allowed).status)
     }
 
+    @Test fun acceptedWorkReservesBeforeDispatchAndKeepsItsStatusOnTheOriginatingChannel() = runBlocking {
+        owner()
+        val storage = SettingsStore(app)
+        storage.save(allowed)
+        var checks = 0
+        val source = object : ReleaseSource {
+            override fun latest(beta: Boolean): Release? { checks++; return null }
+            override fun download(release: Release, file: File, progress: (Int) -> Unit) = error("unexpected")
+        }
+        fun request(trigger: Trigger) = Updates.request(app, allowed, trigger, true, this, source)
+        assertEquals(Outcome.REQUESTED, request(Trigger.CHECK))
+        assertEquals(Outcome.BUSY, request(Trigger.INSTALL))
+        assertEquals(0, checks)
+        val beta = allowed.copy(beta = true)
+        storage.save(beta)
+        kotlinx.coroutines.yield()
+        assertEquals(0, checks)
+        assertTrue(log.report(allowed).status.contains("superseded"))
+        assertEquals("Not checked", log.report(beta).status)
+        storage.save(allowed)
+        assertEquals(Outcome.REQUESTED, request(Trigger.INSTALL))
+        assertEquals(Outcome.BUSY, request(Trigger.PERIODIC))
+        kotlinx.coroutines.yield()
+        assertEquals(1, checks)
+        assertEquals("No release on this channel", log.report(allowed).status)
+        assertEquals("Not checked", log.report(beta).status)
+        val job = kotlinx.coroutines.Job()
+        val queued = kotlinx.coroutines.CoroutineScope(coroutineContext + job)
+        assertEquals(Outcome.REQUESTED, Updates.request(app, allowed, Trigger.CHECK, true, queued, source))
+        job.cancel()
+        job.join()
+        assertEquals("Update cancelled", log.report(allowed).status)
+        assertEquals(Outcome.REQUESTED, request(Trigger.CHECK))
+    }
+
     @Test fun reportsOwnerVersionsAvailabilityAndFailureWithoutLeakingDownloadDetails() = runBlocking {
         owner()
         val config = allowed.copy(beta = true)

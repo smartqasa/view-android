@@ -21,7 +21,7 @@
     <string name="no_view">SmartQasa View integration needed</string>
     <string name="no_view_help">Ask your Home Assistant administrator to install or update SmartQasa View to 0.3.0 or later and add it under Devices &amp; services. Then try again.</string>
     <string name="view_register_hint">Connect to the SmartQasa View integration with your current sign-in.</string>
-    <string name="view_pair_network">Join your home network. For local HTTP, choose Remote connection security level → Most secure and save your home network before registering.</string>
+    <string name="view_pair_network">Join your home network. For local HTTP, choose Connection security → Only on my home network and save your home network before registering.</string>
     <string name="device_name_error">Enter a name with 1 to 80 characters.</string>
     <string name="maintenance">Remote maintenance</string>
     <string name="maintenance_title">Allow remote maintenance?</string>
@@ -40,11 +40,11 @@
     <string name="maintenance_register">Sign in and register this device with Home Assistant first.</string>
     <string name="delivery_section">Connection</string>
     <string name="local_access">Local HTTP access</string>
-    <string name="local_needs_network">Choose Most secure and select your home network first.</string>
+    <string name="local_needs_network">Choose Only on my home network and select your network first.</string>
     <string name="local_away">Connect to your selected home network for local access.</string>
     <string name="local_access_on">Enabled features can use unencrypted HTTP on this home network.</string>
     <string name="local_access_off">Use this home’s network for controls and alerts, even without internet.</string>
-    <string name="local_trust_detail">Choose Remote connection security level → Most secure and select your home network. Allow HTTP only on a network you trust. Return here to turn on local access.</string>
+    <string name="local_trust_detail">Choose Connection security → Only on my home network and select your network. Allow HTTP only on a network you trust. Return here to turn on local access.</string>
     <string name="local_ask">Allow local HTTP access?</string>
     <string name="local_risk">%1$s\n%2$s\n\nOn this network, View will use unencrypted HTTP for enabled controls, dashboard captures, phone finder and background alerts. Someone on the network could read credentials or images and change commands or messages.\n\nOnly continue on a network you trust. Each feature has its own switch.</string>
     <string name="local_allow">Allow local HTTP</string>

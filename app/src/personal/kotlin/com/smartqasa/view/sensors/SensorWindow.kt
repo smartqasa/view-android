@@ -29,6 +29,7 @@ import kotlin.coroutines.resume
 internal class SensorWindow {
     private data class Lookup(val checked: Long, val network: Network, val value: String?)
     private val recent = mutableMapOf<String, Lookup>()
+    private var selected = emptySet<String>()
     @Volatile var epoch = 0L
         private set
     @Volatile var wantsRemoval = false
@@ -39,14 +40,24 @@ internal class SensorWindow {
     @Synchronized fun clear() {
         epoch++
         recent.clear()
+        selected = emptySet()
         wantsRemoval = false
         lastRemoved = null
     }
 
     @Synchronized fun retain(keys: Set<String>) {
+        if (!keys.containsAll(selected)) epoch++
+        selected = keys.toSet()
         recent.keys.retainAll(keys)
         wantsRemoval = "phone_last_removed_notification" in keys
         if (!wantsRemoval) lastRemoved = null
+    }
+
+    /** A queued permission check cannot reopen a selection that the user has since cleared. */
+    @Synchronized fun beginSample(start: Long, keys: Set<String>): Long? {
+        if (epoch != start) return null
+        retain(keys)
+        return epoch
     }
 
     @Synchronized fun removed(source: String) {
@@ -63,7 +74,7 @@ internal class SensorWindow {
         val network = manager.activeNetwork ?: return null
         val now = SystemClock.elapsedRealtime()
         synchronized(this) {
-            if (epoch != start) return null
+            if (epoch != start || key !in selected) return null
             val prior = recent[key]
             if (prior != null && prior.network == network && now - prior.checked < 300_000) return prior.value
         }
@@ -73,7 +84,8 @@ internal class SensorWindow {
             else -> return null
         }
         synchronized(this) {
-            if (epoch != start || manager.activeNetwork != network || !DeviceSensors.granted(context, key)) return null
+            if (epoch != start || key !in selected || manager.activeNetwork != network || !DeviceSensors.granted(context, key))
+                return null
             recent[key] = Lookup(now, network, result)
         }
         return result

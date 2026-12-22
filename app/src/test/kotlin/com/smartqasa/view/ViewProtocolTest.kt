@@ -8,6 +8,9 @@ import com.smartqasa.view.connection.FrontendAuth.Request
 import com.smartqasa.view.connection.HomeAssistant
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
+import com.smartqasa.view.kiosk.DashVolume
+import com.smartqasa.view.kiosk.DashClock
+import com.smartqasa.view.kiosk.Sound
 import com.smartqasa.view.mobile.Command
 import com.smartqasa.view.connection.*
 import java.security.KeyPairGenerator
@@ -169,6 +172,41 @@ class ViewProtocolTest {
         }
     }
 
+    @Test fun signOutWinsOverAnInFlightRefreshAndDoesNotDependOnARendererReply() = runBlocking {
+        for (destroy in listOf(true, false)) {
+            val pending = kotlinx.coroutines.CompletableDeferred<Unit>()
+            var visible = true
+            var signedOut = 0
+            val exchanges = mutableListOf<Boolean>()
+            val replies = mutableListOf<JSONObject>()
+            val tokens = FrontendAuth.Tokens(this, { visible }, { error("stale authentication") },
+                { signedOut++ }, { error("stale problem") }) { revoke ->
+                exchanges += revoke
+                if (revoke) null else {
+                    pending.await()
+                    JSONObject().put("access_token", "stale")
+                }
+            }
+            tokens.request(false) { replies += JSONObject(it) }
+            kotlinx.coroutines.yield()
+            tokens.request(false) { replies += JSONObject(it) }
+            tokens.request(true) { replies += JSONObject(it); error("renderer closed") }
+            tokens.request(true) { replies += JSONObject(it) }
+            assertEquals(1, signedOut)
+            assertEquals(listOf(false), exchanges)
+            visible = !destroy
+            pending.complete(Unit)
+            coroutineContext[kotlinx.coroutines.Job]?.children?.toList()?.forEach { it.join() }
+            assertEquals(listOf(false, true), exchanges)
+            assertEquals(1, signedOut)
+            assertTrue(replies.none { it.has("token") })
+            if (!destroy) {
+                assertEquals(4, replies.size)
+                assertEquals(1, replies.count { it.getBoolean("revoke") && it.getBoolean("ok") })
+            }
+        }
+    }
+
     @Test fun phoneCapabilityRequiresNegotiationAndSubscriptionEvenWithNoReadings() = runBlocking {
         val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
             initialize(ECGenParameterSpec("secp256r1"))
@@ -212,6 +250,27 @@ class ViewProtocolTest {
             val withdraw = checkNotNull(background.fields(grants, false, 2, keep))
             assertEquals(setOf("permissions", "status"), withdraw.keys().asSequence().toSet())
             assertTrue(withdraw.isNull("status"))
+        }
+    }
+
+    @Test fun eachBackgroundReductionUsesAFreshSubscriptionWithoutMeasuringAnything() {
+        val grants = DevicePermissions(finder = true)
+        val sensors = (1..8).map { "phone_sensor_$it" }.toSet()
+        var window: BackgroundPermissions? = null
+        for (selection in listOf(sensors, sensors.take(1).toSet(), emptySet())) {
+            window?.let { previous ->
+                kotlin.test.assertFailsWith<BackgroundPermissions.Resubscribe> {
+                    previous.fields(grants, true, 10_001, selection)
+                }
+            }
+            window = BackgroundPermissions(true)
+            val first = checkNotNull(window.fields(grants, true, 1, selection))
+            assertEquals(setOf("permissions", "status", "retain_battery", "retain_phone_sensors"),
+                first.keys().asSequence().toSet())
+            assertTrue(first.isNull("status"))
+            assertTrue(first.getBoolean("retain_battery"))
+            assertEquals(selection.size, first.getJSONArray("retain_phone_sensors").length())
+            assertNull(window.fields(grants, true, 2, selection))
         }
     }
 
@@ -394,6 +453,65 @@ class ViewProtocolTest {
         assertEquals(site.origin + "/api/tts_proxy/sample", Pipeline.speechUrl(site, "/api/tts_proxy/sample"))
     }
 
+    @Test fun dashClockAcceptsOnlyLocalBuiltInSoundsWithABoundedTokenAndGain() {
+        fun parse(command: String, payload: String) = FrontendAuth.request(
+            """{"type":"externalBus","payload":{"id":4,"type":"smartqasa/clock/$command","payload":$payload}}""")
+            as Request.Clock
+        val play = parse("play", """{"token":"timer-3","kind":"timer","volume":61}""")
+        assertEquals(DashClock.Play("timer-3", "timer", 61), play.action)
+        assertEquals(DashClock.Stop("timer-3"), parse("stop", """{"token":"timer-3"}""").action)
+        val accepted = JSONObject(play.reply(true)).getJSONObject("bus")
+        assertEquals(4, accepted.getInt("id"))
+        assertTrue(accepted.getBoolean("success"))
+        assertTrue(accepted.getBoolean("result"))
+        assertNull(parse("stop", """{"token":"timer-3","kind":"alarm"}""").action)
+        for (bad in listOf("", "a".repeat(65), "a_b", "a/b", "a b"))
+            assertNull(parse("stop", """{"token":"$bad"}""").action)
+        for (invalid in listOf("""{"token":"x","kind":"alarm","volume":-1}""",
+            """{"token":"x","kind":"alarm","volume":101}""", """{"token":"x","kind":"alarm","volume":0.9}""",
+            """{"token":"x","kind":"timer","volume":"10"}""", """{"token":"x","kind":"finder","volume":55}""",
+            """{"token":"x","kind":"alarm","volume":60,"url":"https://invalid.example"}""")) {
+            val request = parse("play", invalid)
+            assertNull(request.action)
+            val declined = JSONObject(request.reply(false)).getJSONObject("bus")
+            assertEquals(4, declined.getInt("id"))
+            assertFalse(declined.getBoolean("success"))
+            assertFalse(declined.has("result"))
+        }
+    }
+
+    @Test fun dashVolumeRejectsUnknownChannelsMalformedValuesAndExtraArguments() {
+        fun parse(type: String, args: String = "") = FrontendAuth.request(
+            """{"type":"externalBus","payload":{"id":25,"type":"smartqasa/volume/$type"$args}}""") as Request.Volume
+        fun set(payload: String) = parse("set", ""","payload":$payload""")
+        assertEquals(DashVolume.Read, parse("get").action)
+        assertNull(parse("get", ""","payload":{}""").action)
+        assertEquals(DashVolume.SetLevel(Sound.MEDIA, 0), set("""{"channel":"media","value":0}""").action)
+        assertEquals(DashVolume.SetLevel(Sound.ALARM, 100), set("""{"channel":"alarm","value":100}""").action)
+        assertEquals(DashVolume.SetLevel(Sound.SYSTEM, 60), set("""{"channel":"system","value":60}""").action)
+        assertEquals(DashVolume.SetMute(Sound.NOTIFICATION, false),
+            set("""{"channel":"notification","muted":false}""").action)
+        for (invalid in listOf("""{"channel":"media","value":-1}""", """{"channel":"alarm","value":101}""",
+            """{"channel":"ring","muted":true}""", """{"channel":"media","value":"50"}""",
+            """{"channel":"media","value":50.5}""", """{"channel":"media","muted":1}""",
+            """{"channel":"media","muted":true,"value":1}""", """{"channel":"media","value":1,"steps":true}""",
+            """{"channel":"media"}""", "null", "[]")) {
+            val request = set(invalid)
+            assertNull(request.action)
+            val reply = JSONObject(request.reply(null)).getJSONObject("bus")
+            assertEquals(25, reply.getInt("id"))
+            assertEquals("result", reply.getString("type"))
+            assertFalse(reply.getBoolean("success"))
+            assertTrue(reply.has("error"))
+            assertFalse(reply.has("result"))
+        }
+        val data = JSONObject().put("channels", JSONArray())
+        val ok = JSONObject(parse("get").reply(data)).getJSONObject("bus")
+        assertTrue(ok.getBoolean("success"))
+        assertEquals(25, ok.getInt("id"))
+        assertEquals(data.toString(), ok.getJSONObject("result").toString())
+    }
+
     @Test fun settingsIsAnArgumentFreeLocalRequest() {
         fun parse(extra: String) = FrontendAuth.request(
             """{"type":"externalBus","payload":{"id":1,"type":"config_screen/show"$extra}}""")
@@ -406,7 +524,8 @@ class ViewProtocolTest {
         for (id in listOf(1, 42)) {
             val request = FrontendAuth.request("""{"type":"externalBus","payload":{"type":"config/get","id":$id}}""")
             check(request is Request.Capabilities)
-            val response = JSONObject(request.reply())
+            val routeApproved = id == 42
+            val response = JSONObject(request.reply(routeApproved))
             assertEquals(1, response.length())
             val message = response.getJSONObject("bus")
             assertEquals(id, message.getInt("id"))
@@ -417,6 +536,12 @@ class ViewProtocolTest {
             assertEquals(Product.kiosk, capabilities.getBoolean("smartqasaViewKiosk"))
             assertEquals(Product.kiosk, capabilities.has("smartqasaDashMotion"))
             assertEquals(Product.kiosk, capabilities.optBoolean("smartqasaDashMotion"))
+            assertEquals(Product.kiosk, capabilities.has("smartqasaDashBrightness"))
+            assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean("smartqasaDashBrightness"))
+            assertEquals(Product.kiosk && routeApproved, capabilities.has("smartqasaDashVolume"))
+            assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean("smartqasaDashVolume"))
+            assertEquals(Product.kiosk && routeApproved, capabilities.has("smartqasaDashClock"))
+            assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean("smartqasaDashClock"))
             assertTrue(capabilities.getBoolean("hasSettingsScreen"))
             assertTrue(capabilities.getBoolean("smartqasaAppLaunch"))
             assertTrue(capabilities.getBoolean("hasAssist"))

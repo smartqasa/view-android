@@ -16,6 +16,7 @@ import com.smartqasa.view.connection.Session
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.mobile.PushChannel
+import com.smartqasa.view.mobile.DeliveryBackoff
 import com.smartqasa.view.mobile.CaptureRequest
 import com.smartqasa.view.mobile.Destination
 import com.smartqasa.view.mobile.Status
@@ -56,6 +57,7 @@ class ChannelTest {
     }
 
     private suspend fun subscribed(wire: Fixture, protection: Boolean = false,
+        reportResult: (Boolean) -> Unit = {},
         eligible: () -> Boolean = { false }): PushChannel {
         val pair = java.security.KeyPairGenerator.getInstance("EC").apply {
             initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
@@ -68,7 +70,54 @@ class ChannelTest {
         protocol.open(key, true)
         assertTrue(wire.sent[1].getBoolean("subscribe"))
         assertTrue(!wire.sent[1].getBoolean("enroll"))
-        return PushChannel(protocol, eligible)
+        return PushChannel(protocol, eligible, reportResult = reportResult)
+    }
+
+    @Test fun rejectedReadingsWithdrawOnceAndRecoverWithoutDroppingTheNotificationSocket() = runBlocking {
+        val wire = Fixture()
+        val results = mutableListOf<Boolean>()
+        val push = subscribed(wire, reportResult = { results += it })
+        val status = JSONObject().put("status", Status(80, true, true, false).fields())
+        val retry = DeliveryBackoff(10_000L)
+        for (i in 0..5) {
+            val id = wire.sent.size + 1
+            val corrected = i == 5
+            val response = JSONObject().put("type", "result").put("id", id).put("success", corrected)
+            if (!corrected) response.put("error", JSONObject().put("code", "invalid_report")
+                .put("message", "private server text"))
+            wire.replies.add(response)
+            if (i == 0) wire.replies.add(JSONObject("""{"type":"result","id":4,"success":true}"""))
+            val receipt = i.toString().repeat(32)
+            wire.replies.add(JSONObject("""{"id":2,"type":"event","event":{"kind":"notification","message":"ok","hass_confirm_id":"$receipt"}}"""))
+            wire.replies.add(JSONObject().put("type", "result").put("id", id + if (i == 0) 2 else 1).put("success", true))
+            val task = launch(start = CoroutineStart.UNDISPATCHED) {
+                assertEquals(corrected, push.report(JSONObject(status.toString())))
+            }
+            assertEquals("ok", push.nextConfirmed().getString("message"))
+            task.join()
+            assertEquals(corrected, results.last())
+            val limit = (10_000L shl i).coerceAtMost(60_000L)
+            assertTrue(retry.next() in limit * 3 / 4..limit)
+        }
+        retry.reset()
+        assertTrue(retry.next() in 7_500L..10_000L)
+        assertEquals(1, wire.sent.count { it.has("status") && it.isNull("status") })
+        assertEquals(1, wire.sent.count { it.optBoolean("subscribe") })
+        assertTrue(wire.sent.none { "private server text" in it.toString() })
+    }
+
+    @Test fun unavailableReportRequiresReconnectionWithoutInvalidSampleWithdrawal() = runBlocking {
+        val wire = Fixture("""{"id":3,"type":"result","success":false,"error":{"code":"unavailable"}}""",
+            """{"id":2,"type":"event","event":{"kind":"unavailable"}}""")
+        val push = subscribed(wire)
+        val task = launch(start = CoroutineStart.UNDISPATCHED) {
+            assertEquals(ViewError.UNAVAILABLE, assertFailsWith<ViewFailure> {
+                push.report(JSONObject().put("status", Status(80, true, true, false).fields()))
+            }.reason)
+        }
+        assertEquals(ViewError.UNAVAILABLE, assertFailsWith<ViewFailure> { push.nextConfirmed() }.reason)
+        task.join()
+        assertEquals(3, wire.sent.size)
     }
 
     @Test fun subscriptionIsDeviceSpecificAndWaitsForMatchedPositiveConfirmation() = runBlocking {

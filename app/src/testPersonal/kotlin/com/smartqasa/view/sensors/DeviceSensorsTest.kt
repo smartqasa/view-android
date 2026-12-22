@@ -5,6 +5,8 @@ import android.os.Bundle
 import android.telephony.TelephonyManager
 import androidx.appcompat.app.AppCompatActivity
 import com.smartqasa.view.PhoneSensorChoices
+import com.smartqasa.view.mobile.Status
+import com.smartqasa.view.mobile.diagnosticText
 import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -100,6 +102,23 @@ class DeviceSensorsTest {
         assertNull(window.lastRemoved)
     }
 
+    @Test fun withdrawingAndImmediatelyRestoringAnAddressInvalidatesThePreviousLookup() {
+        val window = SensorWindow()
+        val keys = setOf("phone_geocoded_location", "phone_public_ip")
+        window.retain(keys)
+        val first = window.epoch
+        window.retain(keys)
+        assertEquals(first, window.epoch)
+        window.retain(setOf("phone_public_ip"))
+        window.retain(keys)
+        assertNotEquals(first, window.epoch)
+        val restored = window.epoch
+        window.clear()
+        assertNotEquals(restored, window.epoch)
+        assertNull(window.beginSample(restored, keys))
+        assertEquals(window.epoch, window.beginSample(window.epoch, keys))
+    }
+
     @Test fun unitsAndMissingHardwareDoNotCreateFictitiousValues() {
         assertEquals(25.0, DeviceSnapshot.percent(1, 4))
         assertEquals(0.0, DeviceSnapshot.percent(0, 4))
@@ -146,8 +165,24 @@ class DeviceSensorsTest {
         assertNull(SensorWindow.ip("192.0.2.1:80"))
         assertNull(SensorWindow.ip("999.1.1.1"))
         assertNull(SensorWindow.ip("a".repeat(70)))
-        assertEquals("Example", DeviceSensors.cleanText(" \tExample\n"))
-        assertNull(DeviceSensors.cleanText("\n"))
-        assertEquals(240, DeviceSensors.cleanText("a".repeat(255))?.length)
+        assertEquals("Example", diagnosticText(" \tExample\n"))
+        assertNull(diagnosticText("\n"))
+        assertEquals(240, diagnosticText("a".repeat(255))?.length)
+        assertEquals(239, diagnosticText("a".repeat(239) + "🌲")?.length)
+    }
+
+    @Test fun displayTextNeverInvalidatesSiblingReadingsOrAddsAWithdrawnSelection() {
+        for ((source, expected) in listOf("München 🌲 東京" to "München 🌲 東京",
+            "My\u00a0Wi-Fi" to "My Wi-Fi", "a\u200db" to null, "👩‍💻" to null, "\uD800" to null,
+            "\uE000" to null, "\u202e" to null, Double.NaN to null)) {
+            val readings = mapOf("phone_wifi_connection" to source, "phone_wifi_signal" to -58)
+            val payload = Status(80, true, true, false, phoneSensors = readings)
+                .fields().getJSONObject("phone_sensors")
+            assertEquals(readings.keys, payload.keys().asSequence().toSet())
+            assertEquals(-58, payload.getInt("phone_wifi_signal"))
+            if (expected == null) assertTrue(payload.isNull("phone_wifi_connection"))
+            else assertEquals(expected, payload.getString("phone_wifi_connection"))
+            assertEquals(source, readings["phone_wifi_connection"])
+        }
     }
 }

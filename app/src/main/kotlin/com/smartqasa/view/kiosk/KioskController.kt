@@ -20,7 +20,7 @@ class KioskController(private val window: Window) {
         if (mode.preventSleep) window.addFlags(LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        window.viewBrightness(mode.windowBrightness ?: LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        brightness(mode)
         if (mode.kiosk) {
             bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hideBars()
@@ -28,6 +28,10 @@ class KioskController(private val window: Window) {
             bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
             bars.show(systemBars)
         }
+    }
+
+    fun brightness(mode: DisplayMode) {
+        window.viewBrightness(mode.windowBrightness ?: LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
     }
 
     fun hideBars() = bars.hide(systemBars)

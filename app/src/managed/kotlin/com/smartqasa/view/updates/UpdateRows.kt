@@ -18,7 +18,8 @@ internal fun DeviceSettings.updateRows(host: AppCompatActivity, config: Configur
     fun label(id: Int) = host.getString(id)
     fun check(trigger: Trigger) {
         val result = Updates.request(host, config, trigger)
-        if (result != Outcome.REQUESTED && result != Outcome.BUSY) return host.note(R.string.not_supported)
+        if (result == Outcome.BUSY) return host.note(R.string.update_busy)
+        if (result != Outcome.REQUESTED) return host.note(R.string.not_supported)
     }
 
     status {

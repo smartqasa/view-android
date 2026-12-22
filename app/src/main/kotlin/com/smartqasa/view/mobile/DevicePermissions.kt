@@ -34,6 +34,8 @@ internal data class DevicePermissions(val finder: Boolean = false, val reboot: B
 /** One background subscription. Withdraw interactive authority even if the home
  * can keep the last battery value. Never sample or renew a reading here. */
 internal class BackgroundPermissions(private val retention: Boolean) {
+    class Resubscribe : Exception()
+
     private var last: DevicePermissions? = null
     private var next = 0L
     private var sharing = false
@@ -43,8 +45,10 @@ internal class BackgroundPermissions(private val retention: Boolean) {
         phoneSensors: Set<String>? = null): JSONObject? {
         val grants = current.copy(reboot = false)
         val withdraw = sharing && !reports
-        sharing = reports
         val changed = reports && retained != phoneSensors
+        // HA accepts retention only on the first report of an authorized subscription.
+        if (retention && changed && last != null) throw Resubscribe()
+        sharing = reports
         if (!withdraw && !changed && grants == last && now < next) return null
         val fields = JSONObject().put("permissions", grants.fields())
         if (last == null || withdraw || changed) {

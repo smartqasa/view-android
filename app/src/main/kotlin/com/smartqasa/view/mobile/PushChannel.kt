@@ -3,6 +3,7 @@ package com.smartqasa.view.mobile
 import com.smartqasa.view.connection.ViewProtocol
 import com.smartqasa.view.connection.ViewError
 import com.smartqasa.view.connection.ViewFailure
+import com.smartqasa.view.connection.viewResult
 import android.os.SystemClock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -43,6 +44,7 @@ internal data class CaptureRequest(val id: String, val receipt: String, val issu
 internal class PushChannel(private val protocol: ViewProtocol,
     private val eligible: () -> Boolean = { false },
     private val refresh: () -> Unit = {},
+    private val reportResult: (Boolean) -> Unit = {},
     private val clock: () -> Long = SystemClock::elapsedRealtime) {
     private data class Pending(val event: JSONObject, val deadline: Long)
     private val pending = mutableMapOf<Int, Pending>()
@@ -58,7 +60,8 @@ internal class PushChannel(private val protocol: ViewProtocol,
     val supportsPhoneSensors get() = protocol.offered("phone_sensors_v2")
     val supportsProtection get() = protocol.supportsProtection
     private var reportId = 0
-    private var reportAck: CompletableDeferred<Boolean>? = null
+    private var reportAck: CompletableDeferred<JSONObject>? = null
+    private var rejected = false
     private var grantUntil = 0L
     private var protection: Pending? = null
     private var accepted = false
@@ -66,16 +69,35 @@ internal class PushChannel(private val protocol: ViewProtocol,
 
     // The reader below is the only consumer of this socket. All sends and state
     // transitions run on Main, even when sampling hardware off the main thread.
-    suspend fun report(fields: JSONObject) {
+    suspend fun report(fields: JSONObject): Boolean {
+        val accepted = sendReport(fields)
+        reportResult(accepted)
+        // Keep notifications flowing. Withdraw once for an invalid foreground sample,
+        // then let the caller resample current choices instead of replaying the payload.
+        if (!accepted && !rejected && !fields.isNull("status")) {
+            sendReport(JSONObject().put("status", JSONObject.NULL))
+        }
+        rejected = !accepted
+        return accepted
+    }
+
+    private suspend fun sendReport(fields: JSONObject): Boolean {
         check(!changing && reportAck == null)
-        val ack = CompletableDeferred<Boolean>()
+        val ack = CompletableDeferred<JSONObject>()
         reportAck = ack
         reportId = protocol.send("report", fields)
         val granted = supportsProtection &&
             fields.optJSONObject("status")?.opt("view_remote_kiosk_protection") == true
         grantUntil = 0L
-        if (withTimeoutOrNull(12_000) { ack.await() } != true) throw ViewFailure(ViewError.UNAVAILABLE)
+        val packet = withTimeoutOrNull(12_000) { ack.await() } ?: throw ViewFailure(ViewError.UNAVAILABLE)
+        try {
+            packet.viewResult(reportId)
+        } catch (error: ViewFailure) {
+            if (error.reason == ViewError.INVALID_REPORT) return false
+            throw error
+        }
         if (granted) grantUntil = clock() + 270_000
+        return true
     }
 
     fun authorized(event: JSONObject): Boolean {
@@ -132,7 +154,7 @@ internal class PushChannel(private val protocol: ViewProtocol,
                 if (id == reportId && reportAck != null) {
                     val ack = reportAck
                     reportAck = null
-                    ack?.complete(packet.opt("success") == true)
+                    ack?.complete(packet)
                     return null
                 }
                 if (id == claim) return packet
