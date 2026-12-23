@@ -48,6 +48,7 @@ class PortalVoiceTest {
         val states get() = events.map { it.getString("state") }
         val replies = mutableListOf<Boolean>()
         val spoken = mutableListOf<String>()
+        val levels = mutableListOf<Int>()
         val finish = CompletableDeferred<Unit>()
         var closed = false
         var current = true
@@ -63,8 +64,8 @@ class PortalVoiceTest {
                 if (wait) pending = callback else callback?.onReceiveValue(proof.toString())
             }
         }
-        fun send(action: String, id: String = token, text: String? = null) {
-            voice.request(PortalSpeech.Command(id, action, text), page, session,
+        fun send(action: String, id: String = token, text: String? = null, volume: Int? = null) {
+            voice.request(PortalSpeech.Command(id, action, text, volume), page, session,
                 { current }, { replies += it }, { events += it })
             advance()
         }
@@ -84,6 +85,7 @@ class PortalVoiceTest {
             spoken += text
             awaitCancellation()
         }
+        override fun volume(percent: Int) = levels.add(percent)
         override fun stop() { closed = true }
     }
 
@@ -186,10 +188,38 @@ class PortalVoiceTest {
         send("speak", text = "repeat")
         assertFalse(replies.last())
         assertEquals(listOf("Hello"), spoken)
+        assertEquals(listOf(100), levels)
         voice.pause()
         assertTrue(closed)
         assertEquals("ended", states.last())
         assertEquals(1, captures)
+    }
+
+    @Test fun volumeOnlyTouchesTheMatchingVisibleReplyAfterSpeak() = fixture {
+        send("start")
+        send("volume", volume = 5)
+        assertFalse(replies.last())
+        send("stop")
+        send("volume", volume = 10)
+        assertFalse(replies.last())
+        assertTrue(levels.isEmpty())
+        send("speak", text = "Hello", volume = 0)
+        assertTrue(replies.last())
+        send("volume", id = "b".repeat(32), volume = 20)
+        assertFalse(replies.last())
+        send("speak", text = "repeat", volume = 90)
+        assertFalse(replies.last())
+        send("volume", volume = 45)
+        assertTrue(replies.last())
+        current = false
+        send("volume", volume = 70)
+        assertFalse(replies.last())
+        current = true
+        send("cancel")
+        send("volume", volume = 100)
+        assertFalse(replies.last())
+        assertEquals(listOf(0, 45), levels)
+        assertEquals(listOf("Hello"), spoken)
     }
 
     @Test fun deviceAreaUsesFreshSubscriptionForListeningAndTranscript() = fixture(area = true) {
@@ -219,6 +249,7 @@ class PortalVoiceTest {
         assertFalse(events[2].getBoolean("speak"))
         send("speak", text = "never")
         assertTrue(spoken.isEmpty())
+        assertTrue(levels.isEmpty())
         assertFalse(replies.last())
     }
 }

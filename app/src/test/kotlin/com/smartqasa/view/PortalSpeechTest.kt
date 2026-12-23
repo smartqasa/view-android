@@ -30,14 +30,37 @@ class PortalSpeechTest {
         for (approved in listOf(false, true)) {
             val config = JSONObject(request.reply(Product.kiosk, approved)).getJSONObject("bus").getJSONObject("result")
             assertEquals(approved, config.optBoolean("smartqasaPortalVoice"))
+            assertEquals(approved, config.has("smartqasaPortalVoiceVolume"))
+            assertEquals(approved, config.optBoolean("smartqasaPortalVoiceVolume"))
             assertTrue(config.getBoolean("hasAssist"))
         }
     }
 
-    @Test fun onlyFourBoundedPayloadsAndNoPageChosenDeviceOrPipeline() {
-        fun request(s: String) = FrontendAuth.request(
-            """{"type":"externalBus","payload":{"id":8,"type":"smartqasa/portal_voice","payload":$s}}""")
-            as FrontendAuth.Request.Voice
+    private fun request(s: String) = FrontendAuth.request(
+        """{"type":"externalBus","payload":{"id":8,"type":"smartqasa/portal_voice","payload":$s}}""")
+        as FrontendAuth.Request.Voice
+
+    @Test fun volumeAcceptsOnlyIntegerPercentAndTheExactReplyFields() {
+        val speak = """"action":"speak","id":"$token","text":"Hello""""
+        val change = """"action":"volume","id":"$token""""
+        assertEquals(PortalSpeech.Command(token, "speak", "Hello"), request("{$speak}").action)
+        assertNull(request("{$change}").action)
+        for (fields in listOf(speak, change)) {
+            for (value in listOf(0, 1, 50, 100)) {
+                assertEquals(value, request("""{$fields,"volume":$value}""").action?.volume)
+            }
+            for (value in listOf("-1", "101", "2.5", "50.0", "true", "null", "\"43\"", "[]", "{}")) {
+                assertNull(request("""{$fields,"volume":$value}""").action, value)
+            }
+            assertNull(request("""{$fields,"volume":50,"channel":"alarm"}""").action)
+        }
+        assertNull(request("""{$change,"volume":0,"text":"not allowed"}""").action)
+        for (action in listOf("start", "stop", "cancel")) {
+            assertNull(request("""{"action":"$action","id":"$token","volume":42}""").action)
+        }
+    }
+
+    @Test fun onlyBoundedPayloadsAndNoPageChosenDeviceOrPipeline() {
         for (action in listOf("start", "stop", "cancel")) {
             val message = request("""{"action":"$action","id":"$token"}""")
             assertEquals(PortalSpeech.Command(token, action), message.action)

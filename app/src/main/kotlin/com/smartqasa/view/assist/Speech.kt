@@ -19,6 +19,24 @@ import okhttp3.Request
 
 internal class Speech {
     private var playback: MediaPlayer? = null
+    private var prepared = false
+    private var gain: Float? = null
+
+    // Main thread only. Keep changes made during synthesis, download and preparation
+    // until this player is ready. Ordinary Assist uses a separate Speech instance.
+    fun volume(percent: Int): Boolean {
+        if (percent !in 0..100) return false
+        val level = percent / 100f
+        if (prepared) {
+            try {
+                playback?.setVolume(level, level)
+            } catch (_: RuntimeException) {
+                return false
+            }
+        }
+        gain = level
+        return true
+    }
 
     suspend fun record(context: Context, wire: ChannelIO, handler: Int) = withContext(Dispatchers.IO) {
         check(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -55,7 +73,18 @@ internal class Speech {
             }
         }
         session.checkRoute()
-        playback = MediaPlayer().apply {
+        play(bytes, finished)
+    }
+
+    internal fun play(bytes: ByteArray, finished: () -> Unit) {
+        val player = MediaPlayer()
+        playback = player
+        fun finish() {
+            if (playback !== player) return
+            stop()
+            finished()
+        }
+        player.apply {
             setDataSource(object : MediaDataSource() {
                 override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
                     if (position < 0 || position >= bytes.size) return -1
@@ -66,15 +95,27 @@ internal class Speech {
                 override fun getSize() = bytes.size.toLong()
                 override fun close() = Unit
             })
-            setOnPreparedListener { it.start() }
-            setOnCompletionListener { stop(); finished() }
-            setOnErrorListener { _, _, _ -> stop(); finished(); true }
+            setOnPreparedListener {
+                if (playback !== player) return@setOnPreparedListener
+                try {
+                    gain?.let { level -> player.setVolume(level, level) }
+                    prepared = true
+                    player.start()
+                } catch (_: RuntimeException) {
+                    finish()
+                }
+            }
+            setOnCompletionListener { finish() }
+            setOnErrorListener { _, _, _ -> finish(); true }
             prepareAsync()
         }
     }
 
     fun stop() {
-        playback?.release()
+        val player = playback
         playback = null
+        prepared = false
+        gain = null
+        player?.release()
     }
 }

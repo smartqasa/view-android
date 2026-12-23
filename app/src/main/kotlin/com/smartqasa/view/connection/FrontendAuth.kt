@@ -88,7 +88,10 @@ object FrontendAuth {
                     .put("hasSettingsScreen", true).put("smartqasaView", true)
                     .put("smartqasaViewKiosk", com.smartqasa.view.Product.kiosk)
                     .apply {
-                        if (voiceApproved) put("smartqasaPortalVoice", true)
+                        if (voiceApproved) {
+                            put("smartqasaPortalVoice", true)
+                            put("smartqasaPortalVoiceVolume", true)
+                        }
                         if (com.smartqasa.view.Product.kiosk) {
                             put("smartqasaDashMotion", true)
                             put("smartqasaDashBrightness", routeApproved)

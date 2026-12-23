@@ -88,7 +88,12 @@ internal class PortalVoice(
 
         fun handle(action: PortalSpeech.Command) = when (action.action) {
             "stop" -> stop?.invoke() != null
-            "speak" -> action.text?.let { answer?.complete(it) } == true
+            "speak" -> {
+                val pending = answer
+                pending != null && !pending.isCompleted && action.text != null &&
+                    audio.volume(action.volume ?: 100) && pending.complete(action.text)
+            }
+            "volume" -> answer?.isCompleted == true && action.volume != null && audio.volume(action.volume)
             else -> false
         }
 
@@ -194,6 +199,7 @@ internal interface PortalAudio {
     suspend fun listen(session: Session, pipeline: String?, verify: suspend () -> Unit,
         listening: ((() -> Unit)?) -> Unit): PortalSpeech.Transcript
     suspend fun speak(session: Session, pipeline: String?, text: String, verify: suspend () -> Unit)
+    fun volume(percent: Int): Boolean
     fun stop()
 }
 
@@ -215,5 +221,6 @@ private class DeviceAudio(private val activity: AppCompatActivity) : PortalAudio
         done.await()
     }
 
+    override fun volume(percent: Int) = speech.volume(percent)
     override fun stop() = speech.stop()
 }

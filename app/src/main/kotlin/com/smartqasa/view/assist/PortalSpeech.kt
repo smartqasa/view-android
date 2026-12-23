@@ -13,7 +13,7 @@ internal object PortalSpeech {
     const val TYPE = "smartqasa/portal_voice"
     private val token = Regex("[a-f0-9]{32}")
 
-    data class Command(val id: String, val action: String, val text: String? = null)
+    data class Command(val id: String, val action: String, val text: String? = null, val volume: Int? = null)
     data class Transcript(val text: String, val pipeline: String?)
 
     fun parse(message: JSONObject): Command? {
@@ -21,12 +21,19 @@ internal object PortalSpeech {
         val payload = message.optJSONObject("payload") ?: return null
         val id = payload.opt("id") as? String ?: return null
         if (!token.matches(id)) return null
+        val volume = if (payload.has("volume")) {
+            (payload.opt("volume") as? Int)?.takeIf { it in 0..100 } ?: return null
+        } else null
         return when (val action = payload.opt("action") as? String) {
             "start", "stop", "cancel" -> Command(id, action).takeIf { payload.length() == 2 }
             "speak" -> {
                 val text = payload.opt("text") as? String ?: return null
-                Command(id, action, text).takeIf { payload.length() == 3 && text.length <= 1000 && text.isNotBlank() }
+                val fields = if (volume == null) 3 else 4
+                Command(id, action, text, volume).takeIf {
+                    payload.length() == fields && text.length <= 1000 && text.isNotBlank()
+                }
             }
+            "volume" -> Command(id, action, volume = volume).takeIf { volume != null && payload.length() == 3 }
             else -> null
         }
     }
