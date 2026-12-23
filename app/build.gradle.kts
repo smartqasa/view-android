@@ -24,14 +24,14 @@ android {
         }
         create("personal") {
             dimension = "product"
-            versionCode = 32
-            versionName = "0.1.0-internal.14"
+            versionCode = 33
+            versionName = "0.1.0-internal.15"
         }
         create("kiosk") {
             dimension = "product"
             applicationId = "com.smartqasa.view.kiosk"
-            versionCode = 9
-            versionName = "0.1.0-internal.9"
+            versionCode = 10
+            versionName = "0.1.0-internal.10"
         }
     }
     sourceSets {
