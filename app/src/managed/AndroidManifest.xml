@@ -49,9 +49,11 @@
                 <action android:name="android.app.action.PROFILE_PROVISIONING_COMPLETE" />
             </intent-filter>
         </receiver>
-        <!-- Only Android's managed provisioning flow can ask View to select a mode or finish setup. -->
+        <!-- Android 10/11 choose their built-in fully managed flow when these two
+             callbacks are absent. Android 12+ supplies the allowed modes to View. -->
         <activity
             android:name=".provisioning.ProvisioningActivity"
+            android:enabled="@bool/provisioning_mode_callbacks"
             android:exported="true"
             android:permission="android.permission.BIND_DEVICE_ADMIN"
             android:excludeFromRecents="true"

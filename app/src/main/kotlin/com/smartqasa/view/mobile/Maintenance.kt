@@ -4,6 +4,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.kiosk.Sound
 import org.json.JSONObject
@@ -12,6 +13,7 @@ internal class ManagedDevice(private val context: Context) {
     private val manager = context.getSystemService(DevicePolicyManager::class.java)
     private val admin = ComponentName(context, "com.smartqasa.view.mobile.ViewAdmin")
     fun isOwner() = com.smartqasa.view.Product.managed && manager != null && manager.isDeviceOwnerApp(context.packageName) && manager.isAdminActive(admin)
+    fun canUpdateView() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isOwner()
     fun canReboot() = isOwner()
     fun requestReboot(): Outcome {
         if (!canReboot()) return Outcome.UNSUPPORTED

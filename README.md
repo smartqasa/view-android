@@ -100,7 +100,7 @@ In Home Assistant open **View apps**, select the tablet, paste the direct HTTPS 
 
 ### Update managed tablets
 
-In View Managed on an enrolled Android 12+ tablet, open **View settings → Settings → Software updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or schedule overnight updates. New enrolled tablets start with automatic updates selected on Stable. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
+In View Managed on an enrolled Android 10+ tablet, open **View settings → Settings → Software updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or schedule overnight updates. New enrolled tablets start with automatic updates selected on Stable. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.
 
 Local commands and alerts can work without internet or Link. Away from home View uses only an approved HTTPS route for these features, or pauses them. You can start with HTTPS and [add an internal URL](#find-a-registered-homes-local-address), or approve a Link during setup. An HTTPS failure never causes a switch to HTTP. GitHub release checks and downloads still need internet.
 

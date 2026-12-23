@@ -1,0 +1,3 @@
+<resources>
+    <bool name="provisioning_mode_callbacks">false</bool>
+</resources>

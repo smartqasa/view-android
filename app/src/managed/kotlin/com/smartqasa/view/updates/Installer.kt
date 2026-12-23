@@ -18,14 +18,22 @@ internal fun matchesInstalled(release: Release, packageName: String?, version: S
         code > BuildConfig.VERSION_CODE && version == release.name &&
         installedSigner != null && installedSigner.isNotEmpty() && installedSigner.contentEquals(candidateSigner)
 
-@RequiresApi(Build.VERSION_CODES.S)
+@Suppress("DEPRECATION")
+@RequiresApi(Build.VERSION_CODES.Q)
+internal fun PackageManager.updateArchive(file: File): PackageInfo {
+    // Android 10 only collects archive certificates when GET_SIGNATURES is set.
+    // Always compare the current signer from SigningInfo, never the legacy history.
+    val collect = if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) PackageManager.GET_SIGNATURES else 0
+    return requireNotNull(getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES or collect))
+}
+
+@RequiresApi(Build.VERSION_CODES.Q)
 internal class Installer(private val app: Context, private val log: UpdateLog) {
     @Suppress("DEPRECATION")
     private fun verify(release: Release, file: File) {
         val packages = app.packageManager
-        val flags = PackageManager.GET_SIGNING_CERTIFICATES
-        val installed = packages.getPackageInfo(app.packageName, flags)
-        val apk = requireNotNull(packages.getPackageArchiveInfo(file.absolutePath, flags))
+        val installed = packages.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        val apk = packages.updateArchive(file)
         fun PackageInfo.signer() = signingInfo?.apkContentsSigners?.singleOrNull()?.toByteArray()
         require(matchesInstalled(release, apk.packageName, apk.versionName, apk.longVersionCode,
             installed.signer(), apk.signer()))
@@ -37,7 +45,9 @@ internal class Installer(private val app: Context, private val log: UpdateLog) {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(app.packageName)
             setSize(release.bytes)
-            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            // Android 10 and 11 use Device Owner authority directly.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = installer.createSession(params)
         try {
@@ -48,8 +58,9 @@ internal class Installer(private val app: Context, private val log: UpdateLog) {
                 }
                 // The system fills the result extras. Pin the receiver and the session before commit.
                 val result = Intent(app, InstallResult::class.java).setAction(InstallResult.action(id))
+                val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 val callback = PendingIntent.getBroadcast(app, id, result,
-                    PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    mutable or PendingIntent.FLAG_UPDATE_CURRENT)
                 check(authorized())
                 log.commit(id, release)
                 session.commit(callback.intentSender)

@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.*
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [37])
+@Config(sdk = [29, 30, 31, 37])
 class UpdatesTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val kiosk = Configuration(checkNotNull(Dashboard.forSetup("https://example.org")),
@@ -189,7 +189,7 @@ class UpdatesTest {
         assertEquals(Outcome.DENIED, Updates.request(app, kiosk, Trigger.INSTALL, true))
     }
 
-    @Test @Config(sdk = [31, 37])
+    @Test
     fun rapidAutomaticUpdatesChangesReportTheLastSettingAndScheduleOnlyWhenEnabled() {
         owner()
         val store = SettingsStore(app)
@@ -218,7 +218,7 @@ class UpdatesTest {
         }
     }
 
-    @Test @Config(sdk = [31, 37])
+    @Test
     fun channelSelectionPersistsWithoutChangingTheAutomaticSchedule() {
         owner()
         val store = SettingsStore(app)

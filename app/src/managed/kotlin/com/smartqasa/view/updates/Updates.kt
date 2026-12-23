@@ -43,7 +43,7 @@ internal object Updates {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val busy = AtomicBoolean()
     fun supported(context: Context, config: Configuration) =
-        Build.VERSION.SDK_INT >= 31 && config.display.kiosk && ManagedDevice(context).isOwner()
+        config.display.kiosk && ManagedDevice(context).canUpdateView()
 
     fun schedule(context: Context, config: Configuration) {
         val scheduler = context.getSystemService(JobScheduler::class.java)
@@ -88,7 +88,7 @@ internal object Updates {
 
     suspend fun run(app: Context, saved: Configuration, trigger: Trigger, remote: Boolean = false,
         source: ReleaseSource = GitHub) {
-        if (Build.VERSION.SDK_INT < 31 || !supported(app, saved) || !busy.compareAndSet(false, true)) return
+        if (!supported(app, saved) || !busy.compareAndSet(false, true)) return
         try {
             perform(app, saved, trigger, remote, source)
         } finally {
@@ -98,7 +98,7 @@ internal object Updates {
 
     private suspend fun perform(app: Context, saved: Configuration, trigger: Trigger, remote: Boolean,
         source: ReleaseSource) {
-        if (Build.VERSION.SDK_INT < 31) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val log = UpdateLog(app, saved.beta)
         val work = currentCoroutineContext()
         val temp = File(app.cacheDir, "view-upgrade.apk")

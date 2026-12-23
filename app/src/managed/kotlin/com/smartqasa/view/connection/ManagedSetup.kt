@@ -21,7 +21,8 @@ internal fun reviewManagedAccess(activity: AppCompatActivity, draft: SetupState,
     val supported = Updates.supported(activity, home)
     val possible = ManagedGrant.entries.filterTo(mutableSetOf()) {
         when (it) {
-            ManagedGrant.UPDATES, ManagedGrant.REBOOT, ManagedGrant.APPS -> supported
+            ManagedGrant.UPDATES, ManagedGrant.REBOOT -> supported
+            ManagedGrant.APPS -> supported && com.smartqasa.view.apps.owner(activity)
             ManagedGrant.PROTECTION -> Build.VERSION.SDK_INT >= 28 && home.reports
             ManagedGrant.CAPTURE -> home.reports
             else -> true
@@ -53,7 +54,8 @@ internal fun reviewManagedAccess(activity: AppCompatActivity, draft: SetupState,
             if (home.reports) R.string.review_protection else R.string.remote_protection_status)
     if (supported) {
         access.choice(ManagedGrant.REBOOT, R.id.remoteReboot, R.string.remote_reboot, R.string.review_reboot)
-        access.choice(ManagedGrant.APPS, R.id.remoteApps, R.string.apk_remote, R.string.review_apps)
+        if (ManagedGrant.APPS in possible)
+            access.choice(ManagedGrant.APPS, R.id.remoteApps, R.string.apk_remote, R.string.review_apps)
         access.choice(ManagedGrant.UPDATES, R.id.remoteUpdates, R.string.update_remote, R.string.review_updates)
         page.initialOvernight(activity, draft)
     }

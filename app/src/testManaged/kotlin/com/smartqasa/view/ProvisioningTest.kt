@@ -42,16 +42,24 @@ class ProvisioningTest {
     }
 
     @Suppress("DEPRECATION")
-    @Test fun onlySystemSetupCanLaunchTheCallbacksOrActivateTheReceiver() {
+    @Config(sdk = [29, 30, 31, 37])
+    @Test fun onlyAdvertiseModeSelectionWhenAndroidSuppliesTheAllowedModes() {
         val pm = app.packageManager
         for (action in listOf(choose, finish)) {
-            val result = checkNotNull(pm.resolveActivity(Intent(action).setPackage(app.packageName),
-                PackageManager.MATCH_DEFAULT_ONLY)).activityInfo
+            val resolved = pm.resolveActivity(Intent(action).setPackage(app.packageName),
+                PackageManager.MATCH_DEFAULT_ONLY)
+            if (android.os.Build.VERSION.SDK_INT < 31) {
+                // Android 10/11 choose the built-in fully managed flow when these are absent.
+                assertNull(resolved, action)
+                continue
+            }
+            val result = checkNotNull(resolved).activityInfo
             assertEquals(ProvisioningActivity::class.java.name, result.name)
             assertTrue(result.exported)
             assertEquals(Manifest.permission.BIND_DEVICE_ADMIN, result.permission)
         }
         val info = pm.getReceiverInfo(admin, PackageManager.GET_META_DATA)
+        assertTrue(info.enabled && info.exported)
         assertEquals(Manifest.permission.BIND_DEVICE_ADMIN, info.permission)
         assertEquals(R.xml.device_admin, info.metaData.getInt("android.app.device_admin"))
     }

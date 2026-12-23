@@ -4,7 +4,7 @@ Use this installer workflow only with the **View Managed** APK on authorized ded
 
 ## Before you start
 
-- Use a **new, unconfigured Android 12 or newer test tablet** with a working camera, internet access and an Android setup wizard that supports enterprise QR enrollment. Check the manufacturer's enrollment and recovery procedures.
+- Use a **new, unconfigured Android 10 or newer test tablet** with a working camera, internet access and an Android setup wizard that supports enterprise QR enrollment. Check the manufacturer's enrollment and recovery procedures.
 - Plan for independent administrator recovery. Removing management can require erasing the tablet. Keep another launcher installed. Verify backups, account recovery and factory reset protection with the owner.
 - If another product already manages the tablet, stop. Android allows one device owner. View has no ownership-transfer flow. Arrange an authorized migration with the existing administrator. Never reset an in-use tablet to try this guide.
 - Use a trusted, standalone, release-signed View APK. Protect its signing key outside this repository and retain it for updates. Verify the signing certificate against your release records. The generator checks signature validity and package format. It cannot determine which signing identity your organization trusts.
@@ -32,14 +32,14 @@ Open the matching **View-Enrollment-…html** in `provisioning/build/qr/` and pr
 
 1. At the initial Android welcome screen, [tap the same spot six times](https://developers.google.com/android/management/provision-device#qr_code_method). Scan the verified card. Connect to Wi-Fi when prompted.
 2. Check the management disclosures and app identity. Continue only if View is the expected administrator for this dedicated device. Android downloads, checks and installs View. Follow the setup prompts. Stop if you see a different app, checksum error or unexpected reset request.
-3. Open **View Managed** and connect to Home Assistant normally. Assign a recognizable device name. Review [the five selected permissions](tablets.md#managed-tablet-permissions) for this home and clear any you do not want.
+3. Open **View Managed** and connect to Home Assistant normally. Assign a recognizable device name. Review [the selected permissions](tablets.md#managed-tablet-permissions) for this home and clear any you do not want.
 4. Swipe left from the right edge and choose **Settings → Kiosk protection**. Under **Device management**, verify **Device owner** reads **View Managed**. The row appears only when Android reports both active administration and device ownership. A missing row means View Managed cannot issue owner-only commands.
 5. Check **Remote administration** for separate **Remote maintenance** and **Reboot Android** permissions. Reboot requires an active Device Owner and an approved connection. Verify the tablet actually restarted after a request. Check [managed updates](updates.md) separately.
 6. Test [offline recovery](tablets.md#return-to-the-normal-launcher-offline) before enabling Kiosk protection. **Start on boot** and **Restart recovery** both start on during first setup. Change them independently under **Kiosk protection**. Choose the Home app separately. View's callbacks never switch launchers, lock down the tablet, grant sensor access or enable remote commands.
 
 ## What Android verifies
 
-The protected `ViewAdmin` receiver and setup activity use `android.permission.BIND_DEVICE_ADMIN`. On Android 12+, [Android's provisioning flow](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#ACTION_GET_PROVISIONING_MODE) supplies allowed modes. View chooses fully managed only when offered. Missing, malformed or profile-only choices are rejected. View reports compliance only when Android confirms that its own administrator is active and View owns the device. It ignores account details, permissions and policies in QR extras.
+Use the same enrollment QR for Android 10 and newer. On Android 10 and 11, the system handles fully managed enrollment through View’s protected `ViewAdmin` receiver. The mode selection and compliance activity is enabled only on Android 12 or later. Both components require `android.permission.BIND_DEVICE_ADMIN`. On Android 12+, [Android's provisioning flow](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#ACTION_GET_PROVISIONING_MODE) supplies allowed modes. View chooses fully managed only when offered. Missing, malformed or profile-only choices are rejected. View reports compliance only when Android confirms that its own administrator is active and View owns the device. It ignores account details, permissions and policies in QR extras.
 
 ## Isolated development checks
 

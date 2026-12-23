@@ -148,7 +148,7 @@ internal class Onboarding(
             Step.DASHBOARD -> page(R.string.dashboard_only).apply {
                 copy(text(R.string.dashboard_only_info))
                 if (draft.saved == null && store.unconfigured && Product.managed && kiosk &&
-                    Build.VERSION.SDK_INT >= 31 && ManagedDevice(activity).isOwner())
+                    ManagedDevice(activity).canUpdateView())
                     initialOvernight(activity, draft)
                 action(R.id.next, R.string.open_dashboard, true) {
                     draft.reports = false
@@ -197,7 +197,7 @@ internal class Onboarding(
                     reviewManagedAccess(activity, draft, result, routes, ::finishSetup)
                 } else if (draft.dashboardOnly && !result.registered && draft.saved == null &&
                     store.firstSetup(result) && Product.managed && result.display.kiosk &&
-                    Build.VERSION.SDK_INT >= 31 && ManagedDevice(activity).isOwner()) {
+                    ManagedDevice(activity).canUpdateView()) {
                     finishSetup(result.copy(overnight = draft.automaticUpdates))
                 } else if (draft.saved == null && store.firstSetup(result) && result.registered &&
                     draft.managedChoices != null) {

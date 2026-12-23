@@ -113,7 +113,29 @@ class ManagedDefaultsTest {
         assertFalse(status.has("finder") || status.has("reboot"))
     }
 
-    @Test fun dashboardOnlySetupOffersLocalUpdatesWithoutAnyHomeControls() {
+    @Test @Config(sdk = [29, 30])
+    fun earlierDeviceOwnersCanUpdateViewWithoutOfferingThirdPartyAppManagement() {
+        val tablet = review(localHome, "Lab")
+        for (id in (grantIds - R.id.remoteApps) + listOf(R.id.setupOvernight, R.id.localAccess)) {
+            val choice = tablet.findViewById<CheckBox>(id)
+            assertTrue(choice.isEnabled && choice.isChecked, tablet.resources.getResourceEntryName(id))
+        }
+        assertNull(tablet.findViewById<View>(R.id.remoteApps))
+        tablet.findViewById<View>(R.id.next).performClick()
+        val saved = assertNotNull(store.read())
+        assertTrue(saved.remoteUpdates && saved.overnight && saved.localAccess && saved.remoteReboot)
+        assertFalse(saved.manageApps || saved.localApps || saved.beta)
+        assertTrue(saved.pending.isEmpty())
+        assertTrue(DevicePermissions.read(app, saved, true, false).reboot)
+        assertFalse(DevicePermissions.read(app, saved, false, true).reboot)
+        assertFalse(DevicePermissions.read(app, saved.copy(remoteReboot = false), true, false).reboot)
+        val status = Status.read(app, saved, "Dashboard").fields()
+        assertTrue(status.getBoolean("view_remote_updates") && status.getBoolean("view_overnight"))
+        assertTrue(app.getSharedPreferences("tablet", 0).startOnBoot)
+    }
+
+    @Test @Config(sdk = [29, 30, 31, 37])
+    fun dashboardOnlySetupOffersLocalUpdatesWithoutAnyHomeControls() {
         provision()
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         val tablet = Robolectric.buildActivity(MainActivity::class.java).setup().get()

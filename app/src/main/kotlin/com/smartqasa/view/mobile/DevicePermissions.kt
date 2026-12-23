@@ -18,7 +18,8 @@ internal data class DevicePermissions(val finder: Boolean = false, val reboot: B
 
     companion object {
         fun canReboot(context: Context, home: Configuration) = home.deliveryEnabled && home.display.kiosk &&
-            home.reports && home.remoteReboot && Build.VERSION.SDK_INT >= 31 && ManagedDevice(context).canReboot()
+            home.reports && home.remoteReboot && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            ManagedDevice(context).canReboot()
 
         fun read(context: Context, home: Configuration, foreground: Boolean, service: Boolean): DevicePermissions {
             if (!home.deliveryEnabled) return DevicePermissions()
