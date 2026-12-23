@@ -13,7 +13,9 @@ The assistant list is loaded when you open **Preferred assistant**. If the serve
 
 ## Start a conversation
 
-In a compatible SmartQasa Portal, tap the dock microphone once and speak when you see **Listening**. Android asks for microphone access the first time. Tap to stop or let speech detection finish. The selected Home Assistant pipeline transcribes your words. Portal handles the request and can ask View to speak the answer when **Spoken replies** is on. Each follow-up needs a fresh tap. Leaving the page or locking the screen ends the voice session.
+In a compatible SmartQasa Portal, tap the dock microphone once and speak when you see **Listening**. Android asks for microphone access the first time. Tap to stop or let speech detection finish. The selected Home Assistant pipeline transcribes your words. Portal handles the request and can ask View to speak the answer when **Spoken replies** is on.
+
+When Portal supports follow-ups, wait for **Listening** to return after the answer. You have eight seconds to begin speaking. View waits for spoken answers to finish before opening the microphone again. Silence ends the conversation quietly. If Home Assistant detects speech within the window, you have up to 15 seconds total for that follow-up. One tap allows up to five follow-ups within three minutes. Close the voice window, leave Portal or lock the screen to end the conversation at any time.
 
 Use the speaker in the Portal voice window to adjust or mute spoken answers on this device. The slider changes only the reply being played and future Portal answers. Android media volume, ordinary Assist, timers and room speakers keep their own levels.
 

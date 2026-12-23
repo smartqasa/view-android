@@ -43,8 +43,8 @@ def check(page):
         page.goto(URL)
         page.evaluate(FIXTURE)
 
-    def proof(start=True):
-        return page.evaluate("([id,start]) => window.__viewPortalVoiceCheck(id,start)", [TOKEN, start])
+    def proof(start=True, follow_up=False):
+        return page.evaluate("args => window.__viewPortalVoiceCheck(...args)", [TOKEN, start, follow_up])
 
     def reply(state, token=TOKEN):
         page.evaluate("""detail => window.externalAppV2.onmessage({
@@ -73,14 +73,30 @@ def check(page):
         assert not proof(False)
     assert page.evaluate("events.map(e => e.state)") == ["listening", "ended"] * 2
 
+    load()
+    tap()
+    assert not proof(follow_up=True)
+    page.evaluate("fixture.config.smartqasaPortalVoiceFollowUp = true")
+    assert not proof(follow_up=True)
+    tap()
+    assert proof(follow_up=True)
+    states = ["listening", "processing", "transcript", "follow_up", "listening", "speech", "ended"]
+    for state in states:
+        assert proof(False)
+        reply(state)
+    assert page.evaluate("events.map(e => e.state)") == states
+    assert not proof(False)
+
     for change in (
         "host.hass.user = null",
         "host.hass.connection.connected = false",
         "host.hass.connected = false",
         "panel.hass.user = {id:'someone else'}",
         "panel.hass.connection = {connected:true}",
+        "panel.hass.connection = host.hass.connection = {connected:true}",
         "panel.remove()",
         "config.smartqasaPortalVoice = false",
+        "config.smartqasaPortalVoiceFollowUp = false",
         "state.active = true",
         "delete state.active",
         "state.connected = false",
@@ -89,8 +105,9 @@ def check(page):
         "Object.defineProperty(document, 'visibilityState', {value:'hidden'})",
     ):
         load()
+        page.evaluate("fixture.config.smartqasaPortalVoiceFollowUp = true")
         tap()
-        assert proof()
+        assert proof(follow_up=True)
         page.evaluate("() => {const {host,panel,state,config} = fixture; " + change + "}")
         assert not proof(False), change
         reply("transcript")

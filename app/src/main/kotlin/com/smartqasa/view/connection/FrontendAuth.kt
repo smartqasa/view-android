@@ -91,6 +91,7 @@ object FrontendAuth {
                         if (voiceApproved) {
                             put("smartqasaPortalVoice", true)
                             put("smartqasaPortalVoiceVolume", true)
+                            put("smartqasaPortalVoiceFollowUp", true)
                         }
                         if (com.smartqasa.view.Product.kiosk) {
                             put("smartqasaDashMotion", true)

@@ -1,5 +1,6 @@
 package com.smartqasa.view.assist
 
+import android.os.SystemClock
 import com.smartqasa.view.connection.ChannelIO
 import com.smartqasa.view.core.Dashboard
 import kotlinx.coroutines.Job
@@ -13,7 +14,11 @@ internal object PortalSpeech {
     const val TYPE = "smartqasa/portal_voice"
     private val token = Regex("[a-f0-9]{32}")
 
-    data class Command(val id: String, val action: String, val text: String? = null, val volume: Int? = null)
+    private const val START_WINDOW_MS = 8_000L
+    private const val CAPTURE_LIMIT_MS = 15_000L
+    class NoSpeech : Exception()
+    data class Command(val id: String, val action: String, val text: String? = null,
+        val volume: Int? = null, val followUp: Boolean = false)
     data class Transcript(val text: String, val pipeline: String?)
 
     fun parse(message: JSONObject): Command? {
@@ -25,8 +30,17 @@ internal object PortalSpeech {
             (payload.opt("volume") as? Int)?.takeIf { it in 0..100 } ?: return null
         } else null
         return when (val action = payload.opt("action") as? String) {
-            "start", "stop", "cancel" -> Command(id, action).takeIf { payload.length() == 2 }
-            "speak" -> {
+            "start" -> when {
+                payload.length() == 2 -> Command(id, action)
+                payload.length() == 3 && payload.opt("followUp") == true -> Command(id, action, followUp = true)
+                else -> null
+            }
+            "stop", "cancel" -> Command(id, action).takeIf { payload.length() == 2 }
+            "speak", "follow_up" -> {
+                if (action == "follow_up") {
+                    if (payload.length() == 2) return Command(id, action)
+                    if (volume == null) return null
+                }
                 val text = payload.opt("text") as? String ?: return null
                 val fields = if (volume == null) 3 else 4
                 Command(id, action, text, volume).takeIf {
@@ -43,25 +57,34 @@ internal object PortalSpeech {
             .put("start_stage", name).put("end_stage", name)
             .put("pipeline", pipeline).put("input", input)
 
-    private suspend fun ChannelIO.nextEvent(): JSONObject {
+    private suspend fun ChannelIO.nextEvent(followUp: Boolean = false): JSONObject {
         while (true) {
             val packet = read()
             if (packet.opt("id") != 2) continue
             when (packet.opt("type")) {
                 "result" -> check(packet.opt("success") == true)
-                "event" -> return packet.getJSONObject("event").also { check(it.opt("type") != "error") }
+                "event" -> return packet.getJSONObject("event").also {
+                    if (it.opt("type") == "error") {
+                        if (followUp && it.optJSONObject("data")?.opt("code") == "stt-no-text-recognized")
+                            throw NoSpeech()
+                        error("Pipeline failed")
+                    }
+                }
             }
         }
     }
 
     suspend fun recognize(
         wire: ChannelIO, preferred: String?, verify: suspend () -> Unit,
-        listening: ((() -> Unit)?) -> Unit, capture: suspend (Int) -> Unit,
+        listening: ((() -> Unit)?) -> Unit, followUp: Boolean = false, speech: () -> Unit = {},
+        capture: suspend (Int) -> Unit,
     ): Transcript = coroutineScope {
         wire.send(stage("stt", preferred, JSONObject().put("sample_rate", 16_000)))
         var pipeline = preferred
         var handler: Int? = null
         var started = false
+        var openedAt = 0L
+        var heardSpeech = false
         var mic: Job? = null
         var timer: Job? = null
         var words: String? = null
@@ -74,7 +97,7 @@ internal object PortalSpeech {
             if (eof) wire.binary(Pipeline.audio(checkNotNull(handler)))
         }
         while (true) {
-            val event = wire.nextEvent()
+            val event = wire.nextEvent(followUp && started)
             val data = event.optJSONObject("data")
             when (event.getString("type")) {
                 "run-start" -> {
@@ -91,20 +114,36 @@ internal object PortalSpeech {
                     started = true
                     val channel = checkNotNull(handler)
                     verify()
+                    openedAt = SystemClock.elapsedRealtime()
                     mic = launch { capture(channel) }
-                    timer = launch { delay(30_000); finish(true) }
+                    // One deadline from listening. Further VAD or audio events never restart it.
+                    timer = launch {
+                        if (followUp) {
+                            delay(START_WINDOW_MS)
+                            if (!heardSpeech) throw NoSpeech()
+                            delay(CAPTURE_LIMIT_MS - (SystemClock.elapsedRealtime() - openedAt))
+                        } else delay(30_000)
+                        finish(true)
+                    }
                     listening { finish(true) }
+                }
+                "stt-vad-start" -> if (followUp && mic != null && !heardSpeech &&
+                    SystemClock.elapsedRealtime() - openedAt < START_WINDOW_MS) {
+                    heardSpeech = true
+                    speech()
                 }
                 "stt-vad-end" -> finish(true)
                 "stt-end" -> {
                     check(started && words == null)
                     finish(false)
                     words = (data?.optJSONObject("stt_output")?.opt("text") as? String)?.trim()
+                    if (followUp && words.isNullOrBlank()) throw NoSpeech()
                     check(!words.isNullOrBlank() && words.length <= 4_000)
                 }
                 "run-end" -> break
             }
         }
+        if (followUp && started && words == null) throw NoSpeech()
         Transcript(checkNotNull(words), pipeline)
     }
 

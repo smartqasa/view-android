@@ -24,24 +24,29 @@
             node.hasAttribute("data-portal-voice-start") && !node.disabled)) return;
         const panel = path.find(node => node.localName === "smartqasa-dash");
         const user = context(panel);
-        if (user) tap = {user, panel, url: location.href, time: performance.now()};
+        if (user) tap = {user, panel, connection: panel.hass.connection,
+            url: location.href, time: performance.now()};
     }, true);
     const reset = () => { tap = turn = undefined; };
     addEventListener("pagehide", reset);
     // A transient Android mic prompt can hide this document before recording starts.
     // The Activity closes the turn on actual backgrounding. Never reuse an unspent tap.
     addEventListener("visibilitychange", () => { if (document.hidden) tap = undefined; });
-    const current = id => Boolean(turn && turn.id === id &&
-        turn.url === location.href && turn.user === context(turn.panel));
+    const valid = proof => proof.url === location.href && proof.user === context(proof.panel) &&
+        proof.connection === proof.panel.hass.connection &&
+        (!proof.followUp || document.querySelector("home-assistant")?.hass?.auth?.external
+            ?.config?.smartqasaPortalVoiceFollowUp === true);
+    const current = id => Boolean(turn && turn.id === id && valid(turn));
 
     // No microphone or other native methods are exposed to the page.
-    Object.defineProperty(window, "__viewPortalVoiceCheck", {value: (id, start) => {
+    Object.defineProperty(window, "__viewPortalVoiceCheck", {value: (id, start, followUp) => {
         if (!start) return current(id);
         const proof = tap;
         tap = undefined;
-        if (!proof || performance.now() - proof.time > 1200 || proof.url !== location.href ||
-            proof.user !== context(proof.panel)) return false;
-        turn = {id, user: proof.user, panel: proof.panel, url: proof.url};
+        if (!proof || performance.now() - proof.time > 1200) return false;
+        proof.followUp = followUp === true;
+        if (!valid(proof)) return false;
+        turn = {id, ...proof};
         return true;
     }});
     return detail => {

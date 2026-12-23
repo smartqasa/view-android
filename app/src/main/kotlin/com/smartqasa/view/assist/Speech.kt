@@ -61,7 +61,7 @@ internal class Speech {
         }
     }
 
-    suspend fun play(session: Session, url: String, finished: () -> Unit) {
+    suspend fun play(session: Session, url: String, finished: (Boolean) -> Unit) {
         val bytes = withContext(Dispatchers.IO) {
             session.checkRoute()
             val request = Request.Builder().url(url).build()
@@ -76,13 +76,13 @@ internal class Speech {
         play(bytes, finished)
     }
 
-    internal fun play(bytes: ByteArray, finished: () -> Unit) {
+    internal fun play(bytes: ByteArray, finished: (Boolean) -> Unit) {
         val player = MediaPlayer()
         playback = player
-        fun finish() {
+        fun finish(completed: Boolean) {
             if (playback !== player) return
             stop()
-            finished()
+            finished(completed)
         }
         player.apply {
             setDataSource(object : MediaDataSource() {
@@ -102,11 +102,11 @@ internal class Speech {
                     prepared = true
                     player.start()
                 } catch (_: RuntimeException) {
-                    finish()
+                    finish(false)
                 }
             }
-            setOnCompletionListener { finish() }
-            setOnErrorListener { _, _, _ -> finish(); true }
+            setOnCompletionListener { finish(true) }
+            setOnErrorListener { _, _, _ -> finish(false); true }
             prepareAsync()
         }
     }

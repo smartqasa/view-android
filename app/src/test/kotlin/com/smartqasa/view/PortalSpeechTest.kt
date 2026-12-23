@@ -1,15 +1,22 @@
 package com.smartqasa.view
 
+import android.os.Looper
 import com.smartqasa.view.assist.PortalSpeech
 import com.smartqasa.view.connection.ChannelIO
 import com.smartqasa.view.connection.FrontendAuth
 import com.smartqasa.view.core.Dashboard
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -32,6 +39,8 @@ class PortalSpeechTest {
             assertEquals(approved, config.optBoolean("smartqasaPortalVoice"))
             assertEquals(approved, config.has("smartqasaPortalVoiceVolume"))
             assertEquals(approved, config.optBoolean("smartqasaPortalVoiceVolume"))
+            assertEquals(approved, config.has("smartqasaPortalVoiceFollowUp"))
+            assertEquals(approved, config.optBoolean("smartqasaPortalVoiceFollowUp"))
             assertTrue(config.getBoolean("hasAssist"))
         }
     }
@@ -39,6 +48,23 @@ class PortalSpeechTest {
     private fun request(s: String) = FrontendAuth.request(
         """{"type":"externalBus","payload":{"id":8,"type":"smartqasa/portal_voice","payload":$s}}""")
         as FrontendAuth.Request.Voice
+
+    @Test fun onlyExplicitConversationStartAndOneExactSilentOrSpokenFollowUp() {
+        val start = """"action":"start","id":"$token""""
+        val reply = """"action":"follow_up","id":"$token""""
+        assertEquals(PortalSpeech.Command(token, "start", followUp = true),
+            request("""{$start,"followUp":true}""").action)
+        assertEquals(PortalSpeech.Command(token, "follow_up"), request("{$reply}").action)
+        assertEquals(PortalSpeech.Command(token, "follow_up", "Yes", 67),
+            request("""{$reply,"text":"Yes","volume":67}""").action)
+        for (value in listOf("false", "null", "1", "\"true\"", "true,\"duration\":45")) {
+            assertNull(request("""{$start,"followUp":$value}""").action)
+        }
+        for (extra in listOf(""""text":"Hello"""", """"volume":100""", """"text":"", "volume":50""",
+            """"text":"Hello","volume":1.5""", """"followUp":true""", """"deviceId":"fake"""")) {
+            assertNull(request("""{$reply,$extra}""").action)
+        }
+    }
 
     @Test fun volumeAcceptsOnlyIntegerPercentAndTheExactReplyFields() {
         val speak = """"action":"speak","id":"$token","text":"Hello""""
@@ -104,6 +130,75 @@ class PortalSpeechTest {
     private val started = event("run-start", """{"pipeline":"one","runner_data":{"stt_binary_handler_id":12}}""")
     private val stt = event("stt-start")
     private val end = event("run-end")
+
+    @Test fun silentFollowUpStopsAtEightSecondsAndRepeatedVadCannotMoveTheCaptureLimit() {
+        fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
+        for (talking in listOf(false, true)) {
+            val packets = Channel<JSONObject>(Channel.UNLIMITED)
+            fun emit(packet: String) { check(packets.trySend(JSONObject(packet)).isSuccess) }
+            var active = false
+            var starts = 0
+            var eof = 0
+            val wire = object : ChannelIO {
+                override fun send(message: JSONObject) = Unit
+                override suspend fun read() = packets.receive()
+                override fun binary(data: ByteArray) { eof++ }
+                override fun close() = Unit
+            }
+            val result = CoroutineScope(Dispatchers.Main.immediate).async {
+                try {
+                    PortalSpeech.recognize(wire, null, {}, {}, true, { starts++ }) {
+                        active = true
+                        try { awaitCancellation() } finally { active = false }
+                    }
+                } catch (_: PortalSpeech.NoSpeech) { null }
+            }
+            emit(started)
+            advance(5_000) // Network setup is outside the listening window.
+            emit(stt)
+            advance(7_999)
+            assertTrue(active)
+            if (talking) emit(event("stt-vad-start")) else emit(event("stt-progress"))
+            advance(1)
+            if (talking) {
+                repeat(6) {
+                    assertTrue(active)
+                    advance(1_000)
+                    emit(event("stt-vad-start"))
+                }
+                advance(999)
+                assertTrue(active)
+                advance(1)
+                assertEquals(1, eof)
+                assertEquals(1, starts)
+                emit(event("stt-end", """{"stt_output":{"text":"Next"}}"""))
+                emit(end)
+            } else {
+                assertEquals(0, starts)
+                assertEquals(0, eof)
+            }
+            assertFalse(active)
+            assertTrue(result.isCompleted)
+            assertEquals(if (talking) "Next" else null, runBlocking { result.await() }?.text)
+        }
+    }
+
+    @Test fun noWordsAreQuietOnlyForAnActiveFollowUpAndOtherErrorsStillSurface() = runBlocking {
+        val empty = event("error", """{"code":"stt-no-text-recognized"}""")
+        for (packet in listOf(empty, end, event("stt-end", """{"stt_output":{"text":" "}}"""))) {
+            assertFailsWith<PortalSpeech.NoSpeech> {
+                PortalSpeech.recognize(Wire(started, stt, packet), null, {}, {}, true) { awaitCancellation() }
+            }
+        }
+        assertFailsWith<IllegalStateException> {
+            PortalSpeech.recognize(Wire(started, stt, empty), null, {}, {}) { awaitCancellation() }
+        }
+        val failed = event("error", """{"code":"stt-stream-failed"}""")
+        assertFailsWith<IllegalStateException> {
+            PortalSpeech.recognize(Wire(started, stt, failed), null, {}, {}, true) { awaitCancellation() }
+        }
+        Unit
+    }
 
     @Test fun speechOnlyStopsOnSilenceOrTapAndSendsExactlyOneEof() = runBlocking {
         for (manual in listOf(false, true)) {

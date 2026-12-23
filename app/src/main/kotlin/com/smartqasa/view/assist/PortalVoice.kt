@@ -24,12 +24,17 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
-/** One trusted dock click authorizes one foreground utterance and at most one spoken response. */
+/** A trusted dock click starts a single utterance or a bounded foreground conversation. */
 internal class PortalVoice(
     private val activity: AppCompatActivity,
     private val audio: PortalAudio = DeviceAudio(activity),
     private val assistDevice: (Session) -> String? = Delivery::assistDevice,
 ) {
+    private companion object {
+        const val MAX_FOLLOW_UPS = 5
+        const val CONVERSATION_LIMIT_MS = 180_000L
+    }
+
     private var turn: Turn? = null
     private var permissionResult: CompletableDeferred<Boolean>? = null
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -53,7 +58,7 @@ internal class PortalVoice(
             return reply(active.handle(action))
         }
         if (active != null || permissionResult != null || !current()) return reply(false)
-        val next = Turn(action.id, page, session, current, reply, dispatch)
+        val next = Turn(action.id, action.followUp, page, session, current, reply, dispatch)
         turn = next
         next.job.start()
     }
@@ -74,7 +79,8 @@ internal class PortalVoice(
     }
 
     private inner class Turn(
-        val id: String, val page: WebView, private val session: Session, private val current: () -> Boolean,
+        val id: String, private val followUp: Boolean, val page: WebView,
+        private val session: Session, private val current: () -> Boolean,
         private val reply: (Boolean) -> Unit, private val dispatch: (JSONObject) -> Unit,
     ) {
         val url = page.url
@@ -82,19 +88,28 @@ internal class PortalVoice(
         var askingPermission = false
         private var accepted = false
         private var stop: (() -> Unit)? = null
-        private var answer: CompletableDeferred<String>? = null
+        private var answer: CompletableDeferred<PortalSpeech.Command>? = null
+        private var canSpeak = false
+        private var speaking = false
 
         fun visible() = turn === this && current() && url == page.url && DashPower.onDash(session.site, url)
 
         fun handle(action: PortalSpeech.Command) = when (action.action) {
             "stop" -> stop?.invoke() != null
-            "speak" -> {
-                val pending = answer
-                pending != null && !pending.isCompleted && action.text != null &&
-                    audio.volume(action.volume ?: 100) && pending.complete(action.text)
-            }
-            "volume" -> answer?.isCompleted == true && action.volume != null && audio.volume(action.volume)
+            "speak", "follow_up" -> acceptAnswer(action)
+            "volume" -> speaking && action.volume != null && audio.volume(action.volume)
             else -> false
+        }
+
+        private fun acceptAnswer(action: PortalSpeech.Command): Boolean {
+            val pending = answer ?: return false
+            if (action.action == "follow_up" && !followUp) return false
+            if (action.text != null) {
+                if (!canSpeak || !audio.volume(action.volume ?: 100)) return false
+                speaking = true
+            } else if (action.action != "follow_up") return false
+            answer = null
+            return pending.complete(action)
         }
 
         private fun event(state: String) = JSONObject().put("id", id).put("state", state)
@@ -110,7 +125,7 @@ internal class PortalVoice(
         private suspend fun verify(start: Boolean = false) {
             check(visible())
             val script = "location.origin === " + JSONObject.quote(session.site.origin) +
-                " && window.__viewPortalVoiceCheck?.(" + JSONObject.quote(id) + ",$start)"
+                " && window.__viewPortalVoiceCheck?.(" + JSONObject.quote(id) + ",$start,$followUp)"
             val ok = withTimeoutOrNull(1_500) {
                 suspendCancellableCoroutine { result ->
                     page.evaluateJavascript(script) { if (result.isActive) result.resume(it == "true") }
@@ -156,11 +171,14 @@ internal class PortalVoice(
                         }
                     }
                     try {
-                        converse()
+                        if (followUp) withTimeoutOrNull(CONVERSATION_LIMIT_MS) { converse() }
+                        else converse()
                     } finally {
                         guard.cancel()
                     }
                 }
+                finish("ended")
+            } catch (_: PortalSpeech.NoSpeech) {
                 finish("ended")
             } catch (e: Exception) {
                 if (e is CancellationException && e !is TimeoutCancellationException) throw e
@@ -172,24 +190,41 @@ internal class PortalVoice(
 
         private suspend fun converse() {
             val options = AssistOptions.read(activity, session.config)
+            canSpeak = options.speak
             // Recheck the authenticated subscription at each handoff. Never cache the area.
             fun deviceId() = if (options.area) assistDevice(session) else null
-            val transcript = withTimeout(75_000) {
-                audio.listen(session, options.pipeline?.id, { verify() }) { end ->
-                    stop = end
-                    dispatch(if (end == null) event("processing") else event("listening").put("deviceId", deviceId()))
+            for (index in 0..MAX_FOLLOW_UPS) {
+                val reopening = index != 0
+                if (reopening) {
+                    // Never start another permission prompt or use a stale document after playback.
+                    verify()
+                    if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+                        PackageManager.PERMISSION_GRANTED) return
+                    dispatch(event("follow_up"))
                 }
-            }
-            verify()
-            val response = CompletableDeferred<String>()
-            if (options.speak) answer = response
-            dispatch(event("transcript").put("text", transcript.text).put("pipeline", transcript.pipeline)
-                .put("speak", options.speak).put("deviceId", deviceId()))
-            if (!options.speak) return
-            val words = withTimeoutOrNull(90_000) { response.await() } ?: return
-            verify()
-            withTimeout(90_000) {
-                audio.speak(session, transcript.pipeline, words) { verify() }
+                val transcript = withTimeout(75_000) {
+                    audio.listen(session, options.pipeline?.id, { verify() }, reopening,
+                        { dispatch(event("speech")) }) { end ->
+                        stop = end
+                        dispatch(if (end == null) event("processing")
+                            else event("listening").put("deviceId", deviceId()))
+                    }
+                }
+                verify()
+                val response = CompletableDeferred<PortalSpeech.Command>()
+                if (canSpeak || followUp) answer = response
+                dispatch(event("transcript").put("text", transcript.text).put("pipeline", transcript.pipeline)
+                    .put("speak", canSpeak).put("deviceId", deviceId()))
+                if (!canSpeak && !followUp) return
+                val command = withTimeoutOrNull(90_000) { response.await() } ?: return
+                if (command.text != null) {
+                    verify()
+                    withTimeout(90_000) {
+                        audio.speak(session, transcript.pipeline, command.text) { verify() }
+                    }
+                    speaking = false
+                }
+                if (command.action != "follow_up") return
             }
         }
     }
@@ -197,7 +232,7 @@ internal class PortalVoice(
 
 internal interface PortalAudio {
     suspend fun listen(session: Session, pipeline: String?, verify: suspend () -> Unit,
-        listening: ((() -> Unit)?) -> Unit): PortalSpeech.Transcript
+        followUp: Boolean, onSpeech: () -> Unit, listening: ((() -> Unit)?) -> Unit): PortalSpeech.Transcript
     suspend fun speak(session: Session, pipeline: String?, text: String, verify: suspend () -> Unit)
     fun volume(percent: Int): Boolean
     fun stop()
@@ -207,8 +242,8 @@ private class DeviceAudio(private val activity: AppCompatActivity) : PortalAudio
     private val speech = Speech()
 
     override suspend fun listen(session: Session, pipeline: String?, verify: suspend () -> Unit,
-        listening: ((() -> Unit)?) -> Unit) = session.connected { wire ->
-            PortalSpeech.recognize(wire, pipeline, verify, listening) { handler ->
+        followUp: Boolean, onSpeech: () -> Unit, listening: ((() -> Unit)?) -> Unit) = session.connected { wire ->
+            PortalSpeech.recognize(wire, pipeline, verify, listening, followUp, onSpeech) { handler ->
                 speech.record(activity, wire, handler)
             }
         }
@@ -216,9 +251,9 @@ private class DeviceAudio(private val activity: AppCompatActivity) : PortalAudio
     override suspend fun speak(session: Session, pipeline: String?, text: String, verify: suspend () -> Unit) {
         val audio = session.connected { PortalSpeech.synthesize(it, session.site, pipeline, text) }
         verify()
-        val done = CompletableDeferred<Unit>()
-        speech.play(session, audio) { done.complete(Unit) }
-        done.await()
+        val done = CompletableDeferred<Boolean>()
+        speech.play(session, audio) { done.complete(it) }
+        check(done.await())
     }
 
     override fun volume(percent: Int) = speech.volume(percent)

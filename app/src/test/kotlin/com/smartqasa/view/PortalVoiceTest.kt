@@ -15,7 +15,6 @@ import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.awaitCancellation
 import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -49,7 +48,9 @@ class PortalVoiceTest {
         val replies = mutableListOf<Boolean>()
         val spoken = mutableListOf<String>()
         val levels = mutableListOf<Int>()
-        val finish = CompletableDeferred<Unit>()
+        var finish = CompletableDeferred<Unit>()
+        var playback = CompletableDeferred<Unit>()
+        var silence = false
         var closed = false
         var current = true
         var proof = true
@@ -64,18 +65,23 @@ class PortalVoiceTest {
                 if (wait) pending = callback else callback?.onReceiveValue(proof.toString())
             }
         }
-        fun send(action: String, id: String = token, text: String? = null, volume: Int? = null) {
-            voice.request(PortalSpeech.Command(id, action, text, volume), page, session,
+        fun send(action: String, id: String = token, text: String? = null, volume: Int? = null,
+            followUp: Boolean = false) {
+            voice.request(PortalSpeech.Command(id, action, text, volume, followUp), page, session,
                 { current }, { replies += it }, { events += it })
             advance()
         }
         override suspend fun listen(session: Session, pipeline: String?, verify: suspend () -> Unit,
-            listening: ((() -> Unit)?) -> Unit): PortalSpeech.Transcript {
+            followUp: Boolean, onSpeech: () -> Unit, listening: ((() -> Unit)?) -> Unit): PortalSpeech.Transcript {
             verify()
             assertEquals("chosen", pipeline)
+            assertEquals(captures != 0, followUp)
             captures++
+            finish = CompletableDeferred()
             listening { finish.complete(Unit) }
             finish.await()
+            if (silence) throw PortalSpeech.NoSpeech()
+            if (followUp) onSpeech()
             listening(null)
             return PortalSpeech.Transcript("Test", "chosen")
         }
@@ -83,7 +89,8 @@ class PortalVoiceTest {
             verify()
             assertEquals("chosen", pipeline)
             spoken += text
-            awaitCancellation()
+            playback = CompletableDeferred()
+            playback.await()
         }
         override fun volume(percent: Int) = levels.add(percent)
         override fun stop() { closed = true }
@@ -250,6 +257,122 @@ class PortalVoiceTest {
         send("speak", text = "never")
         assertTrue(spoken.isEmpty())
         assertTrue(levels.isEmpty())
+        assertFalse(replies.last())
+    }
+
+    @Test fun conversationWaitsForActualPlaybackAndUsesOnlyOneAnswerPerUtterance() = fixture(area = true) {
+        send("start", followUp = true)
+        send("follow_up")
+        assertFalse(replies.last())
+        send("stop")
+        send("follow_up", id = "b".repeat(32), text = "Old", volume = 100)
+        assertFalse(replies.last())
+        send("follow_up", text = "First", volume = 42)
+        assertTrue(replies.last())
+        send("follow_up")
+        assertFalse(replies.last())
+        send("volume", volume = 25)
+        advance(12_000)
+        assertEquals(listOf("listening", "processing", "transcript"), states)
+        assertEquals(1, captures)
+        deviceId = "2".repeat(32)
+        playback.complete(Unit)
+        advance()
+        assertEquals(listOf("follow_up", "listening"), states.takeLast(2))
+        assertEquals(deviceId, events.last().getString("deviceId"))
+        assertEquals(2, captures)
+        send("volume", volume = 90)
+        assertFalse(replies.last())
+        send("stop")
+        assertEquals(listOf("speech", "processing", "transcript"), states.takeLast(3))
+        send("speak", text = "Last", volume = 60)
+        playback.complete(Unit)
+        advance()
+        assertEquals(listOf("First", "Last"), spoken)
+        assertEquals(listOf(42, 25, 60), levels)
+        assertEquals("ended", states.last())
+        assertTrue(events.all { it.getString("id") == token })
+        assertEquals(2, captures)
+    }
+
+    @Test fun disabledSpeechWaitsForSilentFollowUpThenQuietlyEndsOnNoWords() = fixture(speak = false) {
+        send("start", followUp = true)
+        send("stop")
+        assertEquals("transcript", states.last())
+        assertFalse(events.last().getBoolean("speak"))
+        for (action in listOf("speak", "follow_up")) {
+            send(action, text = "Never", volume = 50)
+            assertFalse(replies.last())
+        }
+        send("follow_up")
+        assertTrue(replies.last())
+        assertEquals(listOf("follow_up", "listening"), states.takeLast(2))
+        silence = true
+        finish.complete(Unit)
+        advance()
+        assertEquals(listOf("listening", "ended"), states.takeLast(2))
+        assertTrue(spoken.isEmpty() && levels.isEmpty())
+        assertEquals(2, captures)
+    }
+
+    @Test fun singleShotClientCannotReopenTheMicrophone() = fixture {
+        send("start")
+        send("stop")
+        send("follow_up")
+        assertFalse(replies.last())
+        send("follow_up", text = "No", volume = 20)
+        assertFalse(replies.last())
+        assertTrue(spoken.isEmpty() && levels.isEmpty())
+        assertEquals(1, captures)
+    }
+
+    @Test fun playbackFailureAndChangesInConsentOrForegroundCannotReopen() {
+        for (cause in listOf("error", "permission", "proof", "pause", "cancel", "route")) fixture {
+            send("start", followUp = true)
+            send("stop")
+            send("follow_up", text = "Answer", volume = 30)
+            when (cause) {
+                "error" -> playback.completeExceptionally(IllegalStateException("failed"))
+                "permission" -> shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+                "proof" -> proof = false
+                "pause" -> voice.pause()
+                "cancel" -> send("cancel")
+                "route" -> voice.routeChanged(site.origin + "/profile")
+            }
+            playback.complete(Unit)
+            advance()
+            assertEquals(1, captures, cause)
+            assertNull(shadowOf(host).lastRequestedPermission, cause)
+            assertTrue(closed, cause)
+            assertFalse("follow_up" in states, cause)
+        }
+    }
+
+    @Test fun oneGestureCannotSustainAnUnboundedMicrophoneSession() = fixture {
+        send("start", followUp = true)
+        repeat(6) {
+            send("stop")
+            send("follow_up")
+            assertTrue(replies.last())
+        }
+        assertEquals("ended", states.last())
+        assertEquals(6, captures)
+        send("follow_up")
+        assertFalse(replies.last())
+    }
+
+    @Test fun totalConversationDeadlineAlsoBoundsSlowPortalAnswers() = fixture {
+        send("start", followUp = true)
+        repeat(2) {
+            send("stop")
+            advance(65_000)
+            send("follow_up")
+        }
+        send("stop")
+        advance(51_000)
+        assertEquals("ended", states.last())
+        assertEquals(3, captures)
+        send("follow_up")
         assertFalse(replies.last())
     }
 }

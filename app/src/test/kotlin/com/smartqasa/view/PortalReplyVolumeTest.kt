@@ -73,6 +73,21 @@ class PortalReplyVolumeTest {
         }
     }
 
+    @Test fun onlyNormalPlayerCompletionCanAuthorizeFollowUpListening() {
+        val outcomes = mutableListOf<Boolean>()
+        reply.play(bytes) { outcomes += it }
+        ready()
+        val first = players.single()
+        val stale = checkNotNull(shadowOf(first).onCompletionListener)
+        shadowOf(first).invokeErrorListener(MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
+        reply.play(bytes) { outcomes += it }
+        stale.onCompletion(first)
+        ready()
+        assertEquals(listOf(false), outcomes)
+        shadowOf(players.last()).invokeCompletionListener()
+        assertEquals(listOf(false, true), outcomes)
+    }
+
     @Test fun cancelledPreparationAndOldCallbacksCannotChangeTheNextPlayer() {
         var ended = 0
         reply.volume(0)
