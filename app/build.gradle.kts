@@ -24,8 +24,8 @@ android {
     productFlavors {
         create("managed") {
             dimension = "product"
-            versionCode = 41
-            versionName = "0.1.0-beta.29"
+            versionCode = 42
+            versionName = "0.1.0"
         }
         create("personal") {
             dimension = "product"
