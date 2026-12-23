@@ -16,7 +16,7 @@ import com.smartqasa.view.kiosk.Levels
 import com.smartqasa.view.kiosk.Sound
 import kotlin.math.roundToInt
 
-/** One foreground sample. No listeners, stored readings, network identifiers or permission requests. */
+/** One sample. No listeners, stored readings, network identifiers or permission requests. */
 internal object PhoneSensors {
     fun read(context: Context, selected: Set<String>): Map<String, Any> {
         if (selected.isEmpty()) return emptyMap()

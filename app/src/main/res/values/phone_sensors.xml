@@ -3,7 +3,7 @@
     <string name="phone_sensors">Phone sensors</string>
     <string name="phone_sensors_summary">Choose which readings to share with this home.</string>
     <string name="phone_sensors_count">%1$d of %2$d</string>
-    <string name="phone_sensors_help">Select a category to share individual readings while View is open. Home Assistant keeps the last readings. Additional sensors require SmartQasa View 0.5.0 or later.</string>
+    <string name="phone_sensors_help">Choose readings for this home. With Background sensor updates on, supported readings can refresh while View is closed. Other readings keep their last reported time until you reopen View.</string>
     <string name="sensor_unavailable">Access unavailable or denied. This sensor is still off.</string>
     <string name="sensor_health">Choose which Health Connect readings to share with this home. Android may ask for access. View reuses results for up to 4 minutes. Totals cover today. Other readings may come from the past 30 days. A check-in shows when View reported them.</string>
     <string name="sensor_health_missing">Health Connect is unavailable. Install or update Health Connect on a supported phone to use these readings.</string>

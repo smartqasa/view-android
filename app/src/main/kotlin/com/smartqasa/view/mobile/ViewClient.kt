@@ -14,7 +14,6 @@ import com.smartqasa.view.R
 import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.kiosk.KioskLock
-import kotlinx.coroutines.channels.Channel
 import com.smartqasa.view.core.Dashboard
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -44,8 +43,8 @@ internal class ViewClient(
     private var location: Job? = null
     private val connected get() = Delivery.connected
 
-    private val refresh = Channel<Unit>(Channel.CONFLATED)
-    fun refreshStatus() { refresh.trySend(Unit) }
+    private var refresh: SensorSignals? = null
+    fun refreshStatus() { refresh?.request() }
     private var activeSensors: PhoneSession? = null
     private var sensorGeneration = 0L
 
@@ -92,10 +91,12 @@ internal class ViewClient(
         val sensors = if (push.supportsPhoneSensors && !com.smartqasa.view.Product.kiosk)
             PhoneSession(activity) else null
         activeSensors = sensors
+        refresh = push.sensors
         try {
             sendStatus(session, push, current, permissions, sensors)
         } finally {
             if (activeSensors === sensors) activeSensors = null
+            if (refresh === push.sensors) refresh = null
             sensors?.close()
         }
     }
@@ -106,15 +107,31 @@ internal class ViewClient(
         var lastGrants: DevicePermissions? = null
         var lastTracking: String? = null
         var next = 0L
+        var sampledAt: Long? = null
+        var pending: String? = null
         val invalidReport = DeliveryBackoff(10_000L)
-        refresh.tryReceive()
         while (currentCoroutineContext().isActive) {
             val home = current()
             val generation = sensorGeneration
             val content = displayState()
             val brightness = dashboardBrightness()
+            val plan = SensorPlan.read(activity, home)
+            val start = android.os.SystemClock.elapsedRealtime()
+            val negotiated = push.supportsSensorUpdates
+            if (negotiated && home.reports && !push.changing) {
+                val requested = push.sensors.take(start)
+                if (pending != "manual") pending = requested ?: pending
+                if (pending == null) pending = when {
+                    sampledAt == null -> "startup"
+                    start - sampledAt >= plan.frequency.interval(previous?.charging == true) -> "periodic"
+                    else -> null
+                }
+            }
+            // Keep display, update progress and permissions responsive without resampling
+            // the full phone sensor list every time an administrative value changes.
+            val collectPhone = push.supportsPhoneSensors && (!negotiated || pending != null)
             var sample = if (home.reports) withContext(Dispatchers.IO) {
-                Status.read(activity, home, content, push.supportsPhoneSensors, brightness)
+                Status.read(activity, home, content, collectPhone, brightness)
             } else null
             if (generation != sensorGeneration) continue
             if (sensors != null) {
@@ -122,12 +139,13 @@ internal class ViewClient(
                 if (sample != null && base != null) {
                     sample = sample.copy(phoneSensors = base +
                         sensors.read(home, secure = !session.site.usesHttp))
-                } else sensors.close()
+                } else if (sample == null) sensors.close()
             }
             session.checkRoute()
             val live = current()
             // A setting can change while a status report is being sampled on IO.
             if (generation != sensorGeneration || !home.sameDelivery(live) || home.display != live.display ||
+                plan != SensorPlan.read(activity, live) ||
                 home.remoteDisplay && (content != displayState() || brightness != dashboardBrightness()) ||
                 home.overnight != live.overnight || home.beta != live.beta ||
                 home.reports != live.reports || home.phoneSensors != live.phoneSensors ||
@@ -142,30 +160,46 @@ internal class ViewClient(
             // send an unrelated sample while that command is being confirmed or applied.
             val tracking = TrackingState(activity, live)
             val config = tracking.snapshot()
-            if (!push.changing && (sample != previous || lastGrants != grants ||
+            val status = if (negotiated) sample?.copy(phoneSensors = null) else sample
+            if (!push.changing && (pending != null || status != previous || lastGrants != grants ||
                     lastTracking != config.toString() || now >= next)) {
                 val fields = JSONObject().put("status", sample?.fields() ?: JSONObject.NULL)
+                if (negotiated) {
+                    fields.put(SensorPlan.KEY, plan.fields(pending))
+                    val phone = fields.optJSONObject("status")?.optJSONObject("phone_sensors")
+                    if (pending != null && phone?.has(SensorPlan.PHONE_TRIGGER) == true)
+                        phone.put(SensorPlan.PHONE_TRIGGER, pending)
+                }
                 fields.put("location_v1", config)
                 if (!tracking.authorized)
                     fields.put("location", JSONObject.NULL)
                 if (grants != null) fields.put("permissions", grants.fields())
-                if (!push.report(fields)) {
+                if (push.supportsConnectionDiagnostics) ConnectionPolicy.attach(activity, live, session.site, fields)
+                val sent = if (sample != null && pending != null)
+                    ConnectionPolicy.sample(activity, live) { push.report(fields) }
+                else push.report(fields)
+                if (!sent) {
                     next = 0L
                     delay(invalidReport.next())
                     continue
                 }
                 invalidReport.reset()
+                if (sample != null && pending != null) {
+                    sampledAt = now
+                    SensorScheduler.recorded(live, now)
+                }
+                pending = null
                 lastTracking = config.toString()
                 if (sample != null && tracking.regular && tracking.flag("includeSensor") &&
-                    (sample != previous || now >= next)) {
+                    (status != previous || now >= next)) {
                     Tracking.scope.launch(Dispatchers.IO) { LocationSharing.single(tracking, false) }
                 }
-                previous = sample
+                previous = status
                 lastGrants = grants
                 next = if (sample == null && grants == null) Long.MAX_VALUE else now + PERMISSION_INTERVAL
             }
             val wait = if (home.remoteUpdates || home.overnight) 3_000L else 15_000L
-            if (withTimeoutOrNull(wait) { refresh.receive() } != null) next = 0L
+            if (push.sensors.pause(wait)) next = 0L
         }
     }
 

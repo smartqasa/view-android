@@ -15,7 +15,7 @@
     <string name="assist_says">Assist · %1$s</string>
     <string name="reconnect">To use this feature, connect again through View settings. Your current home is still saved.</string>
     <string name="reports">Share device status with this home</string>
-    <string name="report_detail">Optional. While the dashboard is active, View reports the app version, battery level, charging, screen activity, display mode, check-in time and whether remote maintenance and dashboard capture are enabled. Remote volume or display adds those settings if enabled. Reports contain no images. Turning them off disables capture and pauses remote administration. Finder can still work.\n\nEven with sharing off, compatible homes receive the installed app version when View reconnects.</string>
+    <string name="report_detail">Optional. While the dashboard is active, View reports the app version, battery level, charging, screen activity, display mode, check-in time and whether remote maintenance and dashboard capture are enabled. Remote volume or display adds those settings if enabled. You can also opt in to background updates for battery, charging, screen activity and selected supported sensors. Reports contain no images. Turning them off disables capture and pauses remote administration. Finder can still work.\n\nEven with sharing off, compatible homes receive the installed app version when View reconnects.</string>
     <string name="register_device">Register device</string>
     <string name="register_with_status">Register and share status</string>
     <string name="no_view">SmartQasa View integration needed</string>
@@ -48,7 +48,7 @@
     <string name="local_ask">Allow local HTTP access?</string>
     <string name="local_risk">%1$s\n%2$s\n\nOn this network, View will use unencrypted HTTP for enabled controls, dashboard captures, phone finder and background alerts. Someone on the network could read credentials or images and change commands or messages.\n\nOnly continue on a network you trust. Each feature has its own switch.</string>
     <string name="local_allow">Allow local HTTP</string>
-    <string name="local_stop">Turn off local controls, Find my phone and background alerts? Home messages can still appear while View is open. Your dashboard stays the same.</string>
+    <string name="local_stop">Turn off local controls, Find my phone background alerts and background sensor access over local HTTP? Home messages can still appear while View is open. Your dashboard stays the same.</string>
     <string name="local_disable">Turn off</string>
     <string name="local_permission">Nearby devices</string>
     <string name="local_permission_detail">Allow local network access in Android app permissions.</string>

@@ -11,6 +11,8 @@ internal class ExtraPhoneSensors(activity: AppCompatActivity) {
     companion object {
         val groups = emptyMap<String, Map<String, String>>()
         val keys = emptySet<String>()
+        fun backgroundAllowed(context: Context, key: String) = false
+        suspend fun background(context: Context, home: Configuration, selected: Set<String>) = emptyMap<String, Any>()
         suspend fun permitted(context: Context, selected: Set<String>) = emptySet<String>()
     }
 }

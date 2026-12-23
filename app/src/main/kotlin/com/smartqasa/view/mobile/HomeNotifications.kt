@@ -45,7 +45,10 @@ internal object HomeNotifications {
         NotificationLedger.clear(context)
     }
 
-    fun receive(context: Context, home: Configuration, event: JSONObject): String {
+    fun receive(context: Context, home: Configuration, event: JSONObject): String =
+        deliver(context, home, event).also { DiagnosticHistory.record(context, home, "notification", it) }
+
+    private fun deliver(context: Context, home: Configuration, event: JSONObject): String {
         val app = context.applicationContext
         val options = AlertOptions(app)
         if (!home.deliveryEnabled || !options.enabled(home, "messages") || !options.permitted()) return "blocked"

@@ -66,7 +66,7 @@
     <string name="remote_display_summary">Control brightness, keep awake and blank display.</string>
     <string name="remote_audio_summary">Adjust sound levels from Home Assistant.</string>
     <string name="maintenance_summary">Review access to restart the app and clear its cache.</string>
-    <string name="motion_summary">Let Dash know when the front camera detects motion while its screensaver is visible.</string>
+    <string name="motion_summary">Wake Portal when the front camera detects motion during the screensaver.</string>
     <string name="no_front_camera">No front camera. Tap the screen to wake it.</string>
     <string name="motion_needs_permission">Allow camera access below to activate motion wake.</string>
     <string name="motion_tap_only">Tap only</string>

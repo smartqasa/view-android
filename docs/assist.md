@@ -1,0 +1,31 @@
+# Assist in View, View Kiosk and View Managed
+
+Open **View settings → Settings → Assist** while signed in. Unlock the settings drawer with the kiosk PIN on a shared display. These choices apply to the current home on this device.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| Preferred assistant | Choose one of the voice assistants from this Home Assistant server. A dashboard action naming a specific assistant overrides the choice for that conversation. | Home Assistant default |
+| Open Assist with | Choose **Tap to talk** or **Keyboard**. You can switch while talking to Assist. | Tap to talk |
+| Spoken replies | Play speech for voice questions when the selected assistant supports it. Typed requests stay silent. | On |
+| Use this device’s area | Give Assist the registered device’s Home Assistant area as context. | On in View Kiosk and View Managed, off in personal View |
+
+The assistant list is loaded when you open **Preferred assistant**. If the server is unavailable, you can still return to **Home Assistant default**. If you delete or rename the selected assistant in Home Assistant, reopen the list and update the selection. View never changes the server’s default assistant.
+
+## Start a conversation
+
+Tap the microphone in the SmartQasa Portal dock or use an **Assist** action on a Home Assistant dashboard. In personal View you can also press and hold the View icon on a supported Android launcher and choose **Assist**. This shortcut requires an unlocked, signed-in device. It opens the dialog without sending a question or turning on the microphone.
+
+- Choose **Tap to talk** to start recording. Android asks for microphone access the first time. Use **Stop listening** when you finish, or let speech detection end the recording. View stops after 30 seconds at most.
+- Choose **Use keyboard** to type a request and press **Send**. Typing works with microphone permission denied.
+- Answer a follow-up in the same dialog to keep the conversation context. Tap again to speak. Assist never starts the microphone for a follow-up on its own.
+- Choose **New conversation** to clear the dialog and begin again. **Cancel** stops the current request or playback. **Close** ends the conversation on this device.
+
+View sends requests to the signed-in home. Your chosen Home Assistant pipeline may use cloud services. View keeps the conversation in memory while the dialog is open. Closing the dialog does not delete any server-side history.
+
+## Let a wall tablet know its room
+
+Assign the tablet to its room under **Settings → Devices & services → SmartQasa View** in Home Assistant. Enable **Use this device’s area** in View. Try asking “Turn on the lights here” with a Home Assistant assistant that supports area-based commands.
+
+This feature uses the device ID supplied by an active connection to the updated SmartQasa View integration. A local HTTP connection also requires approval for **Local HTTP access**. Area context requires no GPS. A signed-in dashboard can still use Assist without registration or when device context is unavailable. Include the room in your question in that case.
+
+[Home Assistant Assist pipelines](https://contributors.home-assistant.io/core/internals/assist-pipelines/) describe how Home Assistant handles voice and text requests.

@@ -7,6 +7,12 @@
         android:orientation="vertical"
         android:paddingHorizontal="24dp">
         <TextView
+            android:id="@+id/assistantName"
+            style="@style/SupportingText"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:visibility="gone" />
+        <TextView
             android:id="@+id/transcript"
             style="@style/SupportingText"
             android:accessibilityLiveRegion="polite"
@@ -31,6 +37,7 @@
             android:id="@+id/status"
             style="@style/SupportingText"
             android:accessibilityLiveRegion="polite"
+            android:visibility="gone"
             android:textColor="@color/accent" />
         <Button
             android:id="@+id/send"
@@ -39,16 +46,28 @@
             android:text="@string/send" />
         <Button
             android:id="@+id/talk"
-            style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/talk" />
+        <Button
+            android:id="@+id/typeInstead"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/assist_use_keyboard" />
         <Button
             android:id="@+id/cancelRun"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@android:string/cancel"
+            android:visibility="gone" />
+        <Button
+            android:id="@+id/newConversation"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/assist_restart"
             android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

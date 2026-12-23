@@ -296,7 +296,7 @@ class RemoteDashboardTest {
         assertEquals(75, Status.read(this, home, "Dashboard", brightness = reported()).fields().getInt("brightness"))
         assertFalse(Status.read(this, home.copy(remoteDisplay = false), "Dashboard",
             brightness = reported()).fields().has("brightness"))
-        // Zero is already the saved value. A remote System request still overrides Dash.
+        // Zero is already the saved value. A remote System request still overrides Portal.
         send("brightness", 0)
         assertEquals(-1f, window.attributes.screenBrightness)
         phase("Morning", 75, "active")

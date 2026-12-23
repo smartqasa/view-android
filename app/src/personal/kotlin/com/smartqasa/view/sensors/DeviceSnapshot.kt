@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.nfc.NfcAdapter
@@ -19,6 +20,7 @@ import android.os.Process
 import android.os.StatFs
 import android.os.SystemClock
 import android.os.UserManager
+import android.view.Display
 import android.view.Surface
 import android.view.WindowManager
 import java.io.File
@@ -29,7 +31,7 @@ import kotlin.math.roundToInt
 /** One status sample, with lazy system lookups shared only by the selected rows. */
 internal class DeviceSnapshot(
     private val context: Context,
-    private val window: SensorWindow,
+    private val window: SensorWindow?,
     private val epoch: Long,
 ) {
     private val app by lazy { AppReadings(context, window) }
@@ -66,7 +68,7 @@ internal class DeviceSnapshot(
         "phone_external_storage" -> context.getExternalFilesDirs(null).filterNotNull()
             .firstOrNull { Environment.isExternalStorageRemovable(it) &&
                 Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED }?.let(::freePercent)
-        "phone_public_ip", "phone_geocoded_location" -> window.lookup(context, key, epoch)
+        "phone_public_ip", "phone_geocoded_location" -> window?.lookup(context, key, epoch)
         "phone_bluetooth_state", "phone_bluetooth_connection", "phone_beacon_monitor", "phone_ble_transmitter" ->
             BluetoothReadings.value(context, key)
         "phone_nfc_state" -> NfcAdapter.getDefaultAdapter(context)?.isEnabled
@@ -77,7 +79,9 @@ internal class DeviceSnapshot(
             Configuration.ORIENTATION_LANDSCAPE -> "landscape"
             else -> null
         }
-        "phone_screen_rotation" -> when (context.getSystemService(WindowManager::class.java).defaultDisplay.rotation) {
+        "phone_screen_rotation" -> when (if (window != null)
+            context.getSystemService(WindowManager::class.java).defaultDisplay.rotation else
+            context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.rotation) {
             Surface.ROTATION_0 -> 0
             Surface.ROTATION_90 -> 90
             Surface.ROTATION_180 -> 180

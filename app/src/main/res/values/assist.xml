@@ -1,0 +1,24 @@
+<resources>
+    <item type="id" name="assistSettings" />
+    <item type="id" name="assistPipeline" />
+    <item type="id" name="assistInput" />
+    <item type="id" name="assistSpoken" />
+    <item type="id" name="assistArea" />
+
+    <string name="assist_summary">Choose an assistant, input method and spoken replies.</string>
+    <string name="assist_preferred">Preferred assistant</string>
+    <string name="assist_default">Home Assistant default</string>
+    <string name="assist_preferred_detail">Applies on this device. A dashboard button can choose a different assistant for a conversation.</string>
+    <string name="assist_loading">Finding assistants on this home…</string>
+    <string name="assist_list_failed">Couldn’t load the assistants on this home. Keep the current choice or use the home’s default.</string>
+    <string name="assist_input">Open Assist with</string>
+    <string name="assist_input_detail">Switch between voice and typing during a conversation. Recording starts only when you tap to talk.</string>
+    <string name="assist_keyboard">Keyboard</string>
+    <string name="assist_use_keyboard">Use keyboard</string>
+    <string name="assist_spoken">Spoken replies</string>
+    <string name="assist_spoken_detail">Play replies to voice requests when the selected assistant supports speech. Typed requests are always silent.</string>
+    <string name="assist_area">Use this device’s area</string>
+    <string name="assist_area_detail">Let Assist use the area assigned to this device in Home Assistant for requests like “Turn on the lights here.” This does not use GPS.</string>
+    <string name="assist_restart">New conversation</string>
+    <string name="assist_follow_up">Assist is waiting for your reply. Type or tap to talk.</string>
+</resources>

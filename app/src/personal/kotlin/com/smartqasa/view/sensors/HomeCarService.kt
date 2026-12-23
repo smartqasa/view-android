@@ -2,7 +2,6 @@ package com.smartqasa.view.sensors
 
 import android.content.Intent
 import androidx.car.app.CarAppService
-import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.hardware.CarHardwareManager
@@ -14,13 +13,11 @@ import androidx.car.app.hardware.info.EnergyProfile
 import androidx.car.app.hardware.info.EvStatus
 import androidx.car.app.hardware.info.Mileage
 import androidx.car.app.hardware.info.Speed
-import androidx.car.app.model.Action
-import androidx.car.app.model.MessageTemplate
-import androidx.car.app.model.Template
 import androidx.car.app.validation.HostValidator
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import com.smartqasa.view.auto.DrivingScreen
 import java.util.concurrent.Executor
 
 /** The Auto host owns CarInfo. A session alone never starts phone reporting. */
@@ -28,20 +25,19 @@ class HomeCarService : CarAppService() {
     override fun createHostValidator(): HostValidator = HostValidator.Builder(this)
         .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
 
-    override fun onCreateSession(): Session = object : Session() {
-        override fun onCreateScreen(intent: Intent): Screen = SharingScreen(carContext)
-    }
+    override fun onCreateSession(): Session = HomeSession()
 }
 
-/** Show the status of the device's Home Assistant link without opening a dashboard while driving. */
-private class SharingScreen(context: CarContext) : Screen(context), DefaultLifecycleObserver {
+/** Moving between controls and confirmations must not detach active vehicle sensors. */
+private class HomeSession : Session(), DefaultLifecycleObserver {
     init { lifecycle.addObserver(this) }
+    override fun onCreateScreen(intent: Intent): Screen = DrivingScreen(carContext, lifecycle)
+
     override fun onStart(owner: LifecycleOwner) {
         val info = runCatching { carContext.getCarService(CarHardwareManager::class.java).carInfo }.getOrNull()
         host = this
         source = info
         subscriber?.attach(info, ContextCompat.getMainExecutor(carContext))
-        invalidate()
     }
 
     override fun onStop(owner: LifecycleOwner) {
@@ -50,20 +46,10 @@ private class SharingScreen(context: CarContext) : Screen(context), DefaultLifec
         source = null
         subscriber?.detach()
     }
-
-    override fun onGetTemplate(): Template {
-        val status = when {
-            source == null -> "This car does not provide vehicle readings."
-            subscriber == null -> "Vehicle sharing is inactive. Use Phone sensors in View when parked."
-            else -> "View is connected to Home Assistant. Selected vehicle sensors are active."
-        }
-        return MessageTemplate.Builder(status).setTitle("SmartQasa View")
-            .setHeaderAction(Action.APP_ICON).build()
-    }
 }
 
 // All transitions below run on the main thread. Late results belong only to their original attachment.
-private var host: SharingScreen? = null
+private var host: HomeSession? = null
 private var source: CarInfo? = null
 private var subscriber: VehicleReadings? = null
 
@@ -79,16 +65,12 @@ internal class VehicleReadings(private val selected: Set<String>) {
         subscriber = this
         host?.let {
             attach(source, ContextCompat.getMainExecutor(it.carContext))
-            it.invalidate()
         }
     }
 
     fun close() {
         detach()
-        if (subscriber === this) {
-            subscriber = null
-            host?.invalidate()
-        }
+        if (subscriber === this) subscriber = null
     }
 
     fun detach() {

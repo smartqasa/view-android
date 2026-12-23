@@ -1,0 +1,25 @@
+<resources>
+    <item name="appLock" type="id" />
+    <item name="enableAppLock" type="id" />
+    <item name="unlockView" type="id" />
+    <string name="app_lock">App lock</string>
+    <string name="app_lock_summary">Protect View with your phone’s screen lock or supported biometrics.</string>
+    <string name="app_lock_enable">Require authentication</string>
+    <string name="app_lock_description">Unlock View when you open the app. Notifications, their actions and authorized background reporting continue independently. App lock also blocks screenshots of the dashboard.</string>
+    <string name="app_lock_delay">Lock after leaving View</string>
+    <string name="app_lock_now">Lock View now</string>
+    <string name="app_lock_car">Allow Android Auto with app lock</string>
+    <string name="app_lock_car_detail">Let anyone using the connected car screen see and use this phone’s saved controls without unlocking View. Applies only to this home.</string>
+    <string name="app_lock_immediate">Immediately</string>
+    <string name="app_lock_after_one">1 minute</string>
+    <string name="app_lock_after_minutes">%1$d minutes</string>
+    <string name="app_lock_screen">Turning off the screen or restarting View always locks the app.</string>
+    <string name="app_lock_locked">View is locked</string>
+    <string name="app_lock_unlock">Unlock View</string>
+    <string name="app_lock_verify">Confirm your identity</string>
+    <string name="app_lock_missing">Set up a PIN, pattern or password in Android security settings first.</string>
+    <string name="app_lock_unavailable">Authentication unavailable. Check your Android screen lock and try again.</string>
+    <string name="app_lock_error">Could not save the lock setting. Please try again.</string>
+    <string name="app_lock_bio">Use a strong biometric or your screen lock.</string>
+    <string name="app_lock_credential">Use your Android PIN, pattern or password.</string>
+</resources>

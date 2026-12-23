@@ -16,6 +16,7 @@
     <string name="connect_alerts">Connect to your home</string>
     <string name="alerts_live">Connected to your home</string>
     <string name="alerts_wait">Waiting for a connection to your home</string>
+    <string name="alerts_wait_wifi">Waiting for home Wi-Fi</string>
     <string name="alerts_allow">View keeps a connection to Home Assistant open in the background to receive messages and confirm delivery. Android may show messages on the lock screen. This can use extra battery and data. Tap Disconnect on the status notification to stop both alert features.</string>
     <string name="find_allow">View keeps a connection to Home Assistant open in the background to receive and confirm requests. Anyone who can notify this device from your home can ring it for up to 30 seconds. The alarm volume can rise to maximum and stay there. Keep the phone away from your ears. Android sound rules apply. Tap Disconnect on the status notification to stop both alert features.</string>
     <string name="notice_unavailable">Allow notifications for this app in Android settings and check that this device is registered with your home.</string>
@@ -45,7 +46,7 @@
     <string name="option_off">Off</string>
     <string name="option_on">On</string>
     <string name="motion_wake">Wake on motion</string>
-    <string name="motion_detail">Let Dash wake when someone approaches? View detects motion with the front camera only while the Dash screensaver is visible and motion is enabled in Dash. Images stay on this tablet and are discarded. No audio is recorded. You can always tap to wake.</string>
+    <string name="motion_detail">Wake SmartQasa Portal when someone approaches? View detects motion with the front camera only while the Portal screensaver is visible and motion is enabled in Portal. Images stay on this tablet and are discarded. No audio is recorded. You can always tap to wake.</string>
     <string name="allow_motion">Use front camera</string>
     <string name="motion_denied">Motion wake is off. Allow camera access for this app in Android settings and try again.</string>
     <string name="screen_return">Show dashboard</string>

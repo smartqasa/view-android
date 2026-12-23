@@ -50,8 +50,10 @@ internal class AlertOptions(private val context: Context) {
         prefs.getString("origin", null) == config.dashboard.origin &&
         prefs.getString("registration", null) == config.installId && config.installId != null &&
         prefs.getBoolean(key, key == "images" || key == "actions")
-    fun any(config: Configuration) = enabled(config, "messages") || enabled(config, "find") ||
-        TrackingState(context, config).remote
+    fun any(config: Configuration) = enabled(config, "messages") || enabled(config, "find") || background(config)
+    fun background(config: Configuration) =
+        TrackingState(context, config).remote || SensorPlan.read(context, config).background ||
+        ConnectionPolicy.read(context, config) != ConnectionMode.AUTOMATIC
     fun offerAfterLoad(config: Configuration) = prefs.edit { putString("offer", config.installId) }
 
     /** The registration page already offered both choices. Ask Android once, after loading. */
@@ -159,9 +161,13 @@ class AlertService : Service() {
         .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE))
 
-    private fun status(ready: Boolean) = base("connection")
+    private fun status(ready: Boolean, waitingForWifi: Boolean = false) = base("connection")
         .setContentTitle(getString(R.string.app_name))
-        .setContentText(getString(if (ready) R.string.alerts_live else R.string.alerts_wait))
+        .setContentText(getString(when {
+            ready -> R.string.alerts_live
+            waitingForWifi -> R.string.alerts_wait_wifi
+            else -> R.string.alerts_wait
+        }))
         .setOnlyAlertOnce(true).setOngoing(true)
         .addAction(Notification.Action.Builder(null, getString(R.string.disconnect), action("disconnect")).build())
         .build()
@@ -173,6 +179,10 @@ class AlertService : Service() {
         if (intent?.action == "disconnect") {
             options.clear()
             if (saved != null) {
+                ConnectionPolicy.set(this, saved, ConnectionMode.AUTOMATIC)
+                SensorPlan.set(this, saved, background = false)
+                SensorScheduler.sync(this, saved)
+                Delivery.sensorSettingsChanged()
                 val s = TrackingState(this, saved)
                 if (s.current) {
                     s.prefs.edit { remove("remote"); remove("recovery") }
@@ -187,7 +197,8 @@ class AlertService : Service() {
         createChannels()
         startForeground(STATUS, status(false))
         Delivery.service(this)
-        return START_NOT_STICKY
+        return if (ConnectionPolicy.read(this, saved) == ConnectionMode.AUTOMATIC) START_NOT_STICKY
+            else START_STICKY
     }
 
     internal fun createChannels() {
@@ -203,8 +214,8 @@ class AlertService : Service() {
             })
     }
 
-    internal fun state(ready: Boolean) {
-        if (options.permitted()) runCatching { manager.notify(STATUS, status(ready)) }
+    internal fun state(ready: Boolean, waitingForWifi: Boolean = false) {
+        if (options.permitted()) runCatching { manager.notify(STATUS, status(ready, waitingForWifi)) }
     }
 
     internal fun receive(config: Configuration, event: JSONObject) {
@@ -257,6 +268,9 @@ class AlertService : Service() {
         }
 
         internal fun sync(context: Context, saved: Configuration) {
+            ConnectionPolicy.retain(context, saved)
+            DiagnosticHistory.retain(context, saved)
+            SensorScheduler.sync(context, saved)
             val options = AlertOptions(context)
             if (!options.enabled(saved, "find") || !options.permitted()) stopRing(context)
             val start = Intent(context, AlertService::class.java)

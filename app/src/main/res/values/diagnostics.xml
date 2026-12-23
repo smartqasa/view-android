@@ -1,0 +1,53 @@
+<resources>
+    <item type="id" name="diagnosticSettings" />
+    <item type="id" name="persistentConnection" />
+    <item type="id" name="testConnection" />
+    <item type="id" name="diagnosticHistory" />
+    <item type="id" name="saveDiagnostics" />
+    <item type="id" name="clearDiagnostics" />
+    <item type="id" name="diagnosticNotifications" />
+    <item type="id" name="diagnosticPermissions" />
+    <item type="id" name="diagnosticBattery" />
+    <string name="diagnostic_settings">Connection and diagnostics</string>
+    <string name="diagnostic_summary">Live connection, Android restrictions and recent activity</string>
+    <string name="diagnostic_connection">Home Assistant connection</string>
+    <string name="persistent_connection">Persistent connection</string>
+    <string name="persistent_info">Choose when View keeps a direct connection open in the background. This does not enable notifications, location or sensor sharing for this home.</string>
+    <string name="persistent_auto">Automatic</string>
+    <string name="persistent_always">Always</string>
+    <string name="persistent_wifi">Home Wi-Fi only</string>
+    <string name="persistent_auto_detail">Automatic · Connect when an enabled feature needs it.</string>
+    <string name="persistent_always_detail">Always · Keep a connection open on approved networks. Uses more battery and data.</string>
+    <string name="persistent_wifi_detail">Home Wi-Fi only · Keep a connection open only on the saved home Wi-Fi network.</string>
+    <string name="persistent_wifi_required">First choose a trusted Wi-Fi network in Server settings.</string>
+    <string name="persistent_wifi_missing">To recognize home Wi-Fi while View is closed, allow precise location all the time and enable Android location services. This does not share coordinates.</string>
+    <string name="persistent_local_required">Approve Local HTTP access for this home or set up a secure connection first.</string>
+    <string name="diagnostic_test">Test connection</string>
+    <string name="diagnostic_test_info">Check the network, sign-in and device registration without sending readings.</string>
+    <string name="diagnostic_testing">Checking connection…</string>
+    <string name="diagnostic_success">Connected. Home Assistant accepted the account and device registration.</string>
+    <string name="diagnostic_network">No network available. Check the internet or your local connection.</string>
+    <string name="diagnostic_route">No approved route. Check Server settings and local network access.</string>
+    <string name="diagnostic_auth">Home Assistant could not verify this account. Sign in again.</string>
+    <string name="diagnostic_registration">Check this device’s registration in the SmartQasa View integration.</string>
+    <string name="diagnostic_timeout">The server did not respond in time. Try again when the network is stable.</string>
+    <string name="diagnostic_failure">Could not connect. Check the server address, network and certificate.</string>
+    <string name="diagnostic_changed">The home or connection changed. Run the test again.</string>
+    <string name="diagnostic_android">Android access</string>
+    <string name="diagnostic_notifications">Notification settings</string>
+    <string name="diagnostic_notice_denied">Allow notifications for a live background connection. Home alerts have their own setting in View.</string>
+    <string name="diagnostic_app_permissions">App permissions</string>
+    <string name="diagnostic_battery">Battery optimization</string>
+    <string name="diagnostic_battery_note">Android can delay updates. Review background use if you miss alerts.</string>
+    <string name="diagnostic_history">Recent activity</string>
+    <string name="diagnostic_history_info">View keeps the latest 100 results from the past 48 hours on this device. Location history is separate.</string>
+    <string name="diagnostic_none">No recent activity for this home.</string>
+    <string name="diagnostic_export">Save diagnostic log</string>
+    <string name="diagnostic_export_detail">Save a text file with the View version, times, categories and results. It excludes addresses, device IDs, location history, messages and sensor values.</string>
+    <string name="diagnostic_saved">Diagnostic log saved.</string>
+    <string name="diagnostic_save_error">Could not save the diagnostic log.</string>
+    <string name="diagnostic_clear">Clear diagnostic history</string>
+    <string name="diagnostic_clear_detail">Remove recent activity and connection statistics from this device? Location history and saved files are separate.</string>
+    <string name="diagnostic_clear_confirm">Clear history</string>
+    <string name="diagnostic_cleared">Diagnostic history cleared.</string>
+</resources>

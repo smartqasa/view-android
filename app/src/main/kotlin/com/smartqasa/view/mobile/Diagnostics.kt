@@ -32,6 +32,21 @@ internal fun diagnosticText(value: String): String? {
     return text.toString().trim().take(240).dropLastWhile(Char::isHighSurrogate).trimEnd().ifEmpty { null }
 }
 
+internal fun diagnosticValue(value: Any?): Any? = when (value) {
+    is String -> diagnosticText(value)
+    is Number -> value.takeIf { it.toDouble().isFinite() }
+    is Boolean -> value
+    else -> null
+}
+
+/** Some wall-mounted devices have no battery. Never infer that a missing battery is empty. */
+internal fun batteryStatus(context: Context): Pair<Int?, Boolean?> {
+    val battery = context.getSystemService(BatteryManager::class.java)
+    val level = runCatching { battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) }
+        .getOrNull()?.takeIf { it in 0..100 }
+    return level to level?.let { runCatching { battery.isCharging }.getOrNull() }
+}
+
 /** Phone extras are included only for explicit selections and negotiated support. */
 internal data class Status(
     val battery: Int?, val charging: Boolean?, val interactive: Boolean, val kiosk: Boolean,
@@ -58,13 +73,7 @@ internal data class Status(
             // Empty means this phone supports the picker with no optional readings selected.
             put("phone_sensors", JSONObject().apply {
                 for ((key, value) in phoneSensors) {
-                    val reading = when (value) {
-                        is String -> diagnosticText(value)
-                        is Number -> value.takeIf { it.toDouble().isFinite() }
-                        is Boolean -> value
-                        else -> null
-                    }
-                    put(key, reading ?: JSONObject.NULL)
+                    put(key, diagnosticValue(value) ?: JSONObject.NULL)
                 }
             })
         } else if (kiosk) {
@@ -97,9 +106,7 @@ internal data class Status(
     companion object {
         fun read(context: Context, saved: Configuration, content: String,
             supportsPhoneSensors: Boolean = false, brightness: Int = saved.display.brightness): Status {
-            val battery = context.getSystemService(BatteryManager::class.java)
-            val level = runCatching { battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) }
-                .getOrNull()?.takeIf { it in 0..100 }
+            val (level, charging) = batteryStatus(context)
             val mode = saved.display
             val prefs = context.getSharedPreferences("tablet", Context.MODE_PRIVATE)
             val levels = Levels(context)
@@ -114,7 +121,7 @@ internal data class Status(
                 val readings = PhoneSensors.read(context, selected)
                 selected.associateWith { readings[it] }
             } else null
-            return Status(level, level?.let { runCatching { battery.isCharging }.getOrNull() },
+            return Status(level, charging,
                 context.getSystemService(PowerManager::class.java).isInteractive, mode.kiosk, audio, screen,
                 Distribution.report(context, saved),
                 BuildConfig.VERSION_NAME, saved.capture, saved.commands && saved.deliveryEnabled,

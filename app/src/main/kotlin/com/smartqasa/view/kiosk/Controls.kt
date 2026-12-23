@@ -27,6 +27,7 @@ import com.smartqasa.view.databinding.NotificationOfferBinding
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.ManagedGrant
 import com.smartqasa.view.PhoneSensorChoices
+import com.smartqasa.view.assist.assistRows
 import com.smartqasa.view.ExtraPhoneSensors
 import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.connection.HomeRoutes
@@ -38,10 +39,15 @@ import com.smartqasa.view.signInHelp
 import com.smartqasa.view.R
 import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.AlertService
+import com.smartqasa.view.mobile.ConnectionMode
+import com.smartqasa.view.mobile.Delivery
+import com.smartqasa.view.mobile.SensorFrequency
+import com.smartqasa.view.mobile.SensorPlan
 import com.smartqasa.view.mobile.LocationSharing
 import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.mobile.Outcome
 import com.smartqasa.view.Product
+import com.smartqasa.view.personalSecurityRows
 import com.smartqasa.view.updates.Distribution
 import kotlin.math.roundToInt
 
@@ -130,7 +136,10 @@ internal class Controls(
         val choice = pending
         pending = null
         val saved = read()
-        if (granted && choice != null && saved != null && choice.registration == saved.installId) {
+        if (choice?.key == "background_connection" && saved != null && saved.installId == choice.registration) {
+            AlertService.sync(activity, saved)
+            page?.refresh()
+        } else if (granted && choice != null && saved != null && choice.registration == saved.installId) {
             if (choice.key == "initial") AlertService.sync(activity, saved)
             else alerts(saved, choice.key, true, choice.fromSetup)
         }
@@ -149,6 +158,10 @@ internal class Controls(
     private var page: DeviceSettings? = null
     private val locationOptions = LocationOptions(activity, read, ::permissions, { protection.locked }) {
         page?.refresh()
+    }
+    private val diagnostics = ConnectionSettings(activity, read,
+        { protection.locked || protection.lock.pinned }, ::permissions) { home, mode ->
+        syncBackgroundConnection(home, mode != ConnectionMode.AUTOMATIC)
     }
     private val packages = com.smartqasa.view.apps.PackageControls(activity, protection, read, save, apps) { page }
     private var cameraPrompt: Dialog? = null
@@ -302,6 +315,13 @@ internal class Controls(
                     }
                     if (Product.kiosk) tabletDisplayRows()
                     row(R.string.screen_black, id = R.id.blankDisplay) { close(); screen.blank() }
+                }
+            }
+            if (!saved.credential.isNullOrBlank()) category(R.string.assist, R.string.assist_summary,
+                R.drawable.ic_assist, R.id.assistSettings) {
+                assistRows(activity, saved, routes) {
+                    page === this && read()?.sameDelivery(saved) == true &&
+                        activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                 }
             }
             category(R.string.messages_section, R.string.notifications_summary, R.drawable.ic_bell, R.id.messageSettings) {
@@ -538,6 +558,12 @@ internal class Controls(
                 refresh()
             }
             group(R.string.system_section)
+            if (registered) category(R.string.diagnostic_settings, R.string.diagnostic_summary,
+                R.drawable.ic_connection, R.id.diagnosticSettings) {
+                diagnostics.rows(this, saved, locationOptions)
+            }
+            if (registered) nfcRows(activity, saved)
+            if (!Product.kiosk) personalSecurityRows(activity, saved)
             systemSettings(androidSettingsAllowed) {
                 if (page === this && settingsFocused && !protection.pin.showing) {
                     if (apps.openAndroidSettings()) close()
@@ -642,6 +668,15 @@ internal class Controls(
             Uri.parse("package:" + activity.packageName))) }.onFailure { activity.note(R.string.not_supported) }
     }
 
+    private fun syncBackgroundConnection(home: Configuration, request: Boolean) {
+        AlertService.sync(activity, home)
+        if (request && Build.VERSION.SDK_INT >= 33 &&
+            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pending = Pending("background_connection", home.installId, false)
+            notices.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     private fun DeviceSettings.statusRows(saved: Configuration) {
         section(R.string.status_sharing)
         if (com.smartqasa.view.mobile.Delivery.statusRejected(saved)) description(R.string.status_rejected)
@@ -655,6 +690,35 @@ internal class Controls(
             if (saved.reports) toggleReports()
             else confirm(R.string.reports, R.string.report_detail, ::toggleReports)
         }
+        val plan = SensorPlan.read(activity, saved)
+        row(R.string.sensor_frequency, label(plan.frequency.label), R.id.sensorFrequency,
+            R.string.sensor_frequency_detail) {
+            val choices = arrayOf(label(R.string.sensor_normal_detail), label(R.string.sensor_charging_detail),
+                label(R.string.sensor_always_detail))
+            MaterialAlertDialogBuilder(activity).setTitle(R.string.sensor_frequency)
+                .setSingleChoiceItems(choices, SensorPlan.read(activity, saved).frequency.ordinal) { dialog, index ->
+                    dialog.dismiss()
+                    val latest = read()?.takeIf { saved.sameDelivery(it) } ?: return@setSingleChoiceItems
+                    SensorPlan.set(activity, latest, mode = SensorFrequency.entries[index])
+                    Delivery.sensorSettingsChanged()
+                    refresh()
+                }.setNegativeButton(R.string.close, null).show().inControls(activity)
+        }
+        fun background(home: Configuration, enable: Boolean) {
+            val latest = read()?.takeIf { it.reports && home.sameDelivery(it) } ?: return
+            SensorPlan.set(activity, latest, background = enable)
+            Delivery.sensorSettingsChanged()
+            syncBackgroundConnection(latest, enable)
+            refresh()
+        }
+        toggleRow(R.string.sensor_background, plan.background, R.id.backgroundSensors,
+            R.string.sensor_background_detail, enabled = saved.reports) {
+            if (plan.background) background(saved, false)
+            else withAccess(saved, R.id.sharingSettings) { home ->
+                confirm(R.string.sensor_background, R.string.sensor_background_allow) { background(home, true) }
+            }
+        }
+        if (plan.background && !options.permitted()) description(R.string.sensor_background_limited)
         if (!Product.kiosk && !saved.display.kiosk) {
             val count = activity.getString(R.string.phone_sensors_count, saved.phoneSensors.size, PhoneSensorChoices.allKeys.size)
             detailRow(R.string.phone_sensors, count, R.id.phoneSensors, R.string.phone_sensors_summary) {

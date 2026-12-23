@@ -49,6 +49,20 @@ internal class ExtraPhoneSensors(private val activity: AppCompatActivity) {
             TravelSensors.groups + DeviceSensors.groups
         val keys = groups.values.flatMap { it.keys }.toSet()
 
+        fun backgroundAllowed(context: Context, key: String) =
+            key in accuracy || DeviceSensors.backgroundAllowed(context, key)
+
+        suspend fun background(context: Context, home: Configuration, selected: Set<String>): Map<String, Any> {
+            return DeviceSensors.background(context, selected) + accuracyStatus(context, home, selected)
+        }
+
+        fun accuracyStatus(context: Context, home: Configuration, selected: Set<String>): Map<String, Any> {
+            if (selected.none { it in accuracy }) return emptyMap()
+            val state = TrackingState(context, home)
+            return mapOf("phone_high_accuracy_mode" to Tracking.active(state).isNotEmpty(),
+                "phone_high_accuracy_update_interval" to state.interval).filterKeys { it in selected }
+        }
+
         suspend fun permitted(context: Context, selected: Set<String>): Set<String> {
             val original = selected.intersect(PhoneSensorChoices.keys + accuracy.keys)
             if (original == selected) return original
@@ -108,19 +122,12 @@ internal class PhoneSession(private val activity: AppCompatActivity) {
                     nextHealth = now + 240_000L
                 }
             }
-            movement + device.await() + accuracyStatus(home)
+            movement + device.await() + ExtraPhoneSensors.accuracyStatus(activity, home, chosen)
         }
         val allowed = ExtraPhoneSensors.permitted(activity, chosen)
         if (current != generation) return emptyMap()
         DeviceSensors.retain(allowed)
         medical = medical.filterKeys { it in allowed }
         return selected.associateWith { if (it in allowed) medical[it] ?: values[it] else null }
-    }
-
-    private fun accuracyStatus(home: Configuration): Map<String, Any> {
-        if (selection.none { it in ExtraPhoneSensors.accuracy }) return emptyMap()
-        val state = TrackingState(activity, home)
-        return mapOf("phone_high_accuracy_mode" to Tracking.active(state).isNotEmpty(),
-            "phone_high_accuracy_update_interval" to state.interval)
     }
 }

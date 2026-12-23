@@ -7,7 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import com.smartqasa.view.R
 
-/** One local chime, renewed by the visible Dash clock every five seconds. Main thread only. */
+/** One local chime, renewed by the visible Portal clock every five seconds. Main thread only. */
 internal class DashAlarm(context: Context) : DashClock {
     private class Playback(val token: String, val kind: String, val player: MediaPlayer)
 

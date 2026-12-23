@@ -1,0 +1,31 @@
+<resources>
+    <item type="id" name="nfcSettings" />
+    <item type="id" name="nfcScan" />
+    <item type="id" name="nfcWrite" />
+    <item type="id" name="nfcTagId" />
+    <string name="nfc_settings">NFC tags</string>
+    <string name="nfc_summary">Scan or write a Home Assistant tag</string>
+    <string name="nfc_scan">Scan a tag</string>
+    <string name="nfc_scan_detail">A scan sends the tag ID to this home and can run automations. Only scan tags you trust.</string>
+    <string name="nfc_write">Write a tag</string>
+    <string name="nfc_write_detail">Create a tag ID or reuse one from Home Assistant. Writing a tag does not run an automation.</string>
+    <string name="nfc_off">Enable NFC in Android settings first.</string>
+    <string name="nfc_tag_id">Tag ID</string>
+    <string name="nfc_id_help">Use the generated ID or enter your own. Anyone with an NFC reader can read this ID.</string>
+    <string name="nfc_bad_id">Enter 1–128 characters without leading or trailing spaces, control characters or URL separators.</string>
+    <string name="nfc_scan_wait">Hold the device near a Home Assistant tag to send one scan. The reader stops after one minute.</string>
+    <string name="nfc_write_wait">Hold the device against the tag until writing finishes. The reader stops after one minute.</string>
+    <string name="nfc_overwrite">Replace all data on this tag? Keep the tag in place. This cannot be undone.</string>
+    <string name="nfc_format">This tag needs formatting. Formatting erases existing data. Keep the tag in place and confirm to write.</string>
+    <string name="nfc_replace">Replace data</string>
+    <string name="nfc_format_yes">Format and write</string>
+    <string name="nfc_sending">Sending scan…</string>
+    <string name="nfc_writing">Writing tag…</string>
+    <string name="nfc_sent">Home Assistant accepted the scan.</string>
+    <string name="nfc_not_sent">Scan unconfirmed. Check the connection and View integration before scanning again.</string>
+    <string name="nfc_written">Home Assistant tag written.</string>
+    <string name="nfc_not_valid">This is not a supported Home Assistant tag.</string>
+    <string name="nfc_not_writable">This tag cannot be written or is too small for the ID.</string>
+    <string name="nfc_timeout">NFC session timed out.</string>
+    <string name="nfc_failure">Could not finish. Keep the same tag in place and check that NFC is on.</string>
+</resources>

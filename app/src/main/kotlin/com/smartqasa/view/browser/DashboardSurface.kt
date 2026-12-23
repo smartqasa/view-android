@@ -180,7 +180,7 @@ internal class DashboardSurface(
             if (ticket == generation) {
                 stopMotion()
                 if (trusted(url)) {
-                    // Dispatch one local event. Dash decides how to respond.
+                    // Dispatch one local event. Portal decides how to respond.
                     view.evaluateJavascript(event(site.origin, sensitivity), null)
                 }
             }
@@ -221,7 +221,7 @@ internal class DashboardSurface(
                 val label = data?.opt("state") as? String ?: result?.removeSurrounding("\"")
                 val state = label?.removePrefix("+")
                 val sensitivity = Motion.Sensitivity.entries.firstOrNull { state == it.name.lowercase() }
-                // Removing View's blank cover or sending the event does not prove Dash
+                // Removing View's blank cover or sending the event does not prove Portal
                 // has dismissed its overlay. Wait for the renderer on this same page.
                 val onDash = DashPower.onDash(site, url)
                 val active = (state == "active" || sensitivity != null) && onDash
@@ -299,7 +299,7 @@ internal class DashboardSurface(
             return 'other';
         })()"""
 
-        // Keep the old string response unless Dash opts into a local window override.
+        // Keep the old string response unless Portal opts into a local window override.
         // Share the existing probe with motion, without another timer or JS interface.
         const val STATUS = """(() => {
             const state = $PANEL;

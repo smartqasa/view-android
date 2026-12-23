@@ -2,7 +2,9 @@
 
 [![Android checks](https://github.com/smartqasa/view-android/actions/workflows/checks.yml/badge.svg)](https://github.com/smartqasa/view-android/actions/workflows/checks.yml)
 
-SmartQasa’s three Android apps open your Home Assistant dashboard, including SmartQasa Dash, on a phone or tablet. This is a developer preview built in Kotlin. Home Assistant handles sign-in and decides which dashboards and administration pages you can use.
+SmartQasa’s three Android apps open SmartQasa Portal or another Home Assistant dashboard on a phone or tablet. This is a developer preview built in Kotlin. Home Assistant handles sign-in and decides which dashboards and administration pages you can use.
+
+Portal keeps the dashboard path `/smartqasa-dash`. Your saved links and **Dashboard path** setting continue to work.
 
 ## Connect a home
 
@@ -44,9 +46,9 @@ View uses this address on the chosen network and the original HTTPS address else
 
 The [bundled privacy policy](app/src/main/res/raw/privacy_policy.html) describes this development build. Open it during setup or under **View settings → Settings → Help and privacy → Privacy policy**. The [public policy](https://www.smartqasa.com/view-privacy) needs review before distributing these changes. See the [permissions review](docs/play-permissions.md).
 
-View follows your device’s light or dark setting and uses SmartQasa Dash’s default colors. Your Home Assistant dashboard keeps its own theme.
+View follows your device’s light or dark setting and uses SmartQasa Portal’s default colors. Your Home Assistant dashboard keeps its own theme.
 
-Swipe left from the right edge to open **View settings**. Aim for the middle of the edge on older Android devices. In Dash, drag the Area handle on the left edge to the right to choose an area. You can also open the Home Assistant sidebar and tap **View settings**. On administrator accounts **Settings → Companion app** also works. This uses the Home Assistant app interface and works on a standard dashboard without SmartQasa components. When Dash hides the sidebar, use **More → View settings** if the site allows More. View respects a hidden sidebar. Earlier or changed frontends may show the original **App settings** label.
+Swipe left from the right edge to open **View settings**. Aim for the middle of the edge on older Android devices. In Portal, drag the Area handle on the left edge to the right to choose an area. You can also open the Home Assistant sidebar and tap **View settings**. On administrator accounts **Settings → Companion app** also works. This uses the Home Assistant app interface and works on a standard dashboard without SmartQasa components. When Portal hides the sidebar, use **More → View settings** if the site allows More. View respects a hidden sidebar. Earlier or changed frontends may show the original **App settings** label.
 
 - **View** stays in portrait on phones and follows Android rotation on tablets. Android navigation stays visible. If the dashboard hides both menus, press and hold the app icon on a launcher that supports shortcuts, then choose **View settings**.
 - **View Kiosk** and **View Managed** fill the screen. On tablets with button navigation, the Android **Back** button also opens settings. When protected you can also tap the top-left corner five times. Set a 4–10 digit PIN and keep the recovery code private. A PIN protects access to settings. The separate **Kiosk protection** switch in View Managed restricts Android itself. See [tablet setup](docs/tablets.md).
@@ -56,17 +58,27 @@ At the bottom of the settings drawer, **Device IP** shows the address on the dev
 
 ### Assist and device status
 
-In either product, tap the **Assist** microphone between **Media** and **More** in the bottom dock of a compatible SmartQasa Dash dashboard. A Home Assistant dashboard’s Assist action also opens View’s native dialog. View never adds a floating shortcut, even on dashboards without a dock microphone.
+In all three versions of View, tap the **Assist** microphone between **Media** and **More** in the bottom dock of SmartQasa Portal. A Home Assistant dashboard’s Assist action also opens View’s native dialog. In personal View, you can also press and hold the app icon on a supported launcher and choose **Assist**.
 
-Type a question or choose **Tap to talk**. Allow microphone access only if you want voice. Use **Stop listening** to finish or **Cancel** to stop the active request. Your home’s preferred Assist pipeline controls speech processing, actions and responses unless the dashboard specifies a pipeline. A pipeline may use a cloud provider chosen by the owner.
+Type a question or choose **Tap to talk**. Allow microphone access only if you want voice. Use **Stop listening** to finish or **Cancel** to stop the active request. In [Assist settings](docs/assist.md), choose a preferred assistant, keyboard or voice entry, spoken replies and room context. A dashboard can select a pipeline for an individual conversation. A pipeline may use a cloud provider chosen by the owner.
 
 A registered device can report battery, charging, screen activity, display mode and last check-in. Clear the status option during naming or turn off **Settings → Status and location → Share with this home**. Optional location sharing has its own controls, including separate Android permission for background updates. See [View registration, migration and reporting](docs/mobile-app.md).
+
+With the SmartQasa View integration 0.8.0, choose the update frequency and opt in to background readings under **Settings → Status and location**. In Home Assistant, you can change the frequency, request a fresh reading and see when and why the sensors updated. See [Sensor updates](docs/sensor-updates.md) for the intervals and automation examples.
+
+### Android Auto
+
+In Home Assistant, open **SmartQasa View** in the sidebar and select a registered personal View phone. Set up the [Android Auto tabs and controls](docs/mobile-app.md#android-auto), preview them in day or night mode and choose **Save layout**. The editor is part of the View integration and works independently of Portal.
+
+### Connection, NFC and app lock
+
+Open **Settings → Connection and diagnostics** to check the route, test your registration or choose when View stays connected. On a registered device with NFC, **Settings → NFC tags** lets you scan or write a Home Assistant tag. Personal View also offers **Settings → App lock**. See [connection and security](docs/connection-and-security.md) for setup and troubleshooting.
 
 ### Device settings
 
 Open **View settings** for the SmartQasa View drawer. Kiosk requires the PIN or recovery code before showing it. Choose **Settings**, **Reload dashboard** or **Exit View**. Back moves up one level at a time. You can also swipe the drawer right or tap outside it.
 
-Use the layout editor in a compatible Pro Dash to choose what the screensaver shows and when it starts. Dash handles the timer and the first tap to wake. With **Wake on motion** enabled and camera access granted, View Kiosk and View Managed signal movement to Dash locally while the screensaver is visible.
+In Suite Pro, use the Portal layout editor to choose what the screensaver shows and when it starts. Portal handles the timer and the first tap to wake. With **Wake on motion** enabled and camera access granted, View Kiosk and View Managed signal movement to Portal locally while the screensaver is visible.
 
 On Phone and Kiosk, View automatically reconnects when Home Assistant is unreachable. Choose **Retry now** for an immediate attempt or **View settings** to check your connection. Kiosk settings still require the PIN.
 
@@ -78,7 +90,7 @@ To enable local HTTP after setup, open **View settings**, unlock Kiosk and choos
 
 Remote volume, display, maintenance and [dashboard capture](docs/mobile-app.md#optional-kiosk-dashboard-capture) are available in View Kiosk and View Managed. Only View Managed supports APK updates and **Remote Kiosk protection**. Remote protection needs its own local permission, a PIN, device status sharing and the SmartQasa View integration 0.3.1 or later. Capture requires a compatible SmartQasa View integration and device status sharing.
 
-Settings commands need View’s dashboard in the foreground. Notifications and Find my phone use a visible background service with Android notification permission. For local Wi-Fi delivery while View is in the background, Android must let View read the exact network name. See [notification setup](docs/mobile-app.md#alerts). With only HTTP and no local grant, ordinary messages work while the dashboard is open. Find my phone can leave alarm volume at maximum.
+Remote display and administration commands need View’s dashboard in the foreground. Live sensor updates, notifications and Find my phone use a visible background service with Android notification permission. For local Wi-Fi delivery while View is in the background, Android must let View read the exact network name. See [notification setup](docs/mobile-app.md#alerts). With only HTTP and no local grant, ordinary messages work while the dashboard is open. Find my phone can leave alarm volume at maximum.
 
 With SmartQasa View 0.7.0 and an updated app, use [Companion-style notifications](docs/notifications.md) on View, View Kiosk and View Managed. Send camera snapshots, offer reply buttons, open dashboards, update or clear a tagged reminder and opt in to spoken announcements under **View settings → Notifications**.
 
@@ -153,7 +165,7 @@ On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`. Debug APKs ar
 
 ## Roadmap
 
-1. Validate more routers, private HTTPS hostnames, IPv6 discovery, local permissions and real Home Assistant/Dash login and recovery flows.
+1. Validate more routers, private HTTPS hostnames, IPv6 discovery, local permissions and real login and recovery flows in Home Assistant and Portal.
 2. Handle Home Assistant Link URL rotation, additional trusted networks and optional migration between alternate addresses for the same home.
 3. Test Home behavior across tablet manufacturers and validate managed lock task, offline recovery, wallpaper and motion on dedicated test hardware.
 4. Test voice hardware, long sessions and interrupted connections on a wider set of Android versions. Validate alert delivery and optional background location updates across vendor battery policies. Cloud push relays, wake words, file handling and concurrent profiles are outside this preview.

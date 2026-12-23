@@ -63,6 +63,9 @@ import com.smartqasa.view.kiosk.TabletPower
 import com.smartqasa.view.updates.Distribution
 
 class MainActivity : AppCompatActivity() {
+    internal val appLock = AppLock(this)
+    private var lockScreen = false
+    private var networkWatching = false
     private lateinit var ui: ActivityMainBinding
     private lateinit var kiosk: KioskController
     private lateinit var screen: KioskScreen
@@ -126,7 +129,7 @@ class MainActivity : AppCompatActivity() {
     private var selected: Dashboard? = null
     private var attemptedOrigin: String? = null
     private val assist = Assist(this)
-    private val routes by lazy { HomeRoutes(this, lifecycle) }
+    internal val routes by lazy { HomeRoutes(this, lifecycle) }
     private val capture = DashboardCapture(this) {
         val saved = config
         val site = selected
@@ -172,6 +175,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(state: Bundle?) {
         installSplashScreen()
         super.onCreate(state)
+        lockScreen = appLock.onCreate(state == null)
+        if (lockScreen) return
         updatePhoneOrientation(resources.configuration)
         val canvas = getColor(R.color.canvas)
         val bars = if (resources.getBoolean(R.bool.light_surface)) {
@@ -263,7 +268,8 @@ class MainActivity : AppCompatActivity() {
 
         store.observe(registrationChanged)
         config = store.read()
-        if (state == null) launcherSettings(intent)
+        val launch = if (state == null) intent else appLock.takeShortcut()
+        if (launch != null) launcherShortcut(launch)
         Distribution.observe(this) { config?.takeUnless { setup.active } }
         homeApp.restore(state, inKiosk)
         setup = Onboarding(this, draft, routes, cancel = { returnToMenu ->
@@ -276,7 +282,7 @@ class MainActivity : AppCompatActivity() {
             }
         }, complete = ::saveAndOpen)
         draft.changed = setup::render
-        if (state == null) notificationPage = notificationTap(intent)
+        if (launch != null) notificationPage = notificationTap(launch)
         when {
             setup.active -> setup.render()
             config == null -> setup.start()
@@ -306,17 +312,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (lockScreen) return super.onSaveInstanceState(outState)
         homeApp.save(outState)
         if (power.warned) outState.putBoolean("batteryWarned", true)
         super.onSaveInstanceState(outState)
     }
 
-    // Some homes hide both HA navigation and Dash More. The personal launcher
-    // shortcut has no arguments and cannot address any page, profile or action.
+    // An external intent can only ask for the foreground UI. Never read a
+    // question, pipeline, microphone flag or home from a launcher shortcut.
     private var pendingSettings = false
-    private fun launcherSettings(intent: Intent?) {
-        pendingSettings = BuildConfig.FLAVOR == "personal" && !inKiosk && config != null &&
-            intent?.action == Intent.ACTION_APPLICATION_PREFERENCES
+    private var pendingAssist: Configuration? = null
+    private fun launcherShortcut(intent: Intent?) {
+        val personal = !Product.kiosk && !inKiosk && config != null
+        pendingSettings = personal && intent?.action == Intent.ACTION_APPLICATION_PREFERENCES
+        pendingAssist = config?.takeIf {
+            personal && intent?.action == Intent.ACTION_ASSIST && intent.data == null &&
+                !it.credential.isNullOrBlank() && !getSystemService(KeyguardManager::class.java).isDeviceLocked
+        }
+    }
+
+    private fun openPendingAssist() {
+        val requested = pendingAssist ?: return
+        if (config?.sameDelivery(requested) != true || inKiosk || setup.active || device.showing ||
+            protection.pin.showing || screen.covered || issue != null || showingOffline ||
+            getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+            pendingAssist = null
+            return
+        }
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus() ||
+            ui.loading.isVisible || web == null || authenticatedPage !== web) return
+        pendingAssist = null
+        openHomeAssist(null)
     }
 
     private fun notificationTap(intent: Intent?): NotificationNavigation.Tap? {
@@ -327,7 +353,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        launcherSettings(intent)
+        if (lockScreen) {
+            appLock.remember(intent)
+            return
+        }
+        launcherShortcut(intent)
+        if (pendingAssist != null) ui.root.post(::openPendingAssist)
         notificationPage = notificationTap(intent)
         if (notificationPage != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) loadHome()
         if (inKiosk && intent.action == Intent.ACTION_MAIN &&
@@ -414,7 +445,10 @@ class MainActivity : AppCompatActivity() {
                 if (web === view) {
                     ui.root.dash = !started && DashPower.onDash(home, view.url)
                     loading(started)
-                    if (!started) observeDashboard(view, saved, home)
+                    if (!started) {
+                        observeDashboard(view, saved, home)
+                        openPendingAssist()
+                    }
                 }
             },
             routeChanged = { url ->
@@ -460,7 +494,10 @@ class MainActivity : AppCompatActivity() {
         if (saved.credential != null) {
             FrontendAuth.install(view, lifecycleScope, saved, home, routes,
                 current = { web === view && routes.resolve(saved)?.origin == home.origin },
-                authenticated = { authenticatedPage = view },
+                authenticated = {
+                    authenticatedPage = view
+                    openPendingAssist()
+                },
                 problem = ::showProblem,
                 showAssist = ::openHomeAssist,
                 volume = { action, reply ->
@@ -565,7 +602,10 @@ class MainActivity : AppCompatActivity() {
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus()) return
         val saved = config ?: return
         val site = selected ?: return
-        if (screen.covered || showingOffline || web == null || routes.resolve(saved)?.origin != site.origin) return
+        val page = web ?: return
+        if (screen.covered || showingOffline || setup.active || device.showing || protection.pin.showing ||
+            issue != null || getSystemService(KeyguardManager::class.java).isDeviceLocked ||
+            Dashboard.parse(page.url.orEmpty())?.origin != site.origin || routes.resolve(saved)?.origin != site.origin) return
         if (saved.credential.isNullOrEmpty()) {
             Toast.makeText(this, R.string.reconnect, Toast.LENGTH_LONG).show()
         } else assist.show(Session(routes, saved, site), pipeline)
@@ -601,7 +641,8 @@ class MainActivity : AppCompatActivity() {
             previous.remoteUpdates != updated.remoteUpdates || previous.remoteReboot != updated.remoteReboot) {
             if (web != null) startClient() else AlertService.sync(this, updated)
         } else if (updated.reports && previous.phoneSensors != updated.phoneSensors) {
-            client.refreshStatus()
+            // Rebind event listeners and send the new selection before any background sample.
+            com.smartqasa.view.mobile.Delivery.messagesChanged()
         }
     }
 
@@ -746,6 +787,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showProblem(problem: Problem) {
+        pendingAssist = null
         disposeBrowser()
         issue = problem
         val choose = problem == Problem.NETWORK && config?.needsSecurityChoice == true
@@ -807,12 +849,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onUserInteraction() {
         super.onUserInteraction()
+        if (lockScreen) return
         if (::setup.isInitialized) setup.addressInteraction()
         capture.invalidate()
         surface?.stopMotion()
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (lockScreen) return super.dispatchTouchEvent(event)
         // Keep the whole pointer stream, including a second finger, out of the WebView.
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             wakeGesture = ::screen.isInitialized && screen.covered
@@ -837,6 +881,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (lockScreen) return
         if (!hasFocus) {
             capture.invalidate()
             surface?.stopMotion()
@@ -850,6 +895,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun offerDashboardOptions() {
+        if (pendingAssist != null) {
+            openPendingAssist()
+            return
+        }
         if (web != null && !ui.loading.isVisible && !showingOffline && !setup.active && !device.showing &&
             !protection.pin.showing && !screen.covered && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
             config?.let(device::offerNotifications)
@@ -858,6 +907,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (lockScreen) {
+            appLock.onResume()
+            return
+        }
         device.apps.resume()
         if (restoreDashboard || notificationPage != null) loadHome()
         config?.let { LocationSharing.schedule(this, it) }
@@ -872,6 +925,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
+        if (lockScreen) return
         if (pendingSettings) {
             pendingSettings = false
             if (!inKiosk) controls()
@@ -882,6 +936,7 @@ class MainActivity : AppCompatActivity() {
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 watchBrowser()
                 surface?.resume()
+                openPendingAssist()
             }
         }
     }
@@ -894,11 +949,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (lockScreen) return
+        if (appLock.onReturn()) {
+            lockScreen = true
+            if (!appLock.waitingForChange) recreate()
+            return
+        }
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(watcher)
+        networkWatching = true
         startClient()
     }
 
     override fun onPause() {
+        if (lockScreen) return super.onPause()
         power.stop()
         capture.invalidate()
         RecoveryReceiver.watch(this, false)
@@ -912,6 +975,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        if (lockScreen) return super.onStop()
+        appLock.onStop()
+        if (appLock.enabled) device.close()
+        pendingAssist = null
         dismissLaunchBrand()
         if (inKiosk) closeKioskSettings()
         assist.close()
@@ -920,7 +987,8 @@ class MainActivity : AppCompatActivity() {
         // checking the foreground network again, including after the device sleeps.
         if (selected?.usesHttp == true) disposeBrowser()
         setup.background()
-        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(watcher)
+        if (networkWatching) getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(watcher)
+        networkWatching = false
         super.onStop()
     }
 
@@ -948,6 +1016,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        appLock.onDestroy()
+        if (!::ui.isInitialized) return super.onDestroy()
         store.stopObserving(registrationChanged)
         device.close()
         screen.close()

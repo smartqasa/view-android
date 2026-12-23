@@ -2,7 +2,7 @@ package com.smartqasa.view.kiosk
 
 import org.json.JSONObject
 
-/** Dash schedules events. View owns only playback for a single foreground document. */
+/** Portal schedules events. View owns only playback for a single foreground document. */
 internal interface DashClock {
     fun play(token: String, kind: String, volume: Int): Boolean
     fun stop(token: String? = null)

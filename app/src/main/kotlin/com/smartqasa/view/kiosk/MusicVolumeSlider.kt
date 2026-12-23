@@ -19,7 +19,7 @@ import java.text.NumberFormat
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Dash Music slider with Android's native range and accessibility actions. */
+/** Portal Music slider with Android's native range and accessibility actions. */
 internal class MusicVolumeSlider(context: Context, attrs: AttributeSet) : AppCompatSeekBar(context, attrs) {
     private val dp = resources.displayMetrics.density
     private val rail = RectF()

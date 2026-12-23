@@ -4,9 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import com.smartqasa.view.Configuration
-import com.smartqasa.view.ExtraPhoneSensors
-import com.smartqasa.view.Product
-import kotlinx.coroutines.delay
+import com.smartqasa.view.core.Dashboard
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -67,26 +65,64 @@ internal class BackgroundPermissions(private val retention: Boolean) {
     }
 }
 
-internal suspend fun PushChannel.backgroundPermissions(context: Context, current: () -> Configuration) {
+internal suspend fun PushChannel.backgroundPermissions(context: Context, current: () -> Configuration,
+    secure: Boolean, site: Dashboard = current().dashboard) {
     val background = BackgroundPermissions(supportsBatteryRetention)
     var prior: String? = null
+    var priorPlan: SensorPlan? = null
+    var charging = false
+    var retryAfter = 0L
     while (true) {
         val home = current()
+        val plan = SensorPlan.read(context, home)
+        if (supportsSensorUpdates && plan.background && priorPlan == null)
+            charging = batteryStatus(context).second == true
         val grants = DevicePermissions.read(context, home, foreground = false, service = true)
-        val selected = if (home.reports && supportsPhoneSensors && !Product.kiosk && !home.display.kiosk) {
-            ExtraPhoneSensors.permitted(context, home.phoneSensors)
-        } else null
+        val selected = if (supportsPhoneSensors) SensorScheduler.retained(context, home, secure) else null
         val latest = current()
-        if (!home.sameDelivery(latest) || home.reports != latest.reports || home.phoneSensors != latest.phoneSensors) continue
+        if (!home.sameDelivery(latest) || home.reports != latest.reports || home.phoneSensors != latest.phoneSensors ||
+            plan != SensorPlan.read(context, latest)) continue
         val state = TrackingState(context, home)
         val config = state.snapshot()
         val regular = background.fields(grants, home.reports, SystemClock.elapsedRealtime(), selected)
-        if (regular != null || config.toString() != prior) {
+        if (regular != null || config.toString() != prior || supportsSensorUpdates && plan != priorPlan) {
             val fields = regular ?: JSONObject().put("permissions", grants.fields())
             fields.put("location_v1", config)
             if (!state.authorized) fields.put("location", JSONObject.NULL)
-            if (report(fields)) prior = config.toString()
+            if (supportsSensorUpdates) fields.put(SensorPlan.KEY, plan.fields())
+            if (supportsConnectionDiagnostics) ConnectionPolicy.attach(context, home, site, fields)
+            if (report(fields)) {
+                prior = config.toString()
+                priorPlan = plan
+            }
         }
-        delay(if (state.remote) 2_000 else 10_000)
+        // The handoff above must withdraw administrative status before reporting
+        // any fresh measurements. Do not renew a permission by sending a sample.
+        val now = SystemClock.elapsedRealtime()
+        if (supportsSensorUpdates && plan.background && priorPlan == plan && now >= retryAfter) {
+            val requested = sensors.take(now)
+            val trigger = requested ?: "periodic".takeIf {
+                SensorScheduler.remaining(home, plan, charging, now) == 0L
+            }
+            if (trigger != null) {
+                retryAfter = now + 30_000
+                val sample = BackgroundReadings.read(context, home, secure) ?: continue
+                charging = sample.optBoolean("charging", charging)
+                val fields = SensorScheduler.finish(context, home, current(), plan, secure,
+                    trigger, selected, sample) ?: continue
+                val sent = ConnectionPolicy.sample(context, home) {
+                    SensorScheduler.send(fields, {
+                        val live = current()
+                        home.sameDelivery(live) && live.phoneSensors == home.phoneSensors &&
+                            plan == SensorPlan.read(context, live)
+                    }, ::report)
+                }
+                if (sent) {
+                    SensorScheduler.recorded(home)
+                    retryAfter = 0
+                }
+            }
+        }
+        sensors.pause(if (state.remote) 2_000 else 10_000)
     }
 }

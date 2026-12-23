@@ -57,7 +57,7 @@ internal class KioskScreen(
         if (previous != dashboardBrightness) brightnessChanged()
     }
 
-    /** An explicit manual choice wins even if it repeats the stored pre-Dash value. */
+    /** An explicit manual choice wins even if it repeats the stored pre-Portal value. */
     fun manualBrightness() {
         val previous = dashboardBrightness
         manualFor = dash

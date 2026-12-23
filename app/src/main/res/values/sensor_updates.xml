@@ -1,0 +1,16 @@
+<resources>
+    <item type="id" name="sensorFrequency" />
+    <item type="id" name="backgroundSensors" />
+    <string name="sensor_frequency">Sensor update frequency</string>
+    <string name="sensor_normal">Normal</string>
+    <string name="sensor_charging">Fast While Charging</string>
+    <string name="sensor_always">Fast Always</string>
+    <string name="sensor_normal_detail">Normal · Every 15 minutes</string>
+    <string name="sensor_charging_detail">Fast While Charging · Every minute on power, otherwise every 15 minutes</string>
+    <string name="sensor_always_detail">Fast Always · Every minute, uses more battery</string>
+    <string name="sensor_frequency_detail">Normal checks every 15 minutes. Fast checks every minute. Changes can trigger earlier readings. Home Assistant can request a refresh or change the frequency while connected and sharing.</string>
+    <string name="sensor_background">Background sensor updates</string>
+    <string name="sensor_background_detail">Keep sharing supported readings when View is closed or the screen is off. Requires status sharing.</string>
+    <string name="sensor_background_allow">Allow this home to receive battery, charging, screen activity and supported sensors you select while View is in the background?\n\nView can keep a direct connection open with a status notification for faster updates and requests. Without that connection Android schedules periodic checks and may delay them. This uses battery and data.\n\nThis choice does not enable location sharing, microphone access or remote administration.</string>
+    <string name="sensor_background_limited">Android notifications are off. Background updates use scheduled checks, usually every 15 minutes or longer. Allow notifications for a live connection and faster updates.</string>
+</resources>

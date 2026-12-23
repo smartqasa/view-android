@@ -44,7 +44,7 @@ class PrivacyTest {
     private fun checkPolicy(screen: MainActivity) {
         val policy = dialog()
         val message = checkNotNull(policy.findViewById<TextView>(android.R.id.message)).text.toString()
-        for (phrase in listOf("SmartQasa LLC", "SmartQasa View", "HTTP", "microphone", "front camera",
+        for (phrase in listOf("SmartQasa LLC", "SmartQasa View", "SmartQasa Portal", "HTTP", "microphone", "front camera",
             "accessibility", "Clear local data", "support@smartqasa.net")) {
             assertTrue(message.contains(phrase), phrase)
         }

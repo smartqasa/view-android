@@ -40,7 +40,7 @@ class DeviceNotifications : NotificationListenerService() {
     }
 }
 
-internal class AppReadings(private val context: Context, private val window: SensorWindow) {
+internal class AppReadings(private val context: Context, private val window: SensorWindow?) {
     private val usage by lazy { context.getSystemService(UsageStatsManager::class.java) }
     private val notifications by lazy { DeviceNotifications.connected?.activeNotifications }
 
@@ -48,7 +48,7 @@ internal class AppReadings(private val context: Context, private val window: Sen
         "phone_last_used_app" -> previousApp()
         "phone_active_notification_count" -> notifications?.size
         "phone_last_notification" -> notifications?.maxByOrNull { it.postTime }?.packageName
-        "phone_last_removed_notification" -> window.lastRemoved
+        "phone_last_removed_notification" -> window?.lastRemoved
         "phone_media_session" -> context.getSystemService(MediaSessionManager::class.java)
             .getActiveSessions(ComponentName(context, DeviceNotifications::class.java)).firstOrNull()?.packageName
         "phone_app_importance" -> when (RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }.importance) {

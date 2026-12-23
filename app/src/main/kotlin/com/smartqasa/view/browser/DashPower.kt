@@ -9,7 +9,7 @@ import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.kiosk.TabletBattery
 import org.json.JSONObject
 
-/** A one-way snapshot inside the current Dash document. No native JS object or commands. */
+/** A one-way snapshot inside the current Portal document. No native JS object or commands. */
 internal class DashPower(
     private val view: WebView,
     private val site: Dashboard,

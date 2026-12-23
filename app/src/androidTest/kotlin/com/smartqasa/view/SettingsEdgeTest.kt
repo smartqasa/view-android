@@ -49,7 +49,7 @@ class SettingsEdgeTest {
                 browser.settings.blockNetworkLoads = true
                 @Suppress("SetJavaScriptEnabled")
                 browser.settings.javaScriptEnabled = true
-                // Dash's 44 × 96 handle takes pointer capture and abandons a cancelled drag.
+                // Portal's 44 × 96 handle takes pointer capture and abandons a cancelled drag.
                 browser.loadData("""
                     <meta name="viewport" content="width=device-width,initial-scale=1">
                     <title>ready</title>

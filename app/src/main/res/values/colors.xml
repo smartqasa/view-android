@@ -1,5 +1,5 @@
 <resources>
-    <!-- SmartQasa Dash default colors. Use handle for interactive outlines and line for dividers. -->
+    <!-- SmartQasa Portal default colors. Use handle for interactive outlines and line for dividers. -->
     <color name="canvas">#F2F0EB</color>
     <!-- Also keeps light navigation icons readable on the Android 8.0 launch screen. -->
     <color name="night_canvas">#111111</color>

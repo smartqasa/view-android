@@ -101,6 +101,12 @@ internal class ViewProtocol(val wire: ChannelIO) {
         private set
     var supportsBatteryRetention = false
         private set
+    var supportsSensorUpdates = false
+        private set
+    var supportsNfcTags = false
+        private set
+    var supportsAndroidAuto = false
+        private set
     private var canWithdrawOnLocation = false
     var supportsProtection = false
         private set
@@ -110,6 +116,8 @@ internal class ViewProtocol(val wire: ChannelIO) {
         private set
 
     var subscription = 0
+        private set
+    var deviceId: String? = null
         private set
 
     fun send(command: String, fields: JSONObject = JSONObject()): Int {
@@ -154,7 +162,13 @@ internal class ViewProtocol(val wire: ChannelIO) {
         }
         val result = request("open", fields)
         if (result.opt("install_id") != identity.id) throw ViewFailure(ViewError.AUTHORIZATION)
+        // Only the authenticated response for this registration can provide room context.
+        deviceId = (result.opt("device_id") as? String)?.takeIf { it.matches(Regex("[0-9a-f]{32}")) }
         supportsBatteryRetention = challenge.advertises("retain_battery")
+        supportsSensorUpdates = name == null && challenge.advertises("sensor_updates_v1")
+        supportsNfcTags = name == null && !subscribe && challenge.advertises("nfc_tags_v1")
+        supportsAndroidAuto = name == null && !subscribe && !com.smartqasa.view.Product.kiosk &&
+            challenge.advertises("android_auto_v1")
         canWithdrawOnLocation = !subscribe && name == null &&
             (supportsBatteryRetention || challenge.advertises("device_permissions"))
         if (subscribe) {

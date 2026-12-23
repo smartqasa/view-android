@@ -15,7 +15,7 @@ import androidx.core.view.WindowInsetsCompat
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** The physical right edge opens View. Dash owns its Area handle on the left. */
+/** The physical right edge opens View. Portal owns its Area handle on the left. */
 class SettingsSwipeLayout(context: Context, attrs: AttributeSet) : LinearLayout(context, attrs) {
     var openSettings: (() -> Unit)? = null
     var dash = false

@@ -124,7 +124,11 @@ internal class LocationOptions(private val host: AppCompatActivity, private val 
                 }
             }
         }
-        sensorGroup("Location Diagnostics", "") { diagnostics() }
+        diagnosticLink(page)
+    }
+
+    fun diagnosticLink(page: DeviceSettings) {
+        if (state() != null) page.sensorGroup("Location Diagnostics", "") { diagnostics() }
     }
 
     private fun DeviceSettings.sources() {

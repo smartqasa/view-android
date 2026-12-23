@@ -1,5 +1,5 @@
 <resources>
-    <!-- SmartQasa Dash default colors. Use handle for interactive outlines and line for dividers. -->
+    <!-- SmartQasa Portal default colors. Use handle for interactive outlines and line for dividers. -->
     <color name="canvas">@color/night_canvas</color>
     <color name="panel">#292725</color>
     <color name="raised">#33302D</color>

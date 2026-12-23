@@ -29,6 +29,7 @@ import com.smartqasa.view.databinding.DiscoveredHomeBinding
 import com.smartqasa.view.discovery.HomeSearch
 import com.smartqasa.view.discovery.canReachLocalHomes
 import com.smartqasa.view.fitScreen
+import com.smartqasa.view.MainActivity
 import com.smartqasa.view.kiosk.SETTINGS_TIMEOUT_MS
 import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.ManagedDevice
@@ -849,7 +850,9 @@ internal class Onboarding(
 
     fun release() {
         stop()
-        activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if ((activity as? MainActivity)?.appLock?.enabled != true) {
+            activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
         main.removeCallbacksAndMessages(null)
         val web = login ?: return
         login = null

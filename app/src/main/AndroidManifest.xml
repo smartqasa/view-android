@@ -17,6 +17,8 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-permission android:name="android.permission.NFC" />
 
     <queries>
         <intent><action android:name="android.settings.SETTINGS" /></intent>
@@ -35,7 +37,7 @@
         <service android:name=".mobile.AlertService" android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-enabled direct Home Assistant connection for notifications, audible finder and authorized location requests without a cloud push relay" />
+                  android:value="User-enabled direct Home Assistant connection for notifications, sensor controls and reporting, audible finder and authorized location requests without a cloud push relay" />
         </service>
         <service
             android:name=".kiosk.AssistiveVolume"
@@ -57,6 +59,8 @@
             </intent-filter>
         </receiver>
         <service android:name=".mobile.LocationJob" android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".mobile.SensorJob" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <activity
             android:name=".MainActivity"

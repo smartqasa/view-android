@@ -86,7 +86,7 @@ internal class DashboardCapture(
               !hass?.connected || !hass.user || hass.connection?.connected === false ||
               /^\/(auth|api|config|onboarding|profile|admin|developer-tools)(\/|$)/i.test(location.pathname))
             return false;
-          // Dash is a standalone HA panel, not a Lovelace child. Verify its active
+          // Portal runs in a standalone HA panel. Verify its active
           // session again before and after rendering, including in Community.
           const dash = location.pathname.split('/')[1] === 'smartqasa-dash';
           if (dash) {

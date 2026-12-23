@@ -7,14 +7,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import com.smartqasa.view.mobile.LocationSharing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -159,13 +162,25 @@ internal class DeviceSensors(private val activity: AppCompatActivity) : DefaultL
                 "phone_app_standby_bucket" to "App standby bucket",
                 "phone_app_rx_gb" to "App data received",
                 "phone_app_tx_gb" to "App data sent",
-                "phone_last_update_trigger" to "Last update trigger",
+                "phone_last_update_trigger" to "Phone sensor update trigger",
             ),
         )
         private val keys = groups.values.flatMap { it.keys }.toSet()
         private val notifications = setOf("phone_active_notification_count", "phone_last_notification",
             "phone_last_removed_notification", "phone_media_session")
         private val precise = listOf(permission.ACCESS_COARSE_LOCATION, permission.ACCESS_FINE_LOCATION)
+        // Background reads must be passive. No location fixes, Internet lookups, BLE scans,
+        // continuous hardware, usage history queries or events from a foreground window.
+        internal val passive = setOf(
+            "phone_network_type", "phone_wifi_connection", "phone_wifi_bssid", "phone_wifi_ip_address",
+            "phone_ipv6_addresses", "phone_hotspot_state", "phone_total_rx_gb", "phone_total_tx_gb",
+            "phone_mobile_rx_gb", "phone_mobile_tx_gb", "phone_bluetooth_state", "phone_bluetooth_connection",
+            "phone_ble_transmitter", "phone_nfc_state", "phone_screen_orientation", "phone_screen_rotation",
+            "phone_accent_color", "phone_tonal_palette", "phone_active_notification_count",
+            "phone_last_notification", "phone_media_session",
+        ) + groups.getValue("Battery and storage").keys + groups.getValue("Cellular").keys +
+            groups.getValue("Audio and alarms").keys + groups.getValue("Android and security").keys +
+            groups.getValue("View app").keys
         @Volatile internal var visible: SensorWindow? = null
             private set
 
@@ -198,6 +213,15 @@ internal class DeviceSensors(private val activity: AppCompatActivity) : DefaultL
             keys.filterTo(mutableSetOf()) { granted(context, it) }
         }
 
+        fun backgroundAllowed(context: Context, key: String): Boolean {
+            if (key !in passive || !granted(context, key)) return false
+            if (key != "phone_wifi_connection" && key != "phone_wifi_bssid") return true
+            return try {
+                LocationSharing.background(context) &&
+                    LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java))
+            } catch (_: RuntimeException) { false }
+        }
+
         fun clear() { visible?.clear() }
         fun retain(permitted: Set<String>) { visible?.retain(permitted.intersect(keys)) }
 
@@ -206,17 +230,25 @@ internal class DeviceSensors(private val activity: AppCompatActivity) : DefaultL
             return sample(context, keys, window, window.epoch)
         }
 
-        private suspend fun sample(context: Context, keys: Set<String>, window: SensorWindow, start: Long) = withContext(Dispatchers.IO) {
-            val selected = keys.intersect(DeviceSensors.keys).filterTo(mutableSetOf()) { granted(context, it) }
-            val epoch = window.beginSample(start, selected) ?: return@withContext emptyMap<String, Any>()
+        // Only the reporting layer knows why a new background sample was requested.
+        suspend fun background(context: Context, keys: Set<String>): Map<String, Any> =
+            sample(context.applicationContext, keys - "phone_last_update_trigger", null, 0L)
+
+        private suspend fun sample(context: Context, keys: Set<String>, window: SensorWindow?, start: Long) = withContext(Dispatchers.IO) {
+            val selected = if (window == null) keys.intersect(passive) else
+                keys.intersect(DeviceSensors.keys).filterTo(mutableSetOf()) { granted(context, it) }
+            val epoch = if (window == null) 0L else
+                window.beginSample(start, selected) ?: return@withContext emptyMap<String, Any>()
             if (selected.isEmpty()) return@withContext emptyMap()
             val snapshot = DeviceSnapshot(context, window, epoch)
+            fun allowed(key: String) = if (window == null) backgroundAllowed(context, key)
+                else visible === window && window.epoch == epoch && granted(context, key)
             selected.map { key ->
                 async {
                     try {
-                        if (visible !== window || window.epoch != epoch || !granted(context, key)) return@async null
+                        if (!allowed(key)) return@async null
                         val value = withTimeoutOrNull(3_000) { snapshot.value(key) } ?: return@async null
-                        if (visible !== window || window.epoch != epoch || !granted(context, key)) return@async null
+                        if (!allowed(key)) return@async null
                         key to value
                     } catch (e: CancellationException) {
                         throw e
