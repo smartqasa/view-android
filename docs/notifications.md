@@ -1,6 +1,6 @@
 # Notifications in View, View Kiosk and View Managed
 
-Use SmartQasa View 0.7.0 in Home Assistant and a View app with advanced notification
+Use SmartQasa View 0.9.0 in Home Assistant and a View app with advanced notification
 support. Register the device with SmartQasa View and enable **View settings →
 Notifications → Home notifications**. Allow Android notifications. For local HTTP,
 also approve access on your trusted network. Foreground-only local HTTP registration
@@ -114,6 +114,59 @@ data:
     media_stream: music_stream
 ```
 
+To stop the current notification announcement and discard queued announcements
+for this registration, send the following through the same device action.
+It leaves Assist, music and other audio alone. Spoken announcements must be enabled.
+
+```yaml
+action: notify.view_office_tablet
+data:
+  message: command_stop_tts
+```
+
+## Timers, progress and icons
+
+Use the same per-device action for the following options. Update both View
+and its Home Assistant integration and reconnect the device first. Existing
+basic notifications remain available while devices are being updated.
+
+```yaml
+action: notify.view_office_tablet
+data:
+  message: "<b>Garage</b><br>Closing soon"
+  data:
+    tag: garage_countdown
+    chronometer: true
+    when_relative: true
+    when: 60
+    timeout: 60
+    notification_icon: mdi:garage-open
+```
+
+A positive relative time counts down. A negative value shows elapsed time.
+Omit `when_relative` for a Unix timestamp in seconds. A timer alone does not
+clear the alert or operate the door. Set a timeout or clear it by tag.
+
+```yaml
+action: notify.view_office_tablet
+data:
+  message: Washing
+  data:
+    tag: laundry
+    progress: 35
+    progress_max: 100
+    alert_once: true
+    notification_icon: mdi:washing-machine
+```
+
+Send the same tag with the latest reading. Use `progress_indeterminate: true`
+when the duration is unknown. Send `progress: -1` to remove the bar.
+
+The message supports bold, italics, underline, strike, paragraphs, line breaks
+and simple color spans. Android controls the final appearance. Unsupported
+markup stays literal. No links or images run from markup. Use a dashboard
+action or an attachment for those.
+
 ## Supported options
 
 | Field | Behavior |
@@ -126,6 +179,8 @@ data:
 | `subject`, `color`, `visibility` | Short text, accent color and lock screen visibility. Defaults to `private`. Other choices are `secret` and `public`. |
 | `clickAction`, `url`, `uri` | Relative Home Assistant dashboard paths on the approved home. No external URLs, app launches or arbitrary Android intents. |
 | `image` | Home Assistant camera or image proxy, `/media/` or `/local/` on the active home. JPEG, PNG, WebP or first GIF frame, up to 10 MiB. The text remains if an image fails. |
+| `notification_icon` | Status bar icon from the bundled Material Design Icons set. An unknown name uses the View icon. |
+| `icon_url` | Large notification icon from a relative path on this home, subject to notification image permissions. Use the same locations as `image` and omit access tokens. An `image` takes precedence. |
 | `actions` | Up to three buttons. Use `authenticationRequired: true` for sensitive actions. |
 | `media_stream` | For TTS use `music_stream` (default) or `alarm_stream`. View never forces the volume for speech. |
 
@@ -143,11 +198,19 @@ outstanding rich alerts. Speech starts off and requires separate permission.
 
 Listen for `mobile_app_notification_received` when `confirmation: true` is set.
 This confirms receipt by the app. The separate `smartqasa_view_notification_status`
-event reports `posted`, `blocked`, `failed`, `cleared`, `channel_removed` or
-`speech_requested`. These events contain a device ID and optional tag and channel.
+event reports `posted`, `blocked`, `failed`, `cleared`, `channel_removed`,
+`speech_requested` or `speech_stopped`. These events contain a device ID and optional tag and channel.
 They do not prove a person saw the message or heard the announcement. Keep private
 details out of tags, action IDs and channel names. HA may store reply text and
 automation traces.
+
+Use `mobile_app_notification_cleared` for Android dismissals such as swiping an
+alert away or selecting Clear All. Filter by `device_id` and optionally `tag`
+and `channel`. View sends those identifiers without the original message,
+image or reply. Dismissal does not prove anyone read the alert. Opening,
+remote clearing, replacing and timing out an alert do not send this event.
+Only current rich alerts can report it, while connected and within the receipt
+limits above. A dismissal consumes any outstanding buttons for that alert.
 
 The per-device action uses a subset of the [Companion notification format](https://companion.home-assistant.io/docs/notifications/notifications-basic/).
 Unsupported options are rejected. Keep device administration, alarm ringing and

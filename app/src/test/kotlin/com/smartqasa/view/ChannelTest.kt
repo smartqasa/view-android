@@ -59,6 +59,7 @@ class ChannelTest {
     private suspend fun subscribed(wire: Fixture, protection: Boolean = false,
         reportResult: (Boolean) -> Unit = {},
         notifications: Boolean = false,
+        dismissals: Boolean = false,
         eligible: () -> Boolean = { false }): PushChannel {
         val pair = java.security.KeyPairGenerator.getInstance("EC").apply {
             initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
@@ -70,11 +71,33 @@ class ChannelTest {
         if (notifications) wire.replies.forEach {
             it.getJSONObject("result").put("features", org.json.JSONArray().put("device_permissions").put("notifications_v1"))
         }
+        if (dismissals) wire.replies.first().getJSONObject("result").getJSONArray("features").put("notifications_v2")
         val protocol = ViewProtocol(wire)
         protocol.open(key, true)
         assertTrue(wire.sent[1].getBoolean("subscribe"))
         assertTrue(!wire.sent[1].getBoolean("enroll"))
         return PushChannel(protocol, eligible, reportResult = reportResult)
+    }
+
+    @Test fun dismissalsRequireV2AndSendOnlyReceiptsEvenForClearAll() = runBlocking {
+        val legacy = Fixture()
+        subscribed(legacy, notifications = true).notificationCleared("a".repeat(32))
+        assertTrue(!legacy.sent[1].has("notifications_v2"))
+        assertEquals(2, legacy.sent.size)
+
+        val wire = Fixture()
+        val push = subscribed(wire, notifications = true, dismissals = true)
+        assertTrue(wire.sent[1].getBoolean("notifications_v1"))
+        assertTrue(wire.sent[1].getBoolean("notifications_v2"))
+        repeat(12) { index ->
+            val receipt = index.toString(16).repeat(32)
+            push.notificationCleared(receipt)
+            val packet = wire.sent[index + 2]
+            assertEquals("smartqasa_view/v1/notification_cleared", packet.getString("type"))
+            assertEquals(index + 3, packet.getInt("id"))
+            assertEquals(receipt, packet.getString("confirm_id"))
+            assertEquals(3, packet.length())
+        }
     }
 
     @Test fun aButtonReplySharesTheAuthenticatedSubscriptionWithoutConsumingAnUnrelatedAlert() = runBlocking {

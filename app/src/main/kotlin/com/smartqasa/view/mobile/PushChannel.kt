@@ -73,6 +73,13 @@ internal class PushChannel(private val protocol: ViewProtocol,
             JSONObject().put("confirm_id", receipt).put("status", status))
     }
 
+    // Clear All can dismiss many notifications together. Like status reports,
+    // these one-way events neither occupy action reply slots nor get replayed.
+    fun notificationCleared(receipt: String) {
+        if (protocol.offered("notifications_v1") && protocol.offered("notifications_v2"))
+            protocol.send("notification_cleared", JSONObject().put("confirm_id", receipt))
+    }
+
     suspend fun notificationAction(receipt: String, action: String, reply: String?): Boolean {
         if (!protocol.offered("notifications_v1") || responses.size >= 8) return false
         val response = CompletableDeferred<Boolean>()

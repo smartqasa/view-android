@@ -66,6 +66,15 @@ internal object NotificationLedger {
         if (slot.startsWith(PREFIX)) records(context).edit { remove(slot) }
     }
 
+    // Only a delete intent may consume a receipt as a user dismissal. Invalidate
+    // it before waiting on the socket so late image loads and repeated intents lose.
+    fun consumeDismissal(context: Context, home: Configuration, receipt: String): Boolean {
+        val slot = slot(context, home, receipt) ?: return false
+        remove(context, slot)
+        group(context, slot, null)
+        return true
+    }
+
     fun cancel(context: Context, slot: String) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancel(slot, ID)

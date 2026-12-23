@@ -109,6 +109,11 @@ internal class NotificationSpeech(context: Context) {
         }
     }
 
+    /** A late command from a replaced registration must not silence its successor. */
+    fun stop(home: Configuration) {
+        if (this.home?.sameDelivery(home) == true) close()
+    }
+
     fun close() {
         generation++
         main.removeCallbacks(timeout)

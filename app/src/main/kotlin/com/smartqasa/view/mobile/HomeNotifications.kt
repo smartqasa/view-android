@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.core.graphics.toColorInt
 import android.media.AudioAttributes
 import android.media.RingtoneManager
@@ -83,6 +84,14 @@ internal object HomeNotifications {
                     manager.deleteNotificationChannel(channel)
                     "channel_removed"
                 }
+                "command_stop_tts" -> {
+                    // Older integrations may send these literal words with an empty data object.
+                    if (event.opt("stop_speech") != true)
+                        return post(app, home, manager, event, data, message, tag, receipt, options)
+                    if (!options.enabled(home, "speech")) return "blocked"
+                    speech?.stop(home)
+                    "speech_stopped"
+                }
                 "TTS" -> {
                     if (!options.enabled(home, "speech")) return "blocked"
                     val player = speech ?: NotificationSpeech(app).also { speech = it }
@@ -143,10 +152,9 @@ internal object HomeNotifications {
         options: AlertOptions): String {
         val channel = channel(app, home, manager, data) ?: return "blocked"
         val title = event.optString("title").take(256).ifBlank { app.getString(R.string.app_name) }
-        val body = message.take(4096)
-        val summary = data.optString("subject").take(256).ifBlank { body }
+        val body = NotificationDisplay.body(message.take(4096), event.opt("formatted") == true)
+        val summary = data.optString("subject").take(256).takeIf { it.isNotBlank() } ?: body
         val timeout = data.optLong("timeout").coerceIn(0, 2_419_200)
-        val started = SystemClock.elapsedRealtime()
         val allowActions = options.enabled(home, "actions")
         val path = data.optString("clickAction").ifBlank { data.optString("url") }.ifBlank { data.optString("uri") }
         val target = if (allowActions && path.isNotEmpty())
@@ -156,7 +164,7 @@ internal object HomeNotifications {
         val builder = Notification.Builder(app, channel).setSmallIcon(R.drawable.ic_roof)
             .setContentTitle(title).setContentText(summary)
             .setStyle(Notification.BigTextStyle().bigText(body))
-            .setContentIntent(launch).setDeleteIntent(NotificationResponse.dismiss(app, receipt))
+            .setContentIntent(launch).setDeleteIntent(NotificationResponse.dismiss(app, receipt, event.opt("formatted") == true))
             .setVisibility(when (data.optString("visibility")) {
                 "public" -> Notification.VISIBILITY_PUBLIC
                 "secret" -> Notification.VISIBILITY_SECRET
@@ -166,6 +174,8 @@ internal object HomeNotifications {
             .setOngoing(data.optBoolean("persistent") && tag != null)
             .setAutoCancel(!data.optBoolean("sticky"))
             .setTimeoutAfter(timeout * 1000)
+        NotificationDisplay.apply(builder, data)
+        NotificationDisplay.smallIcon(app, data.optString("notification_icon"))?.let { builder.setSmallIcon(it) }
         data.optString("color").takeIf { it.isNotBlank() }?.let { builder.setColor(it.toColorInt()) }
         data.optString("group").takeIf { it.isNotBlank() }?.let {
             builder.setGroup(NotificationLedger.key(home, it))
@@ -177,6 +187,7 @@ internal object HomeNotifications {
             }
         }
         val slot = NotificationLedger.record(app, home, receipt, tag, timeout)
+        val started = SystemClock.elapsedRealtime()
         loading.remove(slot)?.cancel()
         try {
             val notification = builder.build()
@@ -189,11 +200,12 @@ internal object HomeNotifications {
 
         // Show text immediately. A slow camera must never delay another alert,
         // replay a sound, revive a dismissed alert or overwrite a newer version.
-        val image = data.opt("image") as? String
-        if (!image.isNullOrBlank() && options.enabled(home, "images")) {
+        val image = (data.opt("image") as? String)?.takeIf { it.isNotBlank() }
+        val media = image ?: data.opt("icon_url") as? String
+        if (!media.isNullOrBlank() && options.enabled(home, "images")) {
             val job = scope.launch {
                 try {
-                    val bitmap = NotificationMedia.image(app, home, image) ?: return@launch
+                    val bitmap = NotificationMedia.image(app, home, media) ?: return@launch
                     if (!NotificationLedger.current(app, home, receipt) ||
                         !options.enabled(home, "messages") || !options.enabled(home, "images") ||
                         !options.permitted() || SettingsStore(app).read()?.sameDelivery(home) != true ||
@@ -204,8 +216,15 @@ internal object HomeNotifications {
                         if (remaining <= 0) return@launch
                         builder.setTimeoutAfter(remaining)
                     }
-                    builder.setOnlyAlertOnce(true).setStyle(Notification.BigPictureStyle()
-                        .bigPicture(bitmap).setSummaryText(body))
+                    builder.setOnlyAlertOnce(true)
+                    if (image != null) {
+                        builder.setStyle(Notification.BigPictureStyle().bigPicture(bitmap).setSummaryText(body))
+                    } else {
+                        val scale = minOf(1f, 192f / maxOf(bitmap.width, bitmap.height))
+                        builder.setLargeIcon(Bitmap.createScaledBitmap(bitmap,
+                            (bitmap.width * scale).toInt().coerceAtLeast(1),
+                            (bitmap.height * scale).toInt().coerceAtLeast(1), true))
+                    }
                     manager.notify(slot, NotificationLedger.ID, builder.build())
                 } catch (cancel: CancellationException) {
                     throw cancel

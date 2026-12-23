@@ -143,6 +143,8 @@ class PortalSpeechTest {
             fun emit(packet: String) { check(packets.trySend(JSONObject(packet)).isSuccess) }
             var active = false
             var starts = 0
+            var listening = false
+            var ready: (() -> Unit)? = null
             var eof = 0
             val wire = object : ChannelIO {
                 override fun send(message: JSONObject) = Unit
@@ -152,7 +154,8 @@ class PortalSpeechTest {
             }
             val result = CoroutineScope(Dispatchers.Main.immediate).async {
                 try {
-                    PortalSpeech.recognize(wire, null, {}, {}, true, { starts++ }) {
+                    PortalSpeech.recognize(wire, null, {}, { listening = it != null }, true, { starts++ }) { _, opened ->
+                        ready = opened
                         active = true
                         try { awaitCancellation() } finally { active = false }
                     }
@@ -161,7 +164,11 @@ class PortalSpeechTest {
             emit(started)
             advance(5_000) // Network setup is outside the listening window.
             emit(stt)
+            advance(1_250) // The server can be ready before Android's microphone.
+            assertFalse(listening)
+            checkNotNull(ready).invoke()
             advance(7_999)
+            assertTrue(listening)
             assertTrue(active)
             if (talking) emit(event("stt-vad-start")) else emit(event("stt-progress"))
             advance(1)
@@ -192,15 +199,15 @@ class PortalSpeechTest {
         val empty = event("error", """{"code":"stt-no-text-recognized"}""")
         for (packet in listOf(empty, end, event("stt-end", """{"stt_output":{"text":" "}}"""))) {
             assertFailsWith<PortalSpeech.NoSpeech> {
-                PortalSpeech.recognize(Wire(started, stt, packet), null, {}, {}, true) { awaitCancellation() }
+                PortalSpeech.recognize(Wire(started, stt, packet), null, {}, {}, true) { _, ready -> ready(); awaitCancellation() }
             }
         }
         assertFailsWith<IllegalStateException> {
-            PortalSpeech.recognize(Wire(started, stt, empty), null, {}, {}) { awaitCancellation() }
+            PortalSpeech.recognize(Wire(started, stt, empty), null, {}, {}) { _, ready -> ready(); awaitCancellation() }
         }
         val failed = event("error", """{"code":"stt-stream-failed"}""")
         assertFailsWith<IllegalStateException> {
-            PortalSpeech.recognize(Wire(started, stt, failed), null, {}, {}, true) { awaitCancellation() }
+            PortalSpeech.recognize(Wire(started, stt, failed), null, {}, {}, true) { _, ready -> ready(); awaitCancellation() }
         }
         Unit
     }
@@ -211,12 +218,11 @@ class PortalSpeechTest {
                 event("stt-vad-end"), event("stt-end", """{"stt_output":{"text":" Hello "}}"""), end)
             val changes = mutableListOf<Boolean>()
             var verified = false
-            var stop: (() -> Unit)? = null
             val result = PortalSpeech.recognize(wire, if (manual) "one" else null,
-                { verified = true }, { changes += it != null; stop = it }) { handler ->
+                { verified = true }, { changes += it != null; if (manual) it?.invoke() }) { handler, ready ->
                 assertTrue(verified)
                 assertEquals(12, handler)
-                if (manual) stop?.invoke()
+                ready()
                 awaitCancellation()
             }
             assertEquals(listOf(true, false), changes)
@@ -237,12 +243,12 @@ class PortalSpeechTest {
             Wire(started, stt, end), Wire("""{"type":"result","id":2,"success":false}"""))) {
             var captures = 0
             assertFailsWith<IllegalStateException> {
-                PortalSpeech.recognize(wire, null, {}, {}) { captures++ }
+                PortalSpeech.recognize(wire, null, {}, {}) { _, ready -> captures++; ready(); awaitCancellation() }
             }
             assertTrue(captures <= 1)
         }
         assertFailsWith<IllegalStateException> {
-            PortalSpeech.recognize(Wire(started, stt), null, { error("gone") }, {}) { throw AssertionError() }
+            PortalSpeech.recognize(Wire(started, stt), null, { error("gone") }, {}) { _, _ -> throw AssertionError() }
         }
         Unit
     }

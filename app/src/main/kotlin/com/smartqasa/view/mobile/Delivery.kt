@@ -80,20 +80,25 @@ internal object Delivery {
         if (runCatching { assist.checkRoute(); session.checkRoute() }.isFailure) return null
         return channel.deviceId
     }
-    // A tap may coincide with a foreground/background handoff. Wait briefly for
-    // the subscription, but never resend an action after an ambiguous response.
-    suspend fun notificationAction(home: Configuration, receipt: String, name: String, reply: String?,
-        valid: () -> Boolean): Boolean {
+    // A tap or swipe may coincide with a foreground/background handoff. Wait
+    // briefly for the subscription, but never resend an ambiguous response.
+    private suspend fun notificationChannel(home: Configuration, valid: () -> Boolean): PushChannel? {
         repeat(20) {
-            if (!valid()) return false
+            if (!valid()) return null
             val active = location
             if (connected && active != null && active.first.config.sameDelivery(home)) {
                 active.first.checkRoute()
-                return active.second.notificationAction(receipt, name, reply)
+                return active.second
             }
             delay(100)
         }
-        return false
+        return null
+    }
+    suspend fun notificationAction(home: Configuration, receipt: String, name: String, reply: String?,
+        valid: () -> Boolean) = notificationChannel(home, valid)?.notificationAction(receipt, name, reply) == true
+
+    suspend fun notificationCleared(home: Configuration, receipt: String, valid: () -> Boolean) {
+        notificationChannel(home, valid)?.notificationCleared(receipt)
     }
     suspend fun fix(home: Configuration, origin: String, fields: JSONObject, valid: () -> Boolean): Boolean {
         val (session, channel) = location ?: return false

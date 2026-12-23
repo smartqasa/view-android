@@ -3,10 +3,12 @@ package com.smartqasa.view.assist
 import android.os.SystemClock
 import com.smartqasa.view.connection.ChannelIO
 import com.smartqasa.view.core.Dashboard
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
 /** Portal owns the conversation. These two single-stage runs can never dispatch an intent. */
@@ -82,7 +84,7 @@ internal object PortalSpeech {
     suspend fun recognize(
         wire: ChannelIO, preferred: String?, verify: suspend () -> Unit,
         listening: ((() -> Unit)?) -> Unit, followUp: Boolean = false, speech: () -> Unit = {},
-        capture: suspend (Int) -> Unit,
+        capture: suspend (Int, () -> Unit) -> Unit,
     ): Transcript = coroutineScope {
         wire.send(stage(RECOGNITION, "stt", preferred, JSONObject().put("sample_rate", 16_000)))
         var pipeline = preferred
@@ -119,8 +121,15 @@ internal object PortalSpeech {
                     started = true
                     val channel = checkNotNull(handler)
                     verify()
+                    // STT is ready on the server. Wait for Android to open the microphone
+                    // before showing Listening or spending any of the speaking window.
+                    val ready = CompletableDeferred<Unit>()
+                    mic = launch {
+                        capture(channel) { ready.complete(Unit) }
+                        check(ready.isCompleted)
+                    }
+                    withTimeout(5_000) { ready.await() }
                     openedAt = SystemClock.elapsedRealtime()
-                    mic = launch { capture(channel) }
                     // One deadline from listening. Further VAD or audio events never restart it.
                     timer = launch {
                         if (followUp) {

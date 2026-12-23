@@ -45,7 +45,7 @@ internal class Speech {
         return true
     }
 
-    suspend fun record(context: Context, wire: ChannelIO, handler: Int) = withContext(Dispatchers.IO) {
+    suspend fun record(context: Context, wire: ChannelIO, handler: Int, ready: () -> Unit = {}) = withContext(Dispatchers.IO) {
         check(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
         val mono = AudioFormat.CHANNEL_IN_MONO
         val pcm = AudioFormat.ENCODING_PCM_16BIT
@@ -56,6 +56,8 @@ internal class Speech {
             check(currentCoroutineContext().isActive)
             mic.startRecording()
             check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+            currentCoroutineContext().ensureActive()
+            ready()
             val chunk = ByteArray(1280)
             while (currentCoroutineContext().isActive) {
                 val n = mic.read(chunk, 0, chunk.size)

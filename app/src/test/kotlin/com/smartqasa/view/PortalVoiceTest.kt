@@ -99,9 +99,10 @@ class PortalVoiceTest {
                 }
                 emit("run-start", """{"pipeline":"chosen","runner_data":{"stt_binary_handler_id":1}}""")
                 emit("stt-start")
-                return PortalSpeech.recognize(wire, pipeline, verify, listening, true, onSpeech) {
+                return PortalSpeech.recognize(wire, pipeline, verify, listening, true, onSpeech) { _, ready ->
                     assertFalse(recording)
                     recording = true
+                    ready()
                     try { awaitCancellation() } finally { recording = false }
                 }
             }
@@ -297,7 +298,7 @@ class PortalVoiceTest {
             }
         }
         runBlocking {
-            // The synchronous input ends before the recorder coroutine runs.
+            // The test pipeline returns its transcript as soon as the recorder is ready.
             suspend fun hear() = audio.listen(session, "chosen", {}, false, {}) {}
             assertEquals("Hello", hear().text)
             assertEquals(0, closes)

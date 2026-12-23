@@ -4,11 +4,15 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.graphics.Color
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.HomeNotifications
 import com.smartqasa.view.mobile.NotificationLedger
+import com.smartqasa.view.mobile.NotificationDisplay
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.runner.RunWith
@@ -43,6 +47,76 @@ class HomeNotificationsTest {
 
     private fun send(message: String, data: JSONObject, receipt: String = first) =
         HomeNotifications.receive(app, home, event(message, data, receipt))
+
+    @Test fun countdownAndElapsedTimersUseSecondsAndPreserveOrdinaryTimestamps() {
+        fun timer(seconds: Long, relative: Boolean, enabled: Boolean): Notification {
+            val builder = Notification.Builder(app, "messages")
+            NotificationDisplay.apply(builder, JSONObject().put("when", seconds)
+                .put("when_relative", relative).put("chronometer", enabled), 100_000L)
+            return builder.build()
+        }
+        val countdown = timer(30, true, true)
+        assertEquals(130_000L, countdown.`when`)
+        assertTrue(countdown.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertTrue(countdown.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        val elapsed = timer(-20, true, true)
+        assertEquals(80_000L, elapsed.`when`)
+        assertFalse(elapsed.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        val timestamp = timer(1_800_000_000L, false, false)
+        assertEquals(1_800_000_000_000L, timestamp.`when`)
+        assertFalse(timestamp.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+    }
+
+    @Test fun progressUpdatesOneNotificationAndMinusOneRemovesTheBar() {
+        val fields = JSONObject().put("tag", "laundry").put("progress_max", 100).put("progress", 30)
+        assertEquals("posted", send("Washing", fields))
+        assertEquals(30, notices.single().extras.getInt(Notification.EXTRA_PROGRESS))
+        assertEquals(100, notices.single().extras.getInt(Notification.EXTRA_PROGRESS_MAX))
+        assertEquals("posted", send("Finishing", fields.put("progress_indeterminate", true), second))
+        assertTrue(notices.single().extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
+        assertEquals("posted", send("Finished", fields.put("progress", -1), "c".repeat(32)))
+        val done = notices.single().extras
+        assertEquals(0, done.getInt(Notification.EXTRA_PROGRESS_MAX))
+        assertFalse(done.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
+        assertEquals("failed", send("Malformed", fields.put("progress", 101)))
+    }
+
+    @Test fun onlyRichMessagesStyleTextAndNeverCreateInteractiveLinks() {
+        val text = """<b><span style="color: red">Open</span></b><br><i>Garage</i>"""
+        val fields = JSONObject().put("tag", "format")
+        val plain = event(text, fields)
+        assertEquals("posted", HomeNotifications.receive(app, home, plain))
+        assertEquals(text, notices.single().extras.getString(Notification.EXTRA_TEXT))
+        val rich = event(text, fields, second).put("formatted", true)
+        assertEquals("posted", HomeNotifications.receive(app, home, rich))
+        val body = assertIs<Spanned>(notices.single().extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+        assertEquals("Open\nGarage", body.toString())
+        assertEquals(2, body.getSpans(0, body.length, StyleSpan::class.java).size)
+        assertEquals(1, body.getSpans(0, body.length, ForegroundColorSpan::class.java).size)
+        val link = """<b>See</b> <a href="example:">here</a>"""
+        assertEquals(link, NotificationDisplay.body(link, true))
+    }
+
+    @Test fun customStatusIconsAreLocalAndUnknownNamesFallBackToView() {
+        assertNotNull(NotificationDisplay.smallIcon(app, "mdi:cellphone"))
+        assertNotNull(NotificationDisplay.smallIcon(app, "mdi:garage-open"))
+        assertNull(NotificationDisplay.smallIcon(app, "mdi:not-an-icon-in-view"))
+        assertNull(NotificationDisplay.smallIcon(app, "https://example.org"))
+        assertEquals("posted", send("Alarm", JSONObject().put("notification_icon", "mdi:missing-icon")))
+        assertEquals(R.drawable.ic_roof, notices.single().smallIcon.resId)
+    }
+
+    @Test fun onlyAnExplicitApprovedStopCanSilenceAnnouncements() {
+        val stop = event("command_stop_tts", JSONObject())
+        assertEquals("posted", HomeNotifications.receive(app, home, stop))
+        assertEquals("command_stop_tts", notices.single().extras.getString(Notification.EXTRA_TEXT))
+        stop.put("stop_speech", true)
+        assertEquals("blocked", HomeNotifications.receive(app, home, stop))
+        options.set(home, "speech", true)
+        assertEquals("speech_stopped", HomeNotifications.receive(app, home, stop))
+        assertEquals(1, notices.size)
+        options.set(home, "speech", false)
+    }
 
     @Test fun replacementAndClearAreScopedToTheTagAndRegistration() {
         val fields = JSONObject().put("tag", "garage").put("persistent", true)

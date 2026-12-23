@@ -301,8 +301,8 @@ internal class DeviceAudio(
         closeWire()
         val wire = connect(session)
         try {
-            val words = PortalSpeech.recognize(wire, pipeline, verify, listening, followUp, onSpeech) { handler ->
-                speech.record(activity, wire, handler)
+            val words = PortalSpeech.recognize(wire, pipeline, verify, listening, followUp, onSpeech) { handler, ready ->
+                speech.record(activity, wire, handler, ready)
             }
             replyWire = wire
             return words

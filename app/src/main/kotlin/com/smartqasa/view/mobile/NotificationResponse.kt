@@ -24,13 +24,26 @@ class NotificationResponse : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val home = SettingsStore(context).read() ?: return
         val receipt = intent.getStringExtra("receipt") ?: return
-        val slot = NotificationLedger.slot(context, home, receipt) ?: return
         if (intent.action == DISMISS) {
-            NotificationLedger.remove(context, slot)
-            NotificationLedger.group(context, slot, null)
+            if (!NotificationLedger.consumeDismissal(context, home, receipt) || receipt in inFlight ||
+                !intent.getBooleanExtra("report", false)) return
+            val app = context.applicationContext
+            val result = goAsync()
+            CoroutineScope(Dispatchers.Main.immediate).launch {
+                try {
+                    runCatching {
+                        Delivery.notificationCleared(home, receipt) {
+                            permitted(app, home, action = false) && SettingsStore(app).read()?.sameDelivery(home) == true
+                        }
+                    }
+                } finally {
+                    result?.finish()
+                }
+            }
             return
         }
         if (intent.action != RESPONSE || !permitted(context, home)) return
+        val slot = NotificationLedger.slot(context, home, receipt) ?: return
         val name = intent.getStringExtra("name")?.takeIf { it.length in 1..128 } ?: return
         if (intent.getBooleanExtra("unlock", false) &&
             context.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
@@ -70,10 +83,10 @@ class NotificationResponse : BroadcastReceiver() {
         private const val REPLY = "reply_text"
         private val inFlight = mutableSetOf<String>()
 
-        private fun permitted(context: Context, home: Configuration): Boolean {
+        private fun permitted(context: Context, home: Configuration, action: Boolean = true): Boolean {
             val options = AlertOptions(context)
             return home.deliveryEnabled && options.permitted() && options.enabled(home, "messages") &&
-                options.enabled(home, "actions")
+                (!action || options.enabled(home, "actions"))
         }
 
         private fun intent(context: Context, receipt: String, index: Int) =
@@ -81,8 +94,9 @@ class NotificationResponse : BroadcastReceiver() {
                 .setData(Uri.fromParts("view-notice", "$receipt:$index", null))
                 .putExtra("receipt", receipt)
 
-        fun dismiss(context: Context, receipt: String): PendingIntent = PendingIntent.getBroadcast(
-            context, 0, intent(context, receipt, -1).setAction(DISMISS), PendingIntent.FLAG_IMMUTABLE)
+        fun dismiss(context: Context, receipt: String, report: Boolean): PendingIntent = PendingIntent.getBroadcast(
+            context, 0, intent(context, receipt, -1).setAction(DISMISS).putExtra("report", report),
+            PendingIntent.FLAG_IMMUTABLE)
 
         fun button(context: Context, home: Configuration, receipt: String, index: Int,
             fields: JSONObject): Notification.Action? {
