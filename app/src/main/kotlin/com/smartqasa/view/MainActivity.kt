@@ -39,6 +39,7 @@ import com.smartqasa.view.connection.Onboarding
 import com.smartqasa.view.connection.SetupState
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.assist.Assist
+import com.smartqasa.view.assist.PortalVoice
 import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.DashboardCapture
 import com.smartqasa.view.mobile.LocationSharing
@@ -129,6 +130,7 @@ class MainActivity : AppCompatActivity() {
     private var selected: Dashboard? = null
     private var attemptedOrigin: String? = null
     private val assist = Assist(this)
+    private val portalVoice = PortalVoice(this)
     internal val routes by lazy { HomeRoutes(this, lifecycle) }
     private val capture = DashboardCapture(this) {
         val saved = config
@@ -188,6 +190,7 @@ class MainActivity : AppCompatActivity() {
         kiosk = KioskController(window)
         screen = KioskScreen(this, kiosk, changed = {
             capture.invalidate()
+            if (::screen.isInitialized && screen.covered) portalVoice.close()
             surface?.refresh()
             power.refresh()
         }, brightnessChanged = {
@@ -454,6 +457,7 @@ class MainActivity : AppCompatActivity() {
             routeChanged = { url ->
                 if (web === view) {
                     ui.root.dash = DashPower.onDash(home, url)
+                    portalVoice.routeChanged(url)
                     surface?.routeChanged(url)
                     if (!ui.root.dash) screen.dashBrightness(null, false)
                 }
@@ -500,6 +504,22 @@ class MainActivity : AppCompatActivity() {
                 },
                 problem = ::showProblem,
                 showAssist = ::openHomeAssist,
+                voice = { action, reply, dispatch ->
+                    val live = config
+                    if (live == null || web !== view || live.credential != saved.credential ||
+                        live.installId != saved.installId) reply(false)
+                    else portalVoice.request(action, view, Session(routes, live, home), {
+                        web === view && authenticatedPage === view && selected === home && config === live &&
+                            inKiosk == Product.kiosk && !setup.active && !showingOffline && issue == null &&
+                            !ui.loading.isVisible && !screen.covered && !device.showing && !protection.pin.showing &&
+                            surface?.engaged == false && !isFinishing && !isDestroyed && !isChangingConfigurations &&
+                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && hasWindowFocus() &&
+                            view.isShown && view.hasWindowFocus() && getSystemService(PowerManager::class.java).isInteractive &&
+                            !getSystemService(KeyguardManager::class.java).isDeviceLocked &&
+                            !getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
+                            (!home.local || canReachLocalHomes()) && live.permitsAppTap(home, routes.currentFor(live.network))
+                    }, reply, dispatch)
+                },
                 volume = { action, reply ->
                     val panel = surface
                     if (web !== view || panel == null) reply(null)
@@ -582,6 +602,7 @@ class MainActivity : AppCompatActivity() {
             },
             overlayChanged = {
                 capture.invalidate()
+                if (surface?.engaged == true) portalVoice.close()
                 if (config?.remoteDisplay == true) client.refreshStatus()
             },
             ready = {
@@ -606,6 +627,7 @@ class MainActivity : AppCompatActivity() {
         if (screen.covered || showingOffline || setup.active || device.showing || protection.pin.showing ||
             issue != null || getSystemService(KeyguardManager::class.java).isDeviceLocked ||
             Dashboard.parse(page.url.orEmpty())?.origin != site.origin || routes.resolve(saved)?.origin != site.origin) return
+        portalVoice.close()
         if (saved.credential.isNullOrEmpty()) {
             Toast.makeText(this, R.string.reconnect, Toast.LENGTH_LONG).show()
         } else assist.show(Session(routes, saved, site), pipeline)
@@ -839,6 +861,7 @@ class MainActivity : AppCompatActivity() {
 
     internal fun controls() {
         if (config == null || setup.active || screen.covered || device.showing) return
+        portalVoice.close()
         surface?.stopMotion()
         if (!inKiosk) device.show()
         else protection.pin.authorize {
@@ -884,6 +907,7 @@ class MainActivity : AppCompatActivity() {
         if (lockScreen) return
         if (!hasFocus) {
             capture.invalidate()
+            portalVoice.pause()
             surface?.stopMotion()
         }
         if (hasFocus && inKiosk) kiosk.hideBars()
@@ -968,6 +992,7 @@ class MainActivity : AppCompatActivity() {
         recovery.stop()
         surface?.stop()
         screen.pause()
+        portalVoice.pause()
         assist.pause()
         web?.onPause()
         if (web != null) CookieManager.getInstance().flush()
@@ -981,6 +1006,7 @@ class MainActivity : AppCompatActivity() {
         pendingAssist = null
         dismissLaunchBrand()
         if (inKiosk) closeKioskSettings()
+        portalVoice.close()
         assist.close()
         client.stop()
         // A paused WebView may retain active sockets. Recreate HTTP sessions only after
@@ -993,6 +1019,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun forgetSurface() {
+        portalVoice.close()
         authenticatedPage = null
         surface?.stop()
         surface = null

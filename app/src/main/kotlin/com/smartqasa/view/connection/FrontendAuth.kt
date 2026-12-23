@@ -5,6 +5,7 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.assist.PortalSpeech
 import com.smartqasa.view.browser.DashPower
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.core.Dashboard
@@ -23,13 +24,15 @@ import org.json.JSONObject
 object FrontendAuth {
     private const val BRIDGE = "externalAppV2"
 
-    private fun script(sidebar: String) = """
+    private fun script(sidebar: String, voice: String) = """
         if (window === window.top) {
           const bridge = window.externalAppV2;
+          const portalVoice = $voice;
           let settingsInstalled = false;
           bridge.onmessage = event => {
             const result = JSON.parse(event.data);
             if (result.bus) window.externalBus(result.bus);
+            else if (result.portalVoice) portalVoice(result.portalVoice);
             else if (result.revoke) window.externalAuthRevokeToken(result.ok);
             else {
               window.externalAuthSetToken(result.ok, result.token);
@@ -67,6 +70,9 @@ object FrontendAuth {
         data object Refresh : Request
         data object Revoke : Request
         data class ShowAssist(val pipeline: String?) : Request
+        data class Voice(val id: Int, val action: PortalSpeech.Command?) : Request {
+            fun reply(ok: Boolean) = busReply(id, JSONObject().put("ok", ok), "voice_unavailable")
+        }
         data class Volume(val id: Int, val action: DashVolume?) : Request {
             fun reply(result: JSONObject?) = busReply(id, result, "volume_unavailable")
         }
@@ -76,12 +82,13 @@ object FrontendAuth {
 
         // HA waits for this result before requesting a token.
         data class Capabilities(val id: Int) : Request {
-            fun reply(routeApproved: Boolean): String = JSONObject().put("bus", JSONObject()
+            fun reply(routeApproved: Boolean, voiceApproved: Boolean = routeApproved): String = JSONObject().put("bus", JSONObject()
                 .put("id", id).put("type", "result").put("success", true)
                 .put("result", JSONObject().put("hasAssist", true)
                     .put("hasSettingsScreen", true).put("smartqasaView", true)
                     .put("smartqasaViewKiosk", com.smartqasa.view.Product.kiosk)
                     .apply {
+                        if (voiceApproved) put("smartqasaPortalVoice", true)
                         if (com.smartqasa.view.Product.kiosk) {
                             put("smartqasaDashMotion", true)
                             put("smartqasaDashBrightness", routeApproved)
@@ -100,6 +107,7 @@ object FrontendAuth {
         if (id <= 0) return null
         return when (message.optString("type")) {
             "config/get" -> Request.Capabilities(id)
+            PortalSpeech.TYPE -> Request.Voice(id, PortalSpeech.parse(message))
             DashVolume.GET, DashVolume.SET -> Request.Volume(id, DashVolume.parse(message))
             DashClock.PLAY, DashClock.STOP -> Request.Clock(id, DashClock.parse(message))
             "config_screen/show" -> Request.Settings.takeIf { message.length() == 2 }
@@ -120,13 +128,17 @@ object FrontendAuth {
     }
 
     internal fun request(data: String): Request? {
-        if (data.length > 2048) return null
+        // A spoken response can contain 1,000 JSON-escaped UTF-16 units.
+        if (data.length > 6400) return null
         return runCatching {
             val envelope = JSONObject(data)
             val payload = envelope.getJSONObject("payload")
+            if (data.length > 2048 && (envelope.opt("type") != "externalBus" ||
+                payload.opt("type") != PortalSpeech.TYPE)) return null
             when (envelope.getString("type")) {
                 "externalBus" -> when (val request = bus(payload)) {
                     Request.Settings -> request.takeIf { envelope.length() == 2 }
+                    is Request.Voice -> if (envelope.length() == 2) request else request.copy(action = null)
                     is Request.Volume -> if (envelope.length() == 2) request else request.copy(action = null)
                     is Request.Clock -> if (envelope.length() == 2) request else request.copy(action = null)
                     else -> request
@@ -187,6 +199,7 @@ object FrontendAuth {
         view: WebView, scope: CoroutineScope, config: Configuration, site: Dashboard, routes: HomeRoutes,
         current: () -> Boolean, problem: (Problem) -> Unit, signedOut: () -> Unit,
         showAssist: (String?) -> Unit, showSettings: () -> Unit, authenticated: () -> Unit,
+        voice: (PortalSpeech.Command, (Boolean) -> Unit, (JSONObject) -> Unit) -> Unit,
         volume: (DashVolume, (JSONObject?) -> Unit) -> Unit,
         clock: (DashClock.Action, (Boolean) -> Unit) -> Unit,
     ) {
@@ -215,8 +228,17 @@ object FrontendAuth {
             }
             val revoke = when (val request = request(message.data.orEmpty())) {
                 null -> return@addWebMessageListener
-                is Request.Capabilities -> return@addWebMessageListener respond(
-                    request.reply(DashPower.approved(config, site, routes.currentFor(config.network))))
+                is Request.Capabilities -> {
+                    val network = routes.currentFor(config.network)
+                    return@addWebMessageListener respond(request.reply(DashPower.approved(config, site, network),
+                        config.permitsAppTap(site, network)))
+                }
+                is Request.Voice -> {
+                    val action = request.action ?: return@addWebMessageListener respond(request.reply(false))
+                    return@addWebMessageListener voice(action, { respond(request.reply(it)) }) { event ->
+                        respond(JSONObject().put("portalVoice", event).toString())
+                    }
+                }
                 is Request.ShowAssist -> return@addWebMessageListener showAssist(request.pipeline)
                 is Request.Volume -> {
                     val action = request.action ?: return@addWebMessageListener respond(request.reply(null))
@@ -234,7 +256,9 @@ object FrontendAuth {
         }
         val sidebar = view.resources.openRawResource(com.smartqasa.view.R.raw.view_settings)
             .bufferedReader().use { it.readText() }
-        WebViewCompat.addDocumentStartJavaScript(view, script(sidebar), allowed)
+        val mic = view.resources.openRawResource(com.smartqasa.view.R.raw.portal_voice)
+            .bufferedReader().use { it.readText().trim() }
+        WebViewCompat.addDocumentStartJavaScript(view, script(sidebar, mic), allowed)
         if (config.display.kiosk == com.smartqasa.view.Product.kiosk) {
             WebViewCompat.addDocumentStartJavaScript(view, """
                 if (window === window.top) (() => {

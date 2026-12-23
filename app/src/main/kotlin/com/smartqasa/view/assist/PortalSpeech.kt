@@ -1,0 +1,116 @@
+package com.smartqasa.view.assist
+
+import com.smartqasa.view.connection.ChannelIO
+import com.smartqasa.view.core.Dashboard
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/** Portal owns the conversation. These two single-stage runs can never dispatch an intent. */
+internal object PortalSpeech {
+    const val TYPE = "smartqasa/portal_voice"
+    private val token = Regex("[a-f0-9]{32}")
+
+    data class Command(val id: String, val action: String, val text: String? = null)
+    data class Transcript(val text: String, val pipeline: String?)
+
+    fun parse(message: JSONObject): Command? {
+        if (message.length() != 3 || message.opt("type") != TYPE) return null
+        val payload = message.optJSONObject("payload") ?: return null
+        val id = payload.opt("id") as? String ?: return null
+        if (!token.matches(id)) return null
+        return when (val action = payload.opt("action") as? String) {
+            "start", "stop", "cancel" -> Command(id, action).takeIf { payload.length() == 2 }
+            "speak" -> {
+                val text = payload.opt("text") as? String ?: return null
+                Command(id, action, text).takeIf { payload.length() == 3 && text.length <= 1000 && text.isNotBlank() }
+            }
+            else -> null
+        }
+    }
+
+    private fun stage(name: String, pipeline: String?, input: JSONObject) =
+        JSONObject().put("id", 2).put("type", "assist_pipeline/run")
+            .put("start_stage", name).put("end_stage", name)
+            .put("pipeline", pipeline).put("input", input)
+
+    private suspend fun ChannelIO.nextEvent(): JSONObject {
+        while (true) {
+            val packet = read()
+            if (packet.opt("id") != 2) continue
+            when (packet.opt("type")) {
+                "result" -> check(packet.opt("success") == true)
+                "event" -> return packet.getJSONObject("event").also { check(it.opt("type") != "error") }
+            }
+        }
+    }
+
+    suspend fun recognize(
+        wire: ChannelIO, preferred: String?, verify: suspend () -> Unit,
+        listening: ((() -> Unit)?) -> Unit, capture: suspend (Int) -> Unit,
+    ): Transcript = coroutineScope {
+        wire.send(stage("stt", preferred, JSONObject().put("sample_rate", 16_000)))
+        var pipeline = preferred
+        var handler: Int? = null
+        var started = false
+        var mic: Job? = null
+        var timer: Job? = null
+        var words: String? = null
+        fun finish(eof: Boolean) {
+            val recording = mic ?: return
+            mic = null
+            recording.cancel()
+            timer?.cancel()
+            listening(null)
+            if (eof) wire.binary(Pipeline.audio(checkNotNull(handler)))
+        }
+        while (true) {
+            val event = wire.nextEvent()
+            val data = event.optJSONObject("data")
+            when (event.getString("type")) {
+                "run-start" -> {
+                    check(handler == null)
+                    handler = data?.optJSONObject("runner_data")?.opt("stt_binary_handler_id") as? Int
+                    check(checkNotNull(handler) in 0..255)
+                    (data?.opt("pipeline") as? String)?.let {
+                        check(it.matches(Regex("[a-zA-Z0-9_-]{1,128}")) && (preferred == null || preferred == it))
+                        pipeline = it
+                    }
+                }
+                "stt-start" -> {
+                    check(!started)
+                    started = true
+                    val channel = checkNotNull(handler)
+                    verify()
+                    mic = launch { capture(channel) }
+                    timer = launch { delay(30_000); finish(true) }
+                    listening { finish(true) }
+                }
+                "stt-vad-end" -> finish(true)
+                "stt-end" -> {
+                    check(started && words == null)
+                    finish(false)
+                    words = (data?.optJSONObject("stt_output")?.opt("text") as? String)?.trim()
+                    check(!words.isNullOrBlank() && words.length <= 4_000)
+                }
+                "run-end" -> break
+            }
+        }
+        Transcript(checkNotNull(words), pipeline)
+    }
+
+    suspend fun synthesize(wire: ChannelIO, site: Dashboard, pipeline: String?, text: String): String {
+        wire.send(stage("tts", pipeline, JSONObject().put("text", text)))
+        var url: String? = null
+        while (true) {
+            val event = wire.nextEvent()
+            when (event.getString("type")) {
+                "tts-end" -> url = Pipeline.speechUrl(site,
+                    event.getJSONObject("data").getJSONObject("tts_output").getString("url"))
+                "run-end" -> return checkNotNull(url)
+            }
+        }
+    }
+}

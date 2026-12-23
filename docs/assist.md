@@ -13,7 +13,11 @@ The assistant list is loaded when you open **Preferred assistant**. If the serve
 
 ## Start a conversation
 
-Tap the microphone in the SmartQasa Portal dock or use an **Assist** action on a Home Assistant dashboard. In personal View you can also press and hold the View icon on a supported Android launcher and choose **Assist**. This shortcut requires an unlocked, signed-in device. It opens the dialog without sending a question or turning on the microphone.
+In a compatible SmartQasa Portal, tap the dock microphone once and speak when you see **Listening**. Android asks for microphone access the first time. Tap to stop or let speech detection finish. The selected Home Assistant pipeline transcribes your words. Portal handles the request and can ask View to speak the answer when **Spoken replies** is on. Each follow-up needs a fresh tap. Leaving the page or locking the screen ends the voice session.
+
+View sends audio directly to the configured Home Assistant server. Portal receives the transcript, assistant ID, spoken reply preference and, when **Use this device’s area** is enabled and available, the Home Assistant device ID.
+
+An **Assist** action on an ordinary Home Assistant dashboard opens the View Assist dialog. In personal View you can also press and hold the View icon on a supported Android launcher and choose **Assist**. This shortcut requires an unlocked, signed-in device. It opens the dialog without sending a question or turning on the microphone. **Open Assist with** controls the initial input in this dialog.
 
 - Choose **Tap to talk** to start recording. Android asks for microphone access the first time. Use **Stop listening** when you finish, or let speech detection end the recording. View stops after 30 seconds at most.
 - Choose **Use keyboard** to type a request and press **Send**. Typing works with microphone permission denied.
