@@ -40,6 +40,11 @@
     <string name="help_privacy">Help and privacy</string>
     <string name="help_summary">Get sign-in help and read the privacy policy.</string>
     <string name="help_reset_summary">Get sign-in help, review privacy or clear local data.</string>
+    <string name="tablet_reload">Reload Dashboard</string>
+    <string name="play_store">Play Store</string>
+    <string name="play_store_unavailable">Google Play Store isn’t available on this tablet.</string>
+    <string name="play_store_protected">To open Play Store on this tablet, turn off Kiosk protection in Settings first.</string>
+    <string name="tablet_exit">Exit</string>
     <string name="exit_view">Exit View</string>
     <string name="exit_protected_summary">Pause Kiosk protection until you reopen View</string>
     <string name="exit_restricted">Android couldn’t exit View. Check screen pinning and Kiosk protection.</string>

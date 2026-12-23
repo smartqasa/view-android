@@ -6,7 +6,9 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.DialogInterface
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
+import android.os.Build
 import android.os.Looper
 import android.provider.Settings
 import android.view.MotionEvent
@@ -24,7 +26,9 @@ import androidx.core.view.children
 import com.google.android.material.textfield.TextInputLayout
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
+import com.smartqasa.view.kiosk.AppReturn
 import com.smartqasa.view.kiosk.Verifier
+import org.junit.Assume.assumeTrue
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -32,6 +36,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -76,16 +81,17 @@ class SettingsAccessTest {
         touch(finish, 1f)
     }
 
-    @Test fun drawerHasJustThreeActionsAndBackRestoresEachLevel() {
+    @Test fun drawerActionsMatchTheProductAndBackRestoresEachLevel() {
         val host = screen(Product.kiosk, owner = Product.managed)
         if (Product.kiosk) host.unlockSettings() else host.openPhoneDrawer()
         val page = settingsPage()
         fun checkDrawer() {
             val list = assertNotNull(page.findViewById<View>(R.id.openSettings)).parent as ViewGroup
             val actions = list.children.filter { it.isClickable }.toList()
-            assertEquals(listOf(R.id.openSettings, R.id.reload, R.id.exitView), actions.map { it.id })
-            assertEquals(listOf("Settings", "Reload dashboard", "Exit View"),
-                actions.map { it.contentDescription.toString().substringBefore(',') })
+            val expected = if (Product.kiosk) listOf(R.id.openSettings to "Settings", R.id.reload to "Reload Dashboard",
+                R.id.playStore to "Play Store", R.id.exitView to "Exit")
+            else listOf(R.id.openSettings to "Settings", R.id.reload to "Reload dashboard", R.id.exitView to "Exit View")
+            assertEquals(expected, actions.map { it.id to it.contentDescription.toString().substringBefore(',') })
             assertNotNull(page.findViewById<View>(R.id.device_ip))
             assertTrue(list.children.filterIsInstance<TextView>().any { it.text.endsWith(BuildConfig.VERSION_NAME) })
             assertNull(page.findViewById<View>(R.id.returnHome))
@@ -94,6 +100,7 @@ class SettingsAccessTest {
         chooseSetting(R.id.openSettings)
         assertNull(page.findViewById<View>(R.id.device_ip))
         assertNull(page.findViewById<View>(R.id.reload))
+        assertNull(page.findViewById<View>(R.id.playStore))
         val home = assertNotNull(page.findViewById<ViewGroup>(R.id.returnHome))
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, home.importantForAccessibility)
         assertTrue(home.children.all { it.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS })
@@ -111,6 +118,81 @@ class SettingsAccessTest {
         page.onBackPressedDispatcher.onBackPressed()
         settleDrawer()
         assertFalse(page.isShowing)
+    }
+
+    @Test @Config(sdk = [29, 37])
+    fun playStoreIsResolvedAtTapAndOpensOnlyFromTheUnlockedTabletDrawer() {
+        val host = screen(Product.kiosk, owner = Product.managed)
+        if (!Product.kiosk) {
+            host.openPhoneDrawer()
+            assertNull(settingsPage().findViewById<View>(R.id.playStore))
+            return
+        }
+        host.testPin()
+        host.swipe()
+        assertNull(prompt().findViewById<View>(R.id.playStore))
+        submitPin()
+        val drawer = settingsPage()
+        chooseSetting(R.id.playStore)
+        assertEquals(host.getString(R.string.play_store_unavailable), ShadowToast.getTextOfLatestToast())
+        assertTrue(drawer.isShowing)
+        assertNull(shadowOf(host).nextStartedActivity)
+
+        val target = installPlayStore(host)
+        chooseSetting(R.id.playStore)
+        val launch = assertNotNull(shadowOf(host).nextStartedActivity)
+        assertEquals(Intent.ACTION_MAIN, launch.action)
+        assertTrue(launch.hasCategory(Intent.CATEGORY_LAUNCHER))
+        assertEquals(target, launch.component)
+        assertNull(launch.data)
+        assertNull(launch.extras)
+        assertNull(shadowOf(host).nextStartedActivity)
+        settleDrawer()
+        assertFalse(drawer.isShowing)
+    }
+
+    private fun installPlayStore(host: MainActivity): ComponentName {
+        val target = ComponentName("com.android.vending", "com.android.vending.Store")
+        val packages = shadowOf(host.packageManager)
+        val info = packages.addActivityIfNotPresent(target)
+        info.enabled = true
+        info.exported = true
+        info.applicationInfo.enabled = true
+        packages.addOrUpdateActivity(info)
+        packages.addIntentFilterForActivity(target, IntentFilter(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        })
+        return target
+    }
+
+    @Test @Config(sdk = [29, 37])
+    fun playStoreKeepsManagedProtectionAndLeavesNoPermanentException() {
+        assumeTrue(Product.managed)
+        val host = screen(true, owner = true)
+        val target = installPlayStore(host)
+        host.unlockSettings()
+        val policy = host.getSystemService(DevicePolicyManager::class.java)
+        val admin = ComponentName(host, "com.smartqasa.view.mobile.ViewAdmin")
+        val tasks = host.getSystemService(ActivityManager::class.java)
+        if (Build.VERSION.SDK_INT >= 30)
+            policy.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK)
+        policy.setLockTaskPackages(admin, arrayOf(host.packageName))
+        val tablet = host.getSharedPreferences("tablet", 0)
+        tablet.edit().putBoolean("managed", true).putInt("lockFeatures", 0).apply()
+        shadowOf(tasks).setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_LOCKED)
+        chooseSetting(R.id.playStore)
+        if (Build.VERSION.SDK_INT < 30) {
+            assertEquals(host.getString(R.string.play_store_protected), ShadowToast.getTextOfLatestToast())
+            assertNull(shadowOf(host).nextStartedActivity)
+            assertTrue(settingsPage().isShowing)
+        } else {
+            assertEquals(target, assertNotNull(shadowOf(host).nextStartedActivity).component)
+            assertEquals(setOf(host.packageName, target.packageName), policy.getLockTaskPackages(admin).toSet())
+            AppReturn.end(host)
+        }
+        assertEquals(ActivityManager.LOCK_TASK_MODE_LOCKED, tasks.lockTaskModeState)
+        assertEquals(listOf(host.packageName), policy.getLockTaskPackages(admin).toList())
+        assertFalse(tablet.contains("guest"))
     }
 
     @Test fun phoneHasPersonalFeaturesAndLocalSettingsWithoutAdministration() {

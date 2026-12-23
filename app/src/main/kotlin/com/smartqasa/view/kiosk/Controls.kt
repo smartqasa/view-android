@@ -193,11 +193,17 @@ internal class Controls(
                     else -> R.string.route_https
                 }
             }
-            drawerAction(R.string.reload, R.drawable.ic_refresh, R.id.reload) {
+            val tablet = Product.kiosk && kiosk
+            drawerAction(if (tablet) R.string.tablet_reload else R.string.reload, R.drawable.ic_refresh, R.id.reload) {
                 close()
                 reload()
             }
-            drawerAction(R.string.exit_view, R.drawable.ic_exit, R.id.exitView,
+            if (tablet) drawerAction(R.string.play_store, R.drawable.ic_play_store, R.id.playStore) {
+                if (page === this && isShowing && !protection.pin.showing &&
+                    activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    apps.openPlayStore()) close()
+            }
+            drawerAction(if (tablet) R.string.tablet_exit else R.string.exit_view, R.drawable.ic_exit, R.id.exitView,
                 if (protection.lock.managed) R.string.exit_protected_summary else 0) { exit(this) }
             group(R.string.home_section)
             if (kiosk != Product.kiosk) {

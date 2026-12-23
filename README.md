@@ -54,7 +54,7 @@ Swipe left from the right edge to open **View settings**. Aim for the middle of 
 - **View Kiosk** and **View Managed** fill the screen. On tablets with button navigation, the Android **Back** button also opens settings. When protected you can also tap the top-left corner five times. Set a 4–10 digit PIN and keep the recovery code private. A PIN protects access to settings. The separate **Kiosk protection** switch in View Managed restricts Android itself. See [tablet setup](docs/tablets.md).
 - **Offline**, use the local settings button or **Retry now**. View reconnects automatically. Screen Off and the idle screen keep priority over the reconnect screen.
 
-At the bottom of the settings drawer, **Device IP** shows the address on the device’s current network when available. **Exit View** closes the dashboard and keeps your sign-in and device registration. If View is your Home app, it opens another Android launcher for this exit, or Android’s Home settings if none is available. The Home button still returns to View. On a protected tablet, exiting from unlocked settings pauses protection until View opens again.
+At the bottom of the settings drawer, **Device IP** shows the address on the device’s current network when available. **Exit** on tablets and **Exit View** on phones close the dashboard and keep your sign-in and device registration. If View is your Home app, it opens another Android launcher for this exit, or Android’s Home settings if none is available. The Home button still returns to View. On a protected tablet, exiting from unlocked settings pauses protection until View opens again.
 
 ### Assist and device status
 
@@ -76,7 +76,7 @@ Open **Settings → Connection and diagnostics** to check the route, test your r
 
 ### Device settings
 
-Open **View settings** for the SmartQasa View drawer. Kiosk requires the PIN or recovery code before showing it. Choose **Settings**, **Reload dashboard** or **Exit View**. Back moves up one level at a time. You can also swipe the drawer right or tap outside it.
+Open **View settings** for the SmartQasa View drawer. Kiosk requires the PIN or recovery code before showing it. View Kiosk and View Managed offer **Settings**, **Reload Dashboard**, **Play Store** and **Exit**. Personal View offers **Settings**, **Reload dashboard** and **Exit View**. Back moves up one level at a time. You can also swipe the drawer right or tap outside it.
 
 In Suite Pro, use the Portal layout editor to choose what the screensaver shows and when it starts. Portal handles the timer and the first tap to wake. With **Wake on motion** enabled and camera access granted, View Kiosk and View Managed signal movement to Portal locally while the screensaver is visible.
 

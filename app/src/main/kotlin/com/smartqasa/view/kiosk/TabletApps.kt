@@ -71,6 +71,19 @@ internal class TabletApps(private val host: AppCompatActivity, private val prote
         launch(request)
     }
 
+    fun openPlayStore(): Boolean {
+        val request = resolve(AppLink("com.android.vending", null))
+        if (request == null) {
+            host.note(R.string.play_store_unavailable)
+            return false
+        }
+        if (protection.lock.managed && Build.VERSION.SDK_INT < 30) {
+            host.note(R.string.play_store_protected)
+            return false
+        }
+        return launch(request)
+    }
+
     fun openAndroidSettings(): Boolean {
         val request = Intent(Settings.ACTION_SETTINGS)
         val target = pm.resolveActivity(request, PackageManager.MATCH_SYSTEM_ONLY or
