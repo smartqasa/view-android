@@ -31,6 +31,11 @@ Google must restrict the provider to the owner and repository IDs, the main ref,
 the manual dispatch event and this exact workflow on main. The job requests a
 ten-minute Play token. Store no Google private key in this repository.
 
+Verification without a draft has read-only repository access. GitHub requires
+push access to read unpublished releases. Only the job with both draft inputs
+gets `contents: write`. It uses GET requests to fetch the draft and file and
+does not save Git credentials in the checkout.
+
 The Play account needs testing release and required read permissions for the two
 apps only. The workflow only writes to the internal track and has no production
 operation. Run the offline contract tests with

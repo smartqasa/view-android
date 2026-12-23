@@ -27,8 +27,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  internal:
+  verify:
     if: >-
+      (inputs.draft_id == '' || inputs.sha256 == '') &&
       github.repository_id == '1504599577' &&
       github.ref == 'refs/heads/main' &&
       github.actor_id == '54689141' &&
@@ -38,7 +39,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    steps:
+    steps: &play_steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -70,3 +71,20 @@ jobs:
           EXPECTED_SHA256: ${{ inputs.sha256 }}
           RELEASE_NOTES: ${{ inputs.notes }}
         run: python3 publishing/play.py run
+
+  # GitHub requires push access even for GET on an unpublished release.
+  # Only an explicit draft transfer needs that permission. No credentials
+  # persist in the checkout and the transfer only performs GET requests.
+  with-draft:
+    if: >-
+      inputs.draft_id != '' && inputs.sha256 != '' &&
+      github.repository_id == '1504599577' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '54689141' &&
+      github.triggering_actor == 'smartqasa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      id-token: write
+    steps: *play_steps
