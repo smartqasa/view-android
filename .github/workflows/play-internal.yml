@@ -1,0 +1,72 @@
+name: View Play internal testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Verify both tracks or publish one signed bundle
+        required: true
+        default: verify
+        type: choice
+        options: [verify, publish-view, publish-kiosk]
+      draft_id:
+        description: Numeric ID of the unpublished staging draft (optional for verify)
+        type: string
+      sha256:
+        description: SHA-256 of the locally signed bundle (required for a draft)
+        type: string
+      notes:
+        description: English release notes (publish only)
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-internal
+  cancel-in-progress: false
+
+jobs:
+  internal:
+    if: >-
+      github.repository_id == '1504599577' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '54689141' &&
+      github.triggering_actor == 'smartqasa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check publishing restrictions
+        run: python3 -m unittest discover -s publishing -p 'test_*.py'
+      - name: Retrieve the selected signed bundle
+        if: inputs.operation != 'verify' || inputs.draft_id != '' || inputs.sha256 != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation }}
+          DRAFT_ID: ${{ inputs.draft_id }}
+          EXPECTED_SHA256: ${{ inputs.sha256 }}
+        run: python3 publishing/play.py stage
+      - name: Obtain a short-lived Google Play token
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.VIEW_PLAY_PROVIDER }}
+          service_account: ${{ vars.VIEW_PLAY_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 600s
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Check or update internal testing
+        env:
+          GOOGLE_PLAY_TOKEN: ${{ steps.auth.outputs.access_token }}
+          OPERATION: ${{ inputs.operation }}
+          EXPECTED_SHA256: ${{ inputs.sha256 }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: python3 publishing/play.py run

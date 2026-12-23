@@ -10,7 +10,37 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      products: ${{ steps.changes.outputs.products }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check release channels, Home Assistant examples and publishing restrictions
+        run: |
+          /usr/bin/python3 home-assistant/check_examples.py
+          python3 -m unittest discover -s publishing
+          python3 -m unittest discover -s .github
+      - name: Select affected products
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          products=$(python3 .github/products.py)
+          echo "Selected products $products"
+          echo "products=$products" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: scope
+    if: needs.scope.outputs.products != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        product: ${{ fromJSON(needs.scope.outputs.products) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -22,16 +52,34 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - name: Check release channels and Home Assistant blueprints and examples
-        run: /usr/bin/python3 home-assistant/check_examples.py
-      - name: Test and lint the three products
-        run: >-
-          ./gradlew :core:test :provisioning:test
-          :app:testPersonalDebugUnitTest :app:testKioskDebugUnitTest :app:testManagedDebugUnitTest
-          :app:lintPersonalDebug :app:lintKioskDebug :app:lintManagedDebug --stacktrace
-      - name: Build both Play bundles and verify the managed-only emulator QR
-        run: >-
-          ./gradlew :app:bundlePersonalRelease :app:bundleKioskRelease
-          :app:assembleManagedRelease :app:assembleManagedDebugAndroidTest
-          :app:assemblePersonalDebugAndroidTest :app:assembleKioskDebugAndroidTest
-          :provisioning:labQr --stacktrace
+      - name: Test, lint and build the product
+        env:
+          PRODUCT: ${{ matrix.product }}
+        run: |
+          case "$PRODUCT" in
+            Managed) release=(:app:assembleManagedRelease :provisioning:test :provisioning:labQr :core:test) ;;
+            Personal|Kiosk) release=(":app:bundle${PRODUCT}Release") ;;
+            *) exit 1 ;;
+          esac
+          ./gradlew --build-cache --stacktrace ":app:test${PRODUCT}DebugUnitTest" \
+            ":app:lint${PRODUCT}Debug" ":app:assemble${PRODUCT}DebugAndroidTest" "${release[@]}"
+
+  # Preserve the original required check name, including for a feed-only push.
+  verify:
+    needs: [scope, android]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Confirm all selected checks passed
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          PRODUCTS: ${{ needs.scope.outputs.products }}
+          ANDROID: ${{ needs.android.result }}
+        run: |
+          test "$SCOPE" = success
+          if [[ "$PRODUCTS" = '[]' ]]; then
+            test "$ANDROID" = skipped
+          else
+            test "$ANDROID" = success
+          fi
