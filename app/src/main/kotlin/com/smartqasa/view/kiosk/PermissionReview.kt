@@ -1,6 +1,7 @@
 package com.smartqasa.view.kiosk
 
 import android.Manifest.permission
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,6 +14,7 @@ internal class PermissionReview(
     private val activity: AppCompatActivity,
     private val openSettings: () -> Unit,
     private val refresh: () -> Unit,
+    private val protection: Protection? = null,
     private val hasCamera: () -> Boolean = {
         activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
     },
@@ -20,13 +22,17 @@ internal class PermissionReview(
     private class Access(val title: Int, val id: Int, val detail: Int, vararg val permissions: String)
 
     private var pending: DeviceSettings? = null
+    private var controllerAllowed = false
     private val settingsOnly = mutableSetOf<String>()
     val requesting get() = pending != null
 
     private val launcher = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val page = pending
         pending = null
+        restorePolicy()
         if (page != null && page === activity.kioskDrawer && page.isShowing) {
+            // A blocked Android activity can look like a successful launch and return no answers.
+            if (result.isEmpty()) activity.note(R.string.review_unavailable)
             // A false rationale before the first request is normal. Only use it after a denial.
             for ((name, granted) in result) {
                 if (!granted && !activity.shouldShowRequestPermissionRationale(name)) settingsOnly.add(name)
@@ -37,7 +43,32 @@ internal class PermissionReview(
 
     fun cancel() {
         pending = null
+        restorePolicy()
         settingsOnly.clear()
+    }
+
+    // Android 11+ blocks the system permission activity inside a restricted Lock Task.
+    // Reuse the managed, time-limited guest policy. Never allow Settings or an app
+    // chosen by the caller here. The platform still asks for every missing grant.
+    private fun preparePrompt() {
+        val policy = protection?.lock ?: return
+        if (Build.VERSION.SDK_INT < 30 || (!policy.managed && !policy.locked)) return
+        check(policy.active && policy.remoteReady)
+        val handler = checkNotNull(activity.packageManager.resolveActivity(
+            Intent("android.content.pm.action.REQUEST_PERMISSIONS"),
+            PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY
+        )?.activityInfo)
+        check(handler.exported && handler.enabled && handler.applicationInfo.enabled &&
+            handler.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 &&
+            handler.packageName != activity.packageName && handler.packageName != "android")
+        controllerAllowed = true
+        AppReturn.begin(activity, policy, handler.packageName, 5)
+    }
+
+    private fun restorePolicy() {
+        if (!controllerAllowed) return
+        controllerAllowed = false
+        AppReturn.end(activity)
     }
 
     private fun supported() = buildList {
@@ -71,9 +102,11 @@ internal class PermissionReview(
         if (missing.isEmpty()) return refresh()
         pending = page
         try {
+            preparePrompt()
             launcher.launch(missing.flatMap { it.permissions.asList() }.toTypedArray())
         } catch (_: RuntimeException) {
             pending = null
+            restorePolicy()
             activity.note(R.string.review_unavailable)
             refresh()
         }

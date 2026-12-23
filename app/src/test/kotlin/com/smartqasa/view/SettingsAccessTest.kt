@@ -7,6 +7,8 @@ import android.content.ComponentName
 import android.content.DialogInterface
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Looper
@@ -163,6 +165,51 @@ class SettingsAccessTest {
             addCategory(Intent.CATEGORY_LAUNCHER)
         })
         return target
+    }
+
+    @Test fun managedMicrophonePromptAllowsOnlyTheSystemHandlerUntilTheResult() {
+        assumeTrue(Product.managed)
+        val host = screen(true, owner = true)
+        val hardware = shadowOf(host.packageManager)
+        hardware.setSystemFeature(PackageManager.FEATURE_MICROPHONE, true)
+        host.unlockSettings()
+        val policy = host.getSystemService(DevicePolicyManager::class.java)
+        val admin = ComponentName(host, "com.smartqasa.view.mobile.ViewAdmin")
+        val tasks = host.getSystemService(ActivityManager::class.java)
+        val flags = DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK
+        policy.setLockTaskFeatures(admin, flags)
+        policy.setLockTaskPackages(admin, arrayOf(host.packageName))
+        val journal = host.getSharedPreferences("tablet", 0)
+        journal.edit().putBoolean("managed", true).putInt("lockFeatures", 0).apply()
+        shadowOf(tasks).setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_LOCKED)
+        val target = ComponentName("example.permissioncontroller", "example.permissioncontroller.Grant")
+        val info = hardware.addActivityIfNotPresent(target)
+        info.exported = true
+        info.enabled = true
+        info.applicationInfo.enabled = true
+        hardware.addOrUpdateActivity(info)
+        hardware.addIntentFilterForActivity(target, IntentFilter("android.content.pm.action.REQUEST_PERMISSIONS").apply {
+            addCategory(Intent.CATEGORY_DEFAULT)
+        })
+        chooseSetting(R.id.permissionReview, R.id.permissionMicrophone)
+        assertNull(shadowOf(host).lastRequestedPermission)
+        assertEquals(listOf(host.packageName), policy.getLockTaskPackages(admin).toList())
+        assertFalse(journal.contains("guest"))
+
+        info.applicationInfo.flags = info.applicationInfo.flags or ApplicationInfo.FLAG_SYSTEM
+        hardware.addOrUpdateActivity(info)
+        chooseSetting(R.id.permissionMicrophone)
+        val prompt = assertNotNull(shadowOf(host).lastRequestedPermission)
+        assertEquals(listOf(android.Manifest.permission.RECORD_AUDIO), prompt.requestedPermissions.toList())
+        assertEquals(setOf(host.packageName, target.packageName), policy.getLockTaskPackages(admin).toSet())
+        assertEquals(ActivityManager.LOCK_TASK_MODE_LOCKED, tasks.lockTaskModeState)
+        assertEquals(flags, policy.getLockTaskFeatures(admin))
+        host.onRequestPermissionsResult(prompt.requestCode, prompt.requestedPermissions,
+            intArrayOf(PackageManager.PERMISSION_DENIED))
+        assertEquals(ActivityManager.LOCK_TASK_MODE_LOCKED, tasks.lockTaskModeState)
+        assertEquals(listOf(host.packageName), policy.getLockTaskPackages(admin).toList())
+        assertFalse(journal.contains("guest"))
+        assertTrue(settingsPage().isShowing)
     }
 
     @Test @Config(sdk = [29, 37])

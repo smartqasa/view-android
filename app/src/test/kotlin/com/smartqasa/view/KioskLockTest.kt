@@ -82,6 +82,23 @@ class KioskLockTest {
         SettingsStore(app).save(Configuration(home, DisplayMode(kiosk = true)))
         val manager = shadowOf(app.packageManager)
         manager.setSystemFeature(PackageManager.FEATURE_MICROPHONE, true)
+        if (Product.managed) {
+            val admin = ComponentName(app, "com.smartqasa.view.mobile.ViewAdmin")
+            shadowOf(app.getSystemService(DevicePolicyManager::class.java)).apply {
+                setActiveAdmin(admin)
+                setDeviceOwner(admin)
+            }
+            val target = ComponentName("example.permissioncontroller", "example.permissioncontroller.Grant")
+            val info = manager.addActivityIfNotPresent(target)
+            info.enabled = true
+            info.exported = true
+            info.applicationInfo.enabled = true
+            info.applicationInfo.flags = info.applicationInfo.flags or ApplicationInfo.FLAG_SYSTEM
+            manager.addOrUpdateActivity(info)
+            manager.addIntentFilterForActivity(target, IntentFilter("android.content.pm.action.REQUEST_PERMISSIONS").apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+            })
+        }
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val host = controller.get()
         val holder = ReflectionHelpers.getField<Protection>(host, "protection")

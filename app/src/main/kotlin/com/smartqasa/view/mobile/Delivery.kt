@@ -34,6 +34,12 @@ internal class DeliveryBackoff(private val initial: Long = 2_000L) {
     }
 }
 
+/** HA can accept a socket before the View integration registers its commands. */
+internal fun Configuration.retryDelivery(reason: ViewError) = registered && when (reason) {
+    ViewError.MISSING, ViewError.UNAVAILABLE, ViewError.INVALID -> true
+    ViewError.REVOKED, ViewError.AUTHORIZATION, ViewError.REPLACED, ViewError.INVALID_REPORT -> false
+}
+
 /** One subscription per registration. The legacy dashboard-only path can show plain text only. */
 internal fun Configuration.wantsDelivery(inFront: Boolean, service: Boolean, messages: Boolean, find: Boolean,
     background: Boolean = false) =
@@ -360,7 +366,7 @@ internal object Delivery {
                     failure(e)
                 } catch (e: ViewFailure) {
                     failure(e)
-                    if (e.reason != ViewError.UNAVAILABLE && e.reason != ViewError.INVALID) return@launch
+                    if (!saved.retryDelivery(e.reason)) return@launch
                 } catch (e: Exception) {
                     failure(e)
                     // A previously approved local connection can carry ordinary controls only.

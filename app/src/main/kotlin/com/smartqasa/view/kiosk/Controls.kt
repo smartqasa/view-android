@@ -161,7 +161,7 @@ internal class Controls(
 
     private var page: DeviceSettings? = null
     private val review = if (Product.kiosk) PermissionReview(activity, ::openAppPermissions,
-        { page?.refresh() }, { screen.hasCamera }) else null
+        { page?.refresh() }, protection) { screen.hasCamera } else null
     val requestingPermissions get() = review?.requesting == true
     private val locationOptions = LocationOptions(activity, read, ::permissions, { protection.locked }) {
         page?.refresh()

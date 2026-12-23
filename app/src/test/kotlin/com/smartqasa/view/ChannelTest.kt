@@ -21,6 +21,7 @@ import com.smartqasa.view.mobile.CaptureRequest
 import com.smartqasa.view.mobile.Destination
 import com.smartqasa.view.mobile.Status
 import com.smartqasa.view.mobile.destination
+import com.smartqasa.view.mobile.retryDelivery
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.launch
@@ -80,6 +81,38 @@ class ChannelTest {
         assertTrue(!wire.sent[1].getBoolean("enroll"))
         assertEquals(notifications && dismissals && commands, protocol.supportsNotificationCommands)
         return PushChannel(protocol, eligible, reportResult = reportResult)
+    }
+
+    @Test fun earlyHomeAssistantRestartRetriesTheSameRegistrationWithoutEnrolling() = runBlocking {
+        val key = DeviceIdentity(java.security.KeyPairGenerator.getInstance("EC").apply {
+            initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair())
+        val saved = Configuration(checkNotNull(Dashboard.forSetup("https://ha.example.org")),
+            DisplayMode(Product.kiosk), "session", installId = key.id)
+        val backoff = DeliveryBackoff()
+        for (limit in listOf(2_000L, 4_000L, 8_000L, 16_000L, 32_000L, 60_000L, 60_000L)) {
+            val early = Fixture("""{"id":1,"type":"result","success":false,"error":{"code":"unknown_command"}}""")
+            val failure = assertFailsWith<ViewFailure> { ViewProtocol(early).open(key, true) }
+            assertEquals(ViewError.MISSING, failure.reason)
+            assertTrue(saved.retryDelivery(failure.reason))
+            assertTrue(backoff.next() in (limit * 3 / 4)..limit)
+            assertEquals("smartqasa_view/v1/challenge", early.sent.single().getString("type"))
+        }
+        val ready = Fixture(
+            """{"id":1,"type":"result","success":true,"result":{"nonce":"${"a".repeat(64)}"}}""",
+            """{"id":2,"type":"result","success":true,"result":{"install_id":"${key.id}"}}""")
+        ViewProtocol(ready).open(key, true)
+        assertTrue(ready.sent.last().getBoolean("subscribe"))
+        assertTrue(!ready.sent.last().getBoolean("enroll"))
+    }
+
+    @Test fun startupRetryCannotReviveUnregisteredOrRejectedSubscriptions() {
+        val saved = Configuration(checkNotNull(Dashboard.forSetup("https://ha.example.org")),
+            DisplayMode(Product.kiosk), "session", installId = "registered")
+        assertEquals(setOf(ViewError.MISSING, ViewError.INVALID, ViewError.UNAVAILABLE),
+            ViewError.entries.filter(saved::retryDelivery).toSet())
+        assertTrue(!saved.copy(installId = null).retryDelivery(ViewError.MISSING))
+        assertTrue(!saved.copy(credential = null).retryDelivery(ViewError.MISSING))
     }
 
     @Test fun commandsAreNegotiatedSeparatelyFromTheExistingNotificationVersions() = runBlocking {

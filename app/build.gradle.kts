@@ -24,19 +24,19 @@ android {
     productFlavors {
         create("managed") {
             dimension = "product"
-            versionCode = 42
-            versionName = "0.1.0"
+            versionCode = 43
+            versionName = "0.1.1-beta.1"
         }
         create("personal") {
             dimension = "product"
-            versionCode = 39
-            versionName = "0.1.0-internal.21"
+            versionCode = 40
+            versionName = "0.1.0-internal.22"
         }
         create("kiosk") {
             dimension = "product"
             applicationId = "com.smartqasa.view.kiosk"
-            versionCode = 16
-            versionName = "0.1.0-internal.16"
+            versionCode = 17
+            versionName = "0.1.0-internal.17"
         }
     }
     sourceSets {
