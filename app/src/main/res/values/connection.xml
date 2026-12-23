@@ -38,7 +38,7 @@
     <string name="location_option">Location for automations</string>
     <string name="automations_section">Automations</string>
     <string name="background_title">Keep automations working when View is closed?</string>
-    <string name="background_detail">Choose “%1$s” to let View periodically send location to Home Assistant in the background. Android can delay updates. Otherwise View shares only while it is open.</string>
+    <string name="background_detail">Choose “%1$s” to let View report location in the background, including when entering and leaving zones on personal devices. Android can delay updates. Otherwise View shares only while it is open.</string>
     <string name="allow_background">Allow background location</string>
     <string name="foreground_only">Only while using View</string>
     <item type="id" name="httpServer" />

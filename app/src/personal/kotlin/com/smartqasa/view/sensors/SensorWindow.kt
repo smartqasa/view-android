@@ -127,7 +127,10 @@ internal class SensorWindow {
             LocationManagerCompat.getCurrentLocation(manager, provider, signal,
                 ContextCompat.getMainExecutor(context)) { waiting.resume(it) }
         } ?: return null
-        if (SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos !in 0L..120_000_000_000L ||
+        val home = com.smartqasa.view.SettingsStore(context).read() ?: return null
+        val tracking = com.smartqasa.view.mobile.TrackingState(context, home)
+        if (!tracking.exact || !fix.hasAccuracy() || fix.accuracy > tracking.number("geocodeAccuracy", 200) ||
+            SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos !in 0L..120_000_000_000L ||
             !DeviceSensors.granted(context, "phone_geocoded_location") || DeviceSensors.visible !== this ||
             epoch != start) return null
         val geocoder = Geocoder(context)

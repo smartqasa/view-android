@@ -49,9 +49,17 @@ Enable only the controls you need on the device. On SmartQasa View 0.3.2 the dev
 
 ## Location for automations
 
-The separate location choice starts off. If you opt in, View sends a location report with latitude, longitude, time and accuracy to your registration. Android determines the precision. View asks separately about background access on supported versions. The device can sample at dashboard start and periodically while open. With background access, Android schedules a separate job at roughly 15-minute intervals and can delay it. This is periodic reporting, without instant zone crossing events or stored location history in View.
+On View integration 0.6.0, start with **Settings → Status and location**. Location sharing is off until you choose it. Android asks separately for foreground and background access. For timely arrival and departure reports on personal View, allow precise location all the time and leave **Background Location**, **Location Zone** and **Single Accurate Location** on. View uses balanced updates, monitors Home Assistant zones and retries uncertain fixes. Battery restrictions, connectivity, GPS reception and Android scheduling can delay transitions.
 
-Updates prefer HTTPS. If only local HTTP is available, location can be sent unencrypted on a matching trusted network. With **On any network** and no HTTPS alternative, location sharing pauses. Unavailable routes and stale fixes are dropped. User permissions, the registration and the route are rechecked before sending. To stop, choose **Settings → Status and location → Location for automations → Do not share my location**. Home Assistant keeps any previous history according to its own settings.
+**Zone Name Only** shares membership without coordinates or street addresses. View follows the home’s experimental improved zone detection setting. You can adjust the accuracy limits for each source, the minimum request interval and optional address synchronization. Turn on **Location history** under diagnostics for up to 48 hours of local events without coordinates. Turning it off clears the history.
+
+**Automatic high accuracy** starts off. Choose zone or paired Bluetooth triggers and optionally require both. A positive zone range (default 300 m) runs high accuracy just outside the selected zone and releases it inside. A zero range keeps it on inside. Other triggers can keep it running.
+
+**Live Tracking** is a separate timed session. Its duration defaults to 30 minutes and accepts 5–360 minutes in five-minute steps. To allow requests from Home Assistant, enable **Remote location controls** and allow notifications. Use the View device’s switch and duration number to start or stop a session. Ending a session releases only its own high accuracy request.
+
+Kiosk and Managed displays skip phone geofences and automatic triggers. On an enrolled Managed device, **Device Recovery** separately allows remote fixes and timed tracking when routine sharing is off. Leave it off unless the device owner wants that access.
+
+Updates prefer HTTPS. If only local HTTP is available, location can be sent unencrypted on a matching trusted network. With **On any network** and no HTTPS alternative, location sharing pauses. Unavailable routes and stale fixes are dropped. User permissions, the registration and the route are rechecked before sending. To stop, choose **Settings → Status and location → Location for automations → Do not share my location** and turn off **Device Recovery** if enabled. Home Assistant keeps any previous history according to its own settings.
 
 ## Assist
 

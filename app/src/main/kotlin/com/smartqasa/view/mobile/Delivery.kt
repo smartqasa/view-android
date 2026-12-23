@@ -60,6 +60,15 @@ internal interface DeliveryExtension {
 
 internal object Delivery {
     private var extension: DeliveryExtension? = null
+    private var location: Pair<Session, PushChannel>? = null
+    suspend fun fix(home: Configuration, origin: String, fields: JSONObject, valid: () -> Boolean): Boolean {
+        val (session, channel) = location ?: return false
+        if (!connected || !session.config.sameDelivery(home) || session.site.origin != origin) return false
+        session.checkRoute()
+        check(valid())
+        channel.fix(fields)
+        return true
+    }
     fun withdrawApps() {
         extension?.close()
         extension = null
@@ -77,6 +86,8 @@ internal object Delivery {
         foreground = client
         restart()
     }
+
+    fun trackingChanged() { foreground?.refreshStatus() }
 
     fun messagesChanged() {
         if (foreground != null) restart()
@@ -111,7 +122,8 @@ internal object Delivery {
             // Interactive commands work without POST_NOTIFICATIONS or a running alert service.
             if (client != null && saved.registered) return true
             return options.permitted() && saved.wantsDelivery(client != null, service != null,
-                options.enabled(saved, "messages"), options.enabled(saved, "find"))
+                options.enabled(saved, "messages") || TrackingState(routes.app, saved).remote,
+                options.enabled(saved, "find"))
         }
         worker = scope.launch {
             val owner = coroutineContext.job
@@ -161,6 +173,10 @@ internal object Delivery {
                             if (accepted) backoff.reset()
                             if (client != null) rejectedStatusFor = if (accepted) null else saved.installId
                         })
+                        push.zoneUpdate = { result ->
+                            session.checkRoute()
+                            TrackingState(routes.app, current()).syncZones(result)
+                        }
                         session.checkRoute()
                         connected = saved.deliveryEnabled
                         if (connected) service?.state(true)
@@ -170,6 +186,7 @@ internal object Delivery {
                             else null
                             extension = packages
                             push.extension = packages
+                            location = session to push
                             val reports = launch {
                                 if (client != null) client.report(session, push, ::current, ::permissions)
                                 else if (push.supportsPermissions) push.backgroundPermissions(routes.app, ::current)
@@ -190,6 +207,10 @@ internal object Delivery {
                                     val event = push.nextConfirmed()
                                     session.checkRoute()
                                     val live = current()
+                                    if (event.optString("message") == "view_location") {
+                                        Tracking.command(routes.app, live, event, client != null)
+                                        continue
+                                    }
                                     if (ProtectionCommand.matches(event)) {
                                         try {
                                             if (client != null && push.authorized(event))
@@ -212,6 +233,8 @@ internal object Delivery {
                                     }
                                 }
                             } finally {
+                                if (location?.second === push) location = null
+                                push.disconnected()
                                 packages?.close()
                                 if (extension === packages) extension = null
                                 reports.cancel()

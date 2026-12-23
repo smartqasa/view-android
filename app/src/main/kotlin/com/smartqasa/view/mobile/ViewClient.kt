@@ -104,6 +104,7 @@ internal class ViewClient(
         permissions: () -> DevicePermissions, sensors: PhoneSession?) {
         var previous: Status? = null
         var lastGrants: DevicePermissions? = null
+        var lastTracking: String? = null
         var next = 0L
         val invalidReport = DeliveryBackoff(10_000L)
         refresh.tryReceive()
@@ -139,9 +140,13 @@ internal class ViewClient(
             val now = android.os.SystemClock.elapsedRealtime()
             // HA treats the first complete status after confirmation as the result. Never
             // send an unrelated sample while that command is being confirmed or applied.
-            if (!push.changing && (sample != previous || lastGrants != grants || now >= next)) {
+            val tracking = TrackingState(activity, live)
+            val config = tracking.snapshot()
+            if (!push.changing && (sample != previous || lastGrants != grants ||
+                    lastTracking != config.toString() || now >= next)) {
                 val fields = JSONObject().put("status", sample?.fields() ?: JSONObject.NULL)
-                if (!live.shareLocation || !LocationSharing.permitted(activity))
+                fields.put("location_v1", config)
+                if (!tracking.authorized)
                     fields.put("location", JSONObject.NULL)
                 if (grants != null) fields.put("permissions", grants.fields())
                 if (!push.report(fields)) {
@@ -150,6 +155,11 @@ internal class ViewClient(
                     continue
                 }
                 invalidReport.reset()
+                lastTracking = config.toString()
+                if (sample != null && tracking.regular && tracking.flag("includeSensor") &&
+                    (sample != previous || now >= next)) {
+                    Tracking.scope.launch(Dispatchers.IO) { LocationSharing.single(tracking, false) }
+                }
                 previous = sample
                 lastGrants = grants
                 next = if (sample == null && grants == null) Long.MAX_VALUE else now + PERMISSION_INTERVAL

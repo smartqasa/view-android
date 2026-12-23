@@ -5,7 +5,8 @@ import android.os.SystemClock
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import com.smartqasa.view.health.HealthSensors
-import com.smartqasa.view.mobile.LocationSharing
+import com.smartqasa.view.mobile.Tracking
+import com.smartqasa.view.mobile.TrackingState
 import com.smartqasa.view.sensors.DeviceSensors
 import com.smartqasa.view.sensors.TravelSensors
 import com.smartqasa.view.sensors.TravelWindow
@@ -85,7 +86,8 @@ internal class PhoneSession(private val activity: AppCompatActivity) {
             return emptyMap()
         }
         val selected = home.phoneSensors.intersect(ExtraPhoneSensors.keys)
-        val chosen = if (secure) selected else selected.filterNotTo(mutableSetOf(), PhoneSensorChoices::needsEncryption)
+        val permitted = if (TrackingState(activity, home).exact) selected else selected - "phone_geocoded_location"
+        val chosen = if (secure) permitted else permitted.filterNotTo(mutableSetOf(), PhoneSensorChoices::needsEncryption)
         if (registration != home.installId || chosen != selection) {
             close()
             registration = home.installId
@@ -115,16 +117,10 @@ internal class PhoneSession(private val activity: AppCompatActivity) {
         return selected.associateWith { if (it in allowed) medical[it] ?: values[it] else null }
     }
 
-    // Describe View's existing scheduled GPS fallback only. Selecting this never requests a fix.
     private fun accuracyStatus(home: Configuration): Map<String, Any> {
         if (selection.none { it in ExtraPhoneSensors.accuracy }) return emptyMap()
-        val precise = LocationSharing.enabled(home) && activity.checkSelfPermission(
-            android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            runCatching { activity.getSystemService(android.location.LocationManager::class.java)
-                .isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) }.getOrDefault(false)
-        return buildMap {
-            put("phone_high_accuracy_mode", precise)
-            if (precise) put("phone_high_accuracy_update_interval", (LocationSharing.INTERVAL / 1000).toInt())
-        }
+        val state = TrackingState(activity, home)
+        return mapOf("phone_high_accuracy_mode" to Tracking.active(state).isNotEmpty(),
+            "phone_high_accuracy_update_interval" to state.interval)
     }
 }

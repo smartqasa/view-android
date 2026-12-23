@@ -55,10 +55,30 @@ internal class PushChannel(private val protocol: ViewProtocol,
     init { require(protocol.subscription > 0) }
 
     var extension: DeliveryExtension? = null
+    var zoneUpdate: ((JSONObject) -> Unit)? = null
     val supportsPermissions get() = protocol.supportsPermissions
     val supportsBatteryRetention get() = protocol.supportsBatteryRetention
     val supportsPhoneSensors get() = protocol.offered("phone_sensors_v2")
     val supportsProtection get() = protocol.supportsProtection
+    private var locationId = 0
+    private var locationAck: CompletableDeferred<JSONObject>? = null
+
+    // Location has an independent reply slot. A fix must never renew a Kiosk grant.
+    suspend fun fix(location: JSONObject) {
+        check(locationAck == null)
+        val reply = CompletableDeferred<JSONObject>()
+        locationAck = reply
+        try {
+            locationId = protocol.send("report", JSONObject().put("location", location))
+            val packet = withTimeoutOrNull(8_000) { reply.await() } ?: throw ViewFailure(ViewError.UNAVAILABLE)
+            packet.viewResult(locationId)
+        } finally { locationAck = null }
+    }
+
+    fun disconnected() {
+        locationAck?.completeExceptionally(ViewFailure(ViewError.UNAVAILABLE))
+    }
+
     private var reportId = 0
     private var reportAck: CompletableDeferred<JSONObject>? = null
     private var rejected = false
@@ -91,7 +111,8 @@ internal class PushChannel(private val protocol: ViewProtocol,
         grantUntil = 0L
         val packet = withTimeoutOrNull(12_000) { ack.await() } ?: throw ViewFailure(ViewError.UNAVAILABLE)
         try {
-            packet.viewResult(reportId)
+            val result = packet.viewResult(reportId)
+            if (result.has("zones")) zoneUpdate?.invoke(result)
         } catch (error: ViewFailure) {
             if (error.reason == ViewError.INVALID_REPORT) return false
             throw error
@@ -151,6 +172,10 @@ internal class PushChannel(private val protocol: ViewProtocol,
             }
             "result" -> {
                 if (extension?.result(id, packet) == true) return null
+                if (id == locationId && locationAck != null) {
+                    locationAck?.complete(packet)
+                    return null
+                }
                 if (id == reportId && reportAck != null) {
                     val ack = reportAck
                     reportAck = null

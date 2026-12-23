@@ -147,6 +147,9 @@ internal class Controls(
     }
 
     private var page: DeviceSettings? = null
+    private val locationOptions = LocationOptions(activity, read, ::permissions, { protection.locked }) {
+        page?.refresh()
+    }
     private val packages = com.smartqasa.view.apps.PackageControls(activity, protection, read, save, apps) { page }
     private var cameraPrompt: Dialog? = null
     fun close() { page?.dismiss(); page = null }
@@ -351,6 +354,7 @@ internal class Controls(
                     close()
                     location()
                 }
+                locationOptions.rows(this)
             }
 
             if (kiosk) group(R.string.management)

@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- JobScheduler persistence for optional location. Only managed has a boot receiver. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -34,7 +34,7 @@
         <service android:name=".mobile.AlertService" android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-enabled direct Home Assistant notification connection and audible phone finder without a cloud push relay" />
+                android:value="User-enabled direct Home Assistant connection for notifications, audible finder and authorized location requests without a cloud push relay" />
         </service>
         <service
             android:name=".kiosk.AssistiveVolume"
@@ -46,6 +46,14 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/volume_service" />
         </service>
+        <service android:name=".mobile.TrackingService" android:exported="false"
+            android:foregroundServiceType="location" />
+        <receiver android:name=".mobile.LocationRestart" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <service android:name=".mobile.LocationJob" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <activity

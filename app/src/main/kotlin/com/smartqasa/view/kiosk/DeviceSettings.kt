@@ -362,6 +362,9 @@ internal class DeviceSettings(
             scroll.scrollTo(0, 0)
         }, labelText = name)
 
+    fun settingRow(name: String, value: String = "", detail: String = "", action: () -> Unit) =
+        item(0, value, View.NO_ID, 0, 0, action, description = detail, labelText = name)
+
     fun sensorSwitch(name: String, selected: Boolean, detail: String, action: () -> Unit) =
         item(0, "", View.NO_ID, 0, 0, action, selected, description = detail, labelText = name)
 

@@ -50,7 +50,8 @@ internal class AlertOptions(private val context: Context) {
         prefs.getString("origin", null) == config.dashboard.origin &&
         prefs.getString("registration", null) == config.installId && config.installId != null &&
         prefs.getBoolean(key, false)
-    fun any(config: Configuration) = enabled(config, "messages") || enabled(config, "find")
+    fun any(config: Configuration) = enabled(config, "messages") || enabled(config, "find") ||
+        TrackingState(context, config).remote
     fun offerAfterLoad(config: Configuration) = prefs.edit { putString("offer", config.installId) }
 
     /** The registration page already offered both choices. Ask Android once, after loading. */
@@ -163,7 +164,16 @@ class AlertService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val saved = SettingsStore(this).read()
         if (intent?.action == "stop_ring" || saved == null || !options.enabled(saved, "find")) manager.cancel(RING)
-        if (intent?.action == "disconnect") options.clear()
+        if (intent?.action == "disconnect") {
+            options.clear()
+            if (saved != null) {
+                val s = TrackingState(this, saved)
+                if (s.current) {
+                    s.prefs.edit { remove("remote"); remove("recovery") }
+                    Tracking.manual(s, false)
+                }
+            }
+        }
         if (saved == null || !saved.deliveryEnabled || !options.any(saved) || !options.permitted()) {
             stopSelf()
             return START_NOT_STICKY

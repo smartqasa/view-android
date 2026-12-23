@@ -14,7 +14,7 @@
     <string name="notifications">Home notifications</string>
     <string name="find_phone">Find my phone</string>
     <string name="connect_alerts">Connect to your home</string>
-    <string name="alerts_live">Listening for home notifications</string>
+    <string name="alerts_live">Connected to your home</string>
     <string name="alerts_wait">Waiting for a connection to your home</string>
     <string name="alerts_allow">View keeps a connection to Home Assistant open in the background to receive messages and confirm delivery. Android may show messages on the lock screen. This can use extra battery and data. Tap Disconnect on the status notification to stop both alert features.</string>
     <string name="find_allow">View keeps a connection to Home Assistant open in the background to receive and confirm requests. Anyone who can notify this device from your home can ring it for up to 30 seconds. The alarm volume can rise to maximum and stay there. Keep the phone away from your ears. Android sound rules apply. Tap Disconnect on the status notification to stop both alert features.</string>

@@ -10,6 +10,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.Geocoder
+import com.smartqasa.view.Product
+import androidx.core.content.edit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
 import android.location.LocationManager
 import android.os.Build
 import android.os.CancellationSignal
@@ -38,7 +44,7 @@ import java.time.Instant
 import org.json.JSONObject
 import kotlin.coroutines.resume
 
-/** Only an explicit choice for this registration can start sampling. No stored history or offline queue. */
+/** Only an explicit choice for this registration can start sampling. No offline queue of coordinates. */
 internal object LocationSharing {
     const val INTERVAL = 15 * 60_000L
     private const val JOB = 41724
@@ -54,7 +60,16 @@ internal object LocationSharing {
         saved.shareLocation && !saved.installId.isNullOrBlank() && !saved.credential.isNullOrBlank() &&
             (!saved.httpOnly || HomeNetwork.trusted(saved.network))
 
+    fun accurateRetry(s: TrackingState) {
+        if (!s.current || !s.regular || !s.flag("single", true) || !background(s.app)) return
+        val work = JobInfo.Builder(JOB + 1, ComponentName(s.app, LocationJob::class.java))
+            .setExtras(android.os.PersistableBundle().apply { putString("registration", s.registration) })
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setOverrideDeadline(0L).build()
+        s.app.getSystemService(JobScheduler::class.java).schedule(work)
+    }
+
     fun schedule(app: Context, saved: Configuration) {
+        Tracking.sync(app, saved)
         val scheduler = app.getSystemService(JobScheduler::class.java)
         if (!enabled(saved) || !background(app)) {
             if (scheduler.getPendingJob(JOB) != null) scheduler.cancel(JOB)
@@ -83,7 +98,7 @@ internal object LocationSharing {
     }
 
     @SuppressLint("MissingPermission") // Rechecked immediately before the request and each transmission.
-    private suspend fun currentFix(app: Context): Location? {
+    private suspend fun currentFix(app: Context, precise: Boolean = false): Location? {
         val manager = app.getSystemService(LocationManager::class.java)
         if (!permitted(app) || !LocationManagerCompat.isLocationEnabled(manager)) return null
         val provider = when {
@@ -100,6 +115,10 @@ internal object LocationSharing {
                     ContextCompat.getMainExecutor(app)) { continuation.resume(it) }
             }
         }
+        if (precise && manager.isProviderEnabled(LocationManager.GPS_PROVIDER) &&
+            app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            sample(LocationManager.GPS_PROVIDER, 9_000)?.let { return it }
+        }
         // Some devices advertise a fused provider without a working network location service.
         val balanced = provider?.let { sample(it, 12_000) }
         if (balanced != null && payload(balanced) != null) return balanced
@@ -108,53 +127,151 @@ internal object LocationSharing {
         return sample(LocationManager.GPS_PROVIDER, 18_000)
     }
 
+    private val delivery = Mutex()
+    private data class Last(val registration: String, val identity: String, val timestamp: Long, val at: Long)
+    private var last: Last? = null
+
     suspend fun report(routes: HomeRoutes, saved: Configuration, inBackground: Boolean) {
-        val app = routes.app
-        val store = SettingsStore(app)
-        val work = currentCoroutineContext()
-        fun target(): Dashboard? {
-            work.ensureActive()
-            if (!permitted(app) || inBackground && !background(app)) return null
-            val live = store.read() ?: return null
-            if (live.installId != saved.installId || live.credential != saved.credential ||
-                live.dashboard.origin != saved.dashboard.origin || !enabled(live)) return null
-            return destination(live, routes.currentFor(live.network))?.takeIf { !it.local || app.canReachLocalHomes() }
+        val s = TrackingState(routes.app, saved)
+        if (!s.current || !s.regular || !s.flag("background", true)) return
+        if (inBackground && !background(s.app)) return
+        if (!Product.kiosk && s.flag("fused") && inBackground) return
+        try {
+            val fix = currentFix(s.app)
+            if (fix == null) s.record("background", "No fix")
+            else send(s, fix, "background", inBackground)
+        } catch (ex: SecurityException) { s.record("background", "Permission denied") }
+    }
+
+    suspend fun single(s: TrackingState, inBackground: Boolean, requested: Boolean = false) {
+        if (!s.current || !s.flag("single", true) || !s.authorized ||
+            (inBackground && !background(s.app)) || (!s.regular && !requested)) return
+        synchronized(this) {
+            val now = System.currentTimeMillis()
+            if (now - s.prefs.getLong("singleAt", 0) < s.number("minimumTime", 60) * 1000L) {
+                s.record("single", "Minimum time")
+                return
+            }
+            s.prefs.edit { putLong("singleAt", now) }
         }
         try {
-            val site = target() ?: return
-            val data = payload(currentFix(app) ?: return) ?: return
-            val network = routes.activeNetwork ?: return
-            Session.guarded(saved, site) {
+            for (attempt in 1..5) {
+                if (!s.current || !s.authorized) return
+                val fix = currentFix(s.app, true)
+                if (fix != null && payload(fix) != null &&
+                    fix.accuracy <= s.limit("single") * (if (attempt == 5) 2 else 1)) {
+                    send(s, fix, "single", inBackground, retry = attempt == 5)
+                    return
+                }
+                if (attempt < 5) kotlinx.coroutines.delay(5000)
+            }
+            s.record("single", "No accurate fix")
+        } catch (ex: SecurityException) { s.record("single", "Permission denied") }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun address(s: TrackingState, fix: Location): String? {
+        if (!s.exact || !s.precise || !s.home.reports || "phone_geocoded_location" !in s.home.phoneSensors ||
+            !s.flag("syncAddress") || fix.accuracy > s.number("geocodeAccuracy", 200)) return null
+        return runCatching {
+            Geocoder(s.app).getFromLocation(fix.latitude, fix.longitude, 1)?.firstOrNull()
+                ?.getAddressLine(0)?.replace('\n', ' ')?.take(80)?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    suspend fun send(s: TrackingState, fix: Location, source: String, inBackground: Boolean,
+        zone: String? = null, retry: Boolean = false) = delivery.withLock {
+        val app = s.app
+        val store = SettingsStore(app)
+        val routes = HomeRoutes(app, backgroundLocation = inBackground)
+        val work = currentCoroutineContext()
+        val sharing = s.zoneOnly
+        fun reject(reason: String) = s.record(source, reason, fix.accuracy, zone)
+        fun target(): Dashboard? {
+            work.ensureActive()
+            val home = store.read() ?: return null
+            if (!s.current || !s.home.sameDelivery(home) || s.home.shareLocation != home.shareLocation ||
+                home.phoneSensors != s.home.phoneSensors || home.reports != s.home.reports ||
+                !s.authorized || s.zoneOnly != sharing || inBackground && !background(app)) return null
+            if (!s.regular && (!s.recovery || source !in setOf("single", "high_accuracy"))) return null
+            if (source == "high_accuracy" && Tracking.active(s).isEmpty()) return null
+            val authorized = if (s.regular) home else home.copy(shareLocation = true)
+            return destination(authorized, routes.currentFor(home.network))?.takeIf { !it.local || app.canReachLocalHomes() }
+        }
+        try {
+            val site = target() ?: return@withLock reject("No permitted route")
+            val fields = payload(fix) ?: return@withLock reject("Invalid or stale fix")
+            val now = SystemClock.elapsedRealtime()
+            val prior = last?.takeIf { it.registration == s.registration }
+            val limit = s.limit(source) * if (retry) 2 else 1
+            val identity = "${fix.latitude}/${fix.longitude}/$sharing"
+            val reason = Presence.rejected(now - fix.elapsedRealtimeNanos / 1_000_000, fix.accuracy, limit,
+                prior != null && fix.time <= prior.timestamp, prior?.identity == identity,
+                prior?.let { now - it.at } ?: Long.MAX_VALUE, source != "background")
+            if (reason != null) return@withLock reject(reason)
+            fields.put("source", source)
+            if (sharing) {
+                val membership = s.zoneIds(fix) ?: return@withLock reject("Awaiting zones")
+                fields.remove("latitude")
+                fields.remove("longitude")
+                fields.put("zones", JSONArray(membership))
+            } else if (!site.usesHttp) {
+                address(s, fix)?.let { fields.put("address", it) }
+            }
+            val network = routes.activeNetwork ?: return@withLock reject("Offline")
+            val sent = withContext(Dispatchers.Main.immediate) {
+                Delivery.fix(s.home, site.origin, fields) {
+                    network == routes.activeNetwork && target()?.origin == site.origin
+                }
+            }
+            if (!sent) Session.guarded(s.home, site) {
                 check(network == routes.activeNetwork && target()?.origin == site.origin)
             }.withDevice(app) { protocol ->
-                val live = store.read() ?: return@withDevice
-                if (saved.sameDelivery(live) && enabled(live))
-                    protocol.reportLocation(data, live.reports)
+                check(target()?.origin == site.origin)
+                protocol.reportLocation(fields, s.home.reports)
             }
+            last = Last(s.registration, identity, fix.time, now)
+            s.record(source, "Sent", fix.accuracy, zone)
         } catch (cancelled: CancellationException) {
+            reject("Cancelled")
             throw cancelled
         } catch (_: Exception) {
-            // A lost permission, changed route or failed request discards this sample.
+            reject("Delivery failed")
         }
     }
 }
 
 /** Periodic, best-effort updates, independent of alerts or the dashboard lifecycle. */
 class LocationJob : JobService() {
-    private var work: Job? = null
+    private val tasks = mutableMapOf<Int, Job>()
     override fun onStartJob(params: JobParameters): Boolean {
         val saved = SettingsStore(this).read() ?: return false
         if (!LocationSharing.enabled(saved) || !LocationSharing.background(this)) return false
         val routes = HomeRoutes(this, backgroundLocation = true)
-        work = CoroutineScope(Dispatchers.IO).launch {
-            LocationSharing.report(routes, saved, inBackground = true)
-            withContext(Dispatchers.Main) { jobFinished(params, false) }
+        tasks[params.jobId] = CoroutineScope(Dispatchers.IO).launch {
+            val s = TrackingState(applicationContext, saved)
+            val registration = params.extras.getString("registration")
+            try {
+                if (registration != null) {
+                    if (registration == s.registration) LocationSharing.single(s, true)
+                } else {
+                    if (s.flag("history")) s.history()
+                    if (!Product.kiosk && (!s.flag("fused") || s.prefs.contains("error")))
+                        Tracking.sync(applicationContext, saved, true)
+                    LocationSharing.report(routes, saved, inBackground = true)
+                }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    tasks.remove(params.jobId)
+                    jobFinished(params, false)
+                }
+            }
         }
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        work?.cancel()
+        tasks.remove(params.jobId)?.cancel()
         return false
     }
 }

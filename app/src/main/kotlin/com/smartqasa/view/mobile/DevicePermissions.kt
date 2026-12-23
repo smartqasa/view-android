@@ -69,6 +69,7 @@ internal class BackgroundPermissions(private val retention: Boolean) {
 
 internal suspend fun PushChannel.backgroundPermissions(context: Context, current: () -> Configuration) {
     val background = BackgroundPermissions(supportsBatteryRetention)
+    var prior: String? = null
     while (true) {
         val home = current()
         val grants = DevicePermissions.read(context, home, foreground = false, service = true)
@@ -77,7 +78,15 @@ internal suspend fun PushChannel.backgroundPermissions(context: Context, current
         } else null
         val latest = current()
         if (!home.sameDelivery(latest) || home.reports != latest.reports || home.phoneSensors != latest.phoneSensors) continue
-        background.fields(grants, home.reports, SystemClock.elapsedRealtime(), selected)?.let { report(it) }
-        delay(10_000)
+        val state = TrackingState(context, home)
+        val config = state.snapshot()
+        val regular = background.fields(grants, home.reports, SystemClock.elapsedRealtime(), selected)
+        if (regular != null || config.toString() != prior) {
+            val fields = regular ?: JSONObject().put("permissions", grants.fields())
+            fields.put("location_v1", config)
+            if (!state.authorized) fields.put("location", JSONObject.NULL)
+            if (report(fields)) prior = config.toString()
+        }
+        delay(if (state.remote) 2_000 else 10_000)
     }
 }

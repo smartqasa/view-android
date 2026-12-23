@@ -2,6 +2,8 @@ package com.smartqasa.view.connection
 
 import android.os.Build
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.edit
+import com.smartqasa.view.mobile.TrackingState
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.ManagedGrant
 import com.smartqasa.view.R
@@ -49,6 +51,8 @@ internal fun reviewManagedAccess(activity: AppCompatActivity, draft: SetupState,
     if (!home.reports) page.copy(activity.getString(R.string.admin_wait_status))
     val access = InitialAccess(activity, page, draft, possible)
     access.common(home.reports)
+    val recovery = page.checkOption(R.id.deviceRecovery, "Device Recovery", false)
+    page.copy("Allow this home to request a fresh location or timed Live Tracking, even when routine location sharing is off. Requires Android location permission.")
     if (Build.VERSION.SDK_INT >= 28)
         access.choice(ManagedGrant.PROTECTION, R.id.remoteProtection, R.string.remote_protection,
             if (home.reports) R.string.review_protection else R.string.remote_protection_status)
@@ -66,7 +70,16 @@ internal fun reviewManagedAccess(activity: AppCompatActivity, draft: SetupState,
         // Bind the selected grants to this transport only after rechecking the network on Save.
         val local = home.copy(localAccess = allowRemote && offerLocal && draft.allowLocalHttp && trustedHere(),
             overnight = draft.automaticUpdates && supported && Updates.supported(activity, home))
-        complete(InitialAccess.apply(activity, local, selected, allowRemote && draft.messages))
+        val saved = InitialAccess.apply(activity, local, selected, allowRemote && draft.messages)
+        val tracking = TrackingState(activity, saved)
+        if (allowRemote && recovery.isChecked && tracking.owner && saved.deliveryEnabled) {
+            tracking.prefs.edit {
+                if (!tracking.current) clear()
+                putString("registration", tracking.registration)
+                putBoolean("recovery", true)
+            }
+        }
+        complete(saved)
     }
     page.action(R.id.next, R.string.review_save, true) { finish(true) }
     page.action(R.id.skipManaged, R.string.review_skip) { finish(false) }

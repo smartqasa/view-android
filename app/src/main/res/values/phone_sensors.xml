@@ -12,9 +12,9 @@
     <string name="sensor_apps">Android may ask for Usage access or Notification access. View shares the selected app identifiers or count, without message text.</string>
     <string name="sensor_network">Network identifiers and street addresses can reveal your location to this home.</string>
     <string name="sensor_encryption">Sensitive readings wait for an encrypted connection. Set up Home Assistant Link or an HTTPS address in Server settings → Home Assistant URL.</string>
-    <string name="sensor_accuracy">Shows whether View can use precise GPS for location sharing and its scheduled interval. Selecting these sensors does not enable tracking.</string>
+    <string name="sensor_accuracy">Shows whether high accuracy is active and its requested update interval. Selecting these sensors does not enable tracking.</string>
     <string name="sensor_external_ip">Contacts api64.ipify.org to find your public IP address. View reuses it for up to 5 minutes on the same network.</string>
-    <string name="sensor_street">Uses Android’s address lookup independently of the device tracker. View can reuse an address for 5 minutes from a location fix up to 2 minutes old. A check-in shows when View reported it.</string>
+    <string name="sensor_street">Requires exact location sharing. View can reuse a recent address for 5 minutes. Configure the accuracy limit and synchronization under Location sources.</string>
     <string name="phone_sensors_paused">Sharing is paused. Your choices stay on this phone until you turn on “Share with this home” in Status and location.</string>
     <string name="phone_wifi">Wi-Fi</string>
     <string name="phone_wifi_enabled">Wi-Fi enabled</string>
