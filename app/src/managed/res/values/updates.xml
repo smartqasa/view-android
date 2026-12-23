@@ -1,5 +1,6 @@
 <resources>
     <string name="review_access">Access from this home</string>
+    <string name="review_local_http">%1$s on %2$s\nControls, alerts and captures use unencrypted HTTP here. Anyone able to intercept traffic could read credentials or images and change commands. Use only on a trusted network.</string>
     <string name="review_home">%1$s\n\nChoose what this home can do without asking again. Clear any option to decline. You can change these choices in View settings with your PIN.</string>
     <string name="review_updates">Let administrators check and install signed View updates, change the channel and schedule overnight installs.</string>
     <string name="review_automatic">Install signed View updates from Stable between 2 and 5 AM, tablet time. This runs independently of remote access.</string>

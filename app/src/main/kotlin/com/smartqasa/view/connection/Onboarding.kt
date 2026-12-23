@@ -194,7 +194,7 @@ internal class Onboarding(
                     complete(home)
                 }
                 if (draft.saved == null && store.firstManagedSetup(result)) {
-                    reviewManagedAccess(activity, draft, result, ::finishSetup)
+                    reviewManagedAccess(activity, draft, result, routes, ::finishSetup)
                 } else if (draft.dashboardOnly && !result.registered && draft.saved == null &&
                     store.firstSetup(result) && Product.managed && result.display.kiosk &&
                     Build.VERSION.SDK_INT >= 31 && ManagedDevice(activity).isOwner()) {

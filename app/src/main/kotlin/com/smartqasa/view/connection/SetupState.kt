@@ -73,6 +73,7 @@ internal class SetupState : ViewModel() {
     var managedChoices: Set<ManagedGrant>? = null
     var messages = true
     var automaticUpdates = true
+    var allowLocalHttp = true
     var result: Configuration? = null
     private var job: Job? = null
 
@@ -115,6 +116,7 @@ internal class SetupState : ViewModel() {
         managedChoices = null
         messages = true
         automaticUpdates = true
+        allowLocalHttp = true
         localCandidate = null
         homeRule = null
         internalText = ""

@@ -8,4 +8,4 @@ internal fun Page.initialOvernight(host: AppCompatActivity, draft: SetupState) =
 
 @Suppress("UNUSED_PARAMETER")
 internal fun reviewManagedAccess(activity: AppCompatActivity, draft: SetupState, home: Configuration,
-    complete: (Configuration) -> Unit) = complete(home)
+    routes: HomeRoutes, complete: (Configuration) -> Unit) = complete(home)

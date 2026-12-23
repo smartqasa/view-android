@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.view.View
 import android.widget.CheckBox
 import androidx.lifecycle.ViewModelProvider
@@ -15,6 +17,7 @@ import com.smartqasa.view.core.HomeNetwork
 import com.smartqasa.view.kiosk.AndroidTabletPolicy
 import com.smartqasa.view.kiosk.KioskLock
 import com.smartqasa.view.kiosk.Verifier
+import com.smartqasa.view.kiosk.startOnBoot
 import com.smartqasa.view.mobile.*
 import com.smartqasa.view.updates.Distribution
 import org.junit.runner.RunWith
@@ -23,6 +26,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.robolectric.shadows.ShadowWifiInfo
 import kotlin.test.*
 
 @RunWith(RobolectricTestRunner::class)
@@ -48,9 +53,24 @@ class ManagedDefaultsTest {
         }
     }
 
-    private fun review(home: Configuration = fresh): MainActivity {
+    private val localHome = fresh.copy(dashboard = checkNotNull(Dashboard.forSetup("http://192.168.1.25/")),
+        network = HomeNetwork.wifi("Lab"))
+
+    private fun wifi(ssid: String) {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK, Manifest.permission.ACCESS_FINE_LOCATION)
+        val info = ShadowWifiInfo.newInstance()
+        shadowOf(info).setSSID(ssid)
+        shadowOf(app.getSystemService(WifiManager::class.java)).setConnectionInfo(info)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        val manager = app.getSystemService(ConnectivityManager::class.java)
+        shadowOf(manager).setNetworkCapabilities(checkNotNull(manager.activeNetwork), caps)
+    }
+
+    private fun review(home: Configuration = fresh, ssid: String? = null): MainActivity {
         provision()
-        shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+        if (ssid == null) shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+        else wifi(ssid)
         val tablet = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         ViewModelProvider(tablet)[SetupState::class.java].apply {
             result = home
@@ -251,10 +271,65 @@ class ManagedDefaultsTest {
         assertFalse(store.firstManagedSetup(fresh.copy(installId = "new")))
     }
 
-    @Test fun localHttpWaitsForSeparateConsentAndDoesNotFollowAChangedRoute() {
-        val local = fresh.copy(dashboard = checkNotNull(Dashboard.forSetup("http://192.168.1.25/")),
-            network = HomeNetwork.wifi("Lab"))
-        val tablet = review(local)
+    @Test fun trustedHttpStartsWithRemoteControlsBootAndBothUpdateChoicesOn() {
+        val tablet = review(localHome, "Lab")
+        for (id in grantIds + listOf(R.id.localAccess, R.id.setupOvernight))
+            assertTrue(tablet.findViewById<CheckBox>(id).isChecked, tablet.resources.getResourceEntryName(id))
+        tablet.findViewById<View>(R.id.next).performClick()
+        val saved = assertNotNull(store.read())
+        assertTrue(saved.localAccess && saved.remoteUpdates && saved.overnight && saved.pending.isEmpty())
+        assertTrue(saved.remoteDisplay && saved.remoteAudio && saved.remoteProtection)
+        assertTrue(saved.capture && saved.commands && saved.remoteReboot && saved.localApps)
+        assertTrue(options.enabled(saved, "find") && options.enabled(saved, "messages"))
+        val prefs = app.getSharedPreferences("tablet", 0)
+        assertTrue(prefs.startOnBoot)
+        assertFalse(prefs.getBoolean("managed", false))
+        assertFalse(saved.shareLocation)
+        assertNull(saved.deliveryRoute(HomeNetwork.wifi("Guest")))
+    }
+
+    @Test fun localConsentAlsoWorksAlongsideCloudAndRespectsIndividualChoices() {
+        val tablet = review(localHome.copy(remote = "https://home.ui.nabu.casa"), "Lab")
+        tablet.findViewById<CheckBox>(R.id.remoteUpdates).performClick()
+        tablet.findViewById<View>(R.id.next).performClick()
+        val saved = assertNotNull(store.read())
+        assertTrue(saved.localAccess && saved.localApps && saved.overnight && saved.commands)
+        assertFalse(saved.remoteUpdates)
+        assertEquals(localHome.dashboard.origin, saved.deliveryRoute(saved.network)?.origin)
+        assertEquals(saved.remote, saved.deliveryRoute(null)?.origin)
+    }
+
+    @Test fun changingNetworksDuringReviewCannotApproveLocalHttp() {
+        val tablet = review(localHome, "Lab")
+        assertTrue(tablet.findViewById<CheckBox>(R.id.localAccess).isChecked)
+        wifi("Guest")
+        tablet.findViewById<View>(R.id.next).performClick()
+        val saved = assertNotNull(store.read())
+        assertFalse(saved.localAccess || saved.controlsEnabled)
+        assertTrue(saved.overnight && ManagedGrant.UPDATES in saved.pending)
+    }
+
+    @Test fun noLocalAuthorizationOnAnUntrustedNetwork() {
+        val tablet = review(localHome.copy(network = HomeNetwork.LESS_SECURE), "Lab")
+        assertNull(tablet.findViewById<View>(R.id.localAccess))
+        tablet.findViewById<View>(R.id.next).performClick()
+        val saved = assertNotNull(store.read())
+        assertFalse(saved.localAccess || saved.controlsEnabled)
+    }
+
+    @Test fun skippingRemoteAccessDisablesLocalHttpAndLeavesAutomaticUpdatesOn() {
+        val tablet = review(localHome, "Lab")
+        tablet.findViewById<View>(R.id.skipManaged).performClick()
+        val saved = assertNotNull(store.read())
+        assertFalse(saved.localAccess || saved.controlsEnabled || saved.manageApps || options.any(saved))
+        assertTrue(saved.overnight && saved.pending.isEmpty())
+    }
+
+    @Test fun decliningLocalAccessSurvivesRedrawAndDoesNotFollowAChangedRoute() {
+        val tablet = review(localHome, "Lab")
+        tablet.findViewById<CheckBox>(R.id.localAccess).performClick()
+        ViewModelProvider(tablet)[SetupState::class.java].go(Step.DONE)
+        assertFalse(tablet.findViewById<CheckBox>(R.id.localAccess).isChecked)
         tablet.findViewById<View>(R.id.next).performClick()
         val saved = store.read()!!
         assertFalse(saved.localAccess || saved.controlsEnabled || saved.manageApps || saved.localApps)
