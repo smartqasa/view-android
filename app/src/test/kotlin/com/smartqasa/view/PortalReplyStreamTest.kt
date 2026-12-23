@@ -174,7 +174,11 @@ class PortalReplyStreamTest {
         assertTrue(players.isEmpty())
     }
 
-    @Test fun unknownLengthRepliesCanBeReadBeforeEofAndSupportSeeks() {
+    @Test fun unknownLengthRepliesCanBeReadBeforeEofAndSupportSeeks() = streamAndSeek(false)
+
+    @Test fun knownLengthDoesNotInviteDecoderTailSeeksBeforeEof() = streamAndSeek(true)
+
+    private fun streamAndSeek(declared: Boolean) {
         val source = ReplySource()
         val bytes = ByteArray(48_000) { it.toByte() }
         val input = object : ByteArrayInputStream(bytes) {
@@ -183,7 +187,9 @@ class PortalReplyStreamTest {
                 return super.read(b, off, len)
             }
         }
-        val download = CompletableFuture.runAsync { source.receive(input, -1) }
+        val download = CompletableFuture.runAsync {
+            source.receive(input, if (declared) bytes.size.toLong() else -1L)
+        }
         waitUntil { source.ready.isCompleted }
         val sample = ByteArray(5)
         assertEquals(-1L, source.size)

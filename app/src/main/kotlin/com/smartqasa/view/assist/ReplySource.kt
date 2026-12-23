@@ -23,7 +23,8 @@ internal class ReplySource : MediaDataSource() {
         val chunk = ByteArray(16 * 1024)
         lock.withLock {
             check(!closed)
-            size = length
+            // Advertise a stream until EOF. A final size makes Android seek to
+            // the tail to read tags before it plays even the first MP3 frame.
             bytes = ByteArray(if (length < 0) chunk.size else length.toInt())
         }
         while (true) {
