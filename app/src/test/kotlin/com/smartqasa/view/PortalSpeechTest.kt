@@ -41,6 +41,10 @@ class PortalSpeechTest {
             assertEquals(approved, config.optBoolean("smartqasaPortalVoiceVolume"))
             assertEquals(approved, config.has("smartqasaPortalVoiceFollowUp"))
             assertEquals(approved, config.optBoolean("smartqasaPortalVoiceFollowUp"))
+            assertEquals(approved, config.has("smartqasaPortalVoiceVolumeHold"))
+            assertEquals(approved, config.optBoolean("smartqasaPortalVoiceVolumeHold"))
+            assertEquals(approved, config.has("smartqasaPortalVoicePlaybackStart"))
+            assertEquals(approved, config.optBoolean("smartqasaPortalVoicePlaybackStart"))
             assertTrue(config.getBoolean("hasAssist"))
         }
     }
@@ -81,13 +85,14 @@ class PortalSpeechTest {
             assertNull(request("""{$fields,"volume":50,"channel":"alarm"}""").action)
         }
         assertNull(request("""{$change,"volume":0,"text":"not allowed"}""").action)
-        for (action in listOf("start", "stop", "cancel")) {
+        for (action in listOf("start", "stop", "cancel", "volume_hold", "volume_release")) {
             assertNull(request("""{"action":"$action","id":"$token","volume":42}""").action)
+            assertNull(request("""{"action":"$action","id":"$token","text":"invalid"}""").action)
         }
     }
 
     @Test fun onlyBoundedPayloadsAndNoPageChosenDeviceOrPipeline() {
-        for (action in listOf("start", "stop", "cancel")) {
+        for (action in listOf("start", "stop", "cancel", "volume_hold", "volume_release")) {
             val message = request("""{"action":"$action","id":"$token"}""")
             assertEquals(PortalSpeech.Command(token, action), message.action)
             assertTrue(JSONObject(message.reply(true)).getJSONObject("bus").getJSONObject("result").getBoolean("ok"))
@@ -125,8 +130,8 @@ class PortalSpeechTest {
         override fun close() = Unit
     }
 
-    private fun event(type: String, data: String = "{}") =
-        """{"id":2,"type":"event","event":{"type":"$type","data":$data}}"""
+    private fun event(type: String, data: String = "{}", id: Int = 2) =
+        """{"id":$id,"type":"event","event":{"type":"$type","data":$data}}"""
     private val started = event("run-start", """{"pipeline":"one","runner_data":{"stt_binary_handler_id":12}}""")
     private val stt = event("stt-start")
     private val end = event("run-end")
@@ -243,11 +248,14 @@ class PortalSpeechTest {
     }
 
     @Test fun speechOutputOnlyUsesSameHomeTtsProxy() = runBlocking {
-        fun response(url: String) = Wire(event("tts-end", """{"tts_output":{"url":"$url"}}"""), end)
+        // Stale events on the shared recognition socket cannot complete synthesis.
+        fun response(url: String) = Wire(end, event("error"),
+            event("tts-end", """{"tts_output":{"url":"$url"}}""", id = 3))
         val wire = response("/api/tts_proxy/reply.mp3")
         assertEquals("https://example.org/api/tts_proxy/reply.mp3",
             PortalSpeech.synthesize(wire, home, "one", "Lights on"))
         val request = wire.sent.single()
+        assertEquals(3, request.getInt("id"))
         assertEquals("tts", request.getString("start_stage"))
         assertEquals("tts", request.getString("end_stage"))
         assertEquals("one", request.getString("pipeline"))

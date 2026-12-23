@@ -17,7 +17,11 @@ In a compatible SmartQasa Portal, tap the dock microphone once and speak when yo
 
 When Portal supports follow-ups, wait for **Listening** to return after the answer. You have eight seconds to begin speaking. View waits for spoken answers to finish before opening the microphone again. Silence ends the conversation quietly. If Home Assistant detects speech within the window, you have up to 15 seconds total for that follow-up. One tap allows up to five follow-ups within three minutes. Close the voice window, leave Portal or lock the screen to end the conversation at any time.
 
-Use the speaker in the Portal voice window to adjust or mute spoken answers on this device. The slider changes only the reply being played and future Portal answers. Android media volume, ordinary Assist, timers and room speakers keep their own levels.
+In View Kiosk and View Managed, open the speaker in the Portal voice window to adjust **Media volume**. The slider follows the tablet’s volume buttons and controls other media on the same output, including a speaker dock. Opening it leaves the volume unchanged. Personal View keeps a separate **Voice volume** for Portal answers. In both cases, muting leaves the written reply visible.
+
+While Portal is waiting for a follow-up, holding the volume slider pauses the microphone and countdown. Release the slider and wait for **Listening for more** to return. You have a fresh eight seconds to speak. Adjusting the volume leaves spoken replies and questions already in progress alone. The three-minute conversation limit still applies.
+
+View uses the same Home Assistant connection for transcription and speech synthesis within each Portal request. It can begin playing a reply while the audio is arriving. In a compatible Portal, the written answer appears when playback starts or after 600 milliseconds, whichever comes first. A failure to play speech leaves the written result available.
 
 View sends audio directly to the configured Home Assistant server. Portal receives the transcript, assistant ID, spoken reply preference and, when **Use this device’s area** is enabled and available, the Home Assistant device ID.
 

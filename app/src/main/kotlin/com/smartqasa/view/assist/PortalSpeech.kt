@@ -35,7 +35,8 @@ internal object PortalSpeech {
                 payload.length() == 3 && payload.opt("followUp") == true -> Command(id, action, followUp = true)
                 else -> null
             }
-            "stop", "cancel" -> Command(id, action).takeIf { payload.length() == 2 }
+            "stop", "cancel", "volume_hold", "volume_release" ->
+                Command(id, action).takeIf { payload.length() == 2 }
             "speak", "follow_up" -> {
                 if (action == "follow_up") {
                     if (payload.length() == 2) return Command(id, action)
@@ -52,15 +53,19 @@ internal object PortalSpeech {
         }
     }
 
-    private fun stage(name: String, pipeline: String?, input: JSONObject) =
-        JSONObject().put("id", 2).put("type", "assist_pipeline/run")
+    // Only the two stages of this one utterance share an authenticated socket.
+    private const val RECOGNITION = 2
+    private const val SYNTHESIS = 3
+
+    private fun stage(id: Int, name: String, pipeline: String?, input: JSONObject) =
+        JSONObject().put("id", id).put("type", "assist_pipeline/run")
             .put("start_stage", name).put("end_stage", name)
             .put("pipeline", pipeline).put("input", input)
 
-    private suspend fun ChannelIO.nextEvent(followUp: Boolean = false): JSONObject {
+    private suspend fun ChannelIO.nextEvent(id: Int, followUp: Boolean = false): JSONObject {
         while (true) {
             val packet = read()
-            if (packet.opt("id") != 2) continue
+            if (packet.opt("id") != id) continue
             when (packet.opt("type")) {
                 "result" -> check(packet.opt("success") == true)
                 "event" -> return packet.getJSONObject("event").also {
@@ -79,7 +84,7 @@ internal object PortalSpeech {
         listening: ((() -> Unit)?) -> Unit, followUp: Boolean = false, speech: () -> Unit = {},
         capture: suspend (Int) -> Unit,
     ): Transcript = coroutineScope {
-        wire.send(stage("stt", preferred, JSONObject().put("sample_rate", 16_000)))
+        wire.send(stage(RECOGNITION, "stt", preferred, JSONObject().put("sample_rate", 16_000)))
         var pipeline = preferred
         var handler: Int? = null
         var started = false
@@ -97,7 +102,7 @@ internal object PortalSpeech {
             if (eof) wire.binary(Pipeline.audio(checkNotNull(handler)))
         }
         while (true) {
-            val event = wire.nextEvent(followUp && started)
+            val event = wire.nextEvent(RECOGNITION, followUp && started)
             val data = event.optJSONObject("data")
             when (event.getString("type")) {
                 "run-start" -> {
@@ -148,14 +153,13 @@ internal object PortalSpeech {
     }
 
     suspend fun synthesize(wire: ChannelIO, site: Dashboard, pipeline: String?, text: String): String {
-        wire.send(stage("tts", pipeline, JSONObject().put("text", text)))
-        var url: String? = null
+        wire.send(stage(SYNTHESIS, "tts", pipeline, JSONObject().put("text", text)))
         while (true) {
-            val event = wire.nextEvent()
+            val event = wire.nextEvent(SYNTHESIS)
             when (event.getString("type")) {
-                "tts-end" -> url = Pipeline.speechUrl(site,
-                    event.getJSONObject("data").getJSONObject("tts_output").getString("url"))
-                "run-end" -> return checkNotNull(url)
+                "tts-end" -> return checkNotNull(Pipeline.speechUrl(site,
+                    event.getJSONObject("data").getJSONObject("tts_output").getString("url")))
+                "run-end" -> error("No spoken reply")
             }
         }
     }

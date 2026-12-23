@@ -44,20 +44,28 @@ internal class Session private constructor(val config: Configuration, val site: 
     val api = HomeAssistant(site, ::checkRoute)
     fun checkRoute() = guard()
 
-    suspend fun <T> connected(access: String? = null, block: suspend (Wire) -> T): T {
+    suspend fun <T> connected(access: String? = null, block: suspend (Wire) -> T): T =
+        authenticatedWire(access).use { block(it) }
+
+    /** The caller owns this connection and must close it when the operation ends. */
+    suspend fun authenticatedWire(access: String? = null): Wire {
         val token = access ?: withContext(Dispatchers.IO) {
             val secret = config.openCredential()
             checkRoute()
             api.refresh(secret).getString("access_token")
         }
         checkRoute()
-        return Wire(this).use { wire ->
+        val wire = Wire(this)
+        try {
             withTimeout(15_000) {
                 check(wire.read().getString("type") == "auth_required")
                 wire.send(JSONObject().put("type", "auth").put("access_token", token))
                 if (wire.read().getString("type") != "auth_ok") throw ConnectionFailure(Problem.SESSION)
             }
-            block(wire)
+            return wire
+        } catch (failure: Throwable) {
+            wire.close()
+            throw failure
         }
     }
 }

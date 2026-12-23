@@ -6,15 +6,20 @@ import android.os.Looper
 import android.webkit.ValueCallback
 import android.webkit.WebView
 import com.smartqasa.view.assist.AssistOptions
+import com.smartqasa.view.assist.DeviceAudio
 import com.smartqasa.view.assist.Pipeline
 import com.smartqasa.view.assist.PortalAudio
 import com.smartqasa.view.assist.PortalSpeech
 import com.smartqasa.view.assist.PortalVoice
+import com.smartqasa.view.connection.ChannelIO
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -25,6 +30,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -50,11 +56,15 @@ class PortalVoiceTest {
         val levels = mutableListOf<Int>()
         var finish = CompletableDeferred<Unit>()
         var playback = CompletableDeferred<Unit>()
+        var startPlaying: (() -> Unit)? = null
         var silence = false
         var closed = false
         var current = true
         var proof = true
         var captures = 0
+        var timed = false
+        var recording = false
+        lateinit var packets: Channel<JSONObject>
         var address = site.url
         var pending: ValueCallback<String>? = null
         var wait = false
@@ -77,6 +87,24 @@ class PortalVoiceTest {
             assertEquals("chosen", pipeline)
             assertEquals(captures != 0, followUp)
             captures++
+            if (followUp && timed) {
+                // Exercise the actual recognizer's timers and cancellation with a fresh STT stream.
+                val incoming = Channel<JSONObject>(Channel.UNLIMITED)
+                packets = incoming
+                val wire = object : ChannelIO {
+                    override fun send(message: JSONObject) = Unit
+                    override suspend fun read() = incoming.receive()
+                    override fun binary(data: ByteArray) = Unit
+                    override fun close() = Unit
+                }
+                emit("run-start", """{"pipeline":"chosen","runner_data":{"stt_binary_handler_id":1}}""")
+                emit("stt-start")
+                return PortalSpeech.recognize(wire, pipeline, verify, listening, true, onSpeech) {
+                    assertFalse(recording)
+                    recording = true
+                    try { awaitCancellation() } finally { recording = false }
+                }
+            }
             finish = CompletableDeferred()
             listening { finish.complete(Unit) }
             finish.await()
@@ -85,8 +113,13 @@ class PortalVoiceTest {
             listening(null)
             return PortalSpeech.Transcript("Test", "chosen")
         }
-        override suspend fun speak(session: Session, pipeline: String?, text: String, verify: suspend () -> Unit) {
+        fun emit(type: String, data: String = "{}") {
+            check(packets.trySend(JSONObject("""{"id":2,"type":"event","event":{"type":"$type","data":$data}}""")).isSuccess)
+        }
+        override suspend fun speak(session: Session, pipeline: String?, text: String, verify: suspend () -> Unit,
+            started: () -> Unit) {
             verify()
+            startPlaying = started
             assertEquals("chosen", pipeline)
             spoken += text
             playback = CompletableDeferred()
@@ -229,6 +262,62 @@ class PortalVoiceTest {
         assertEquals(listOf("Hello"), spoken)
     }
 
+    @Test fun playbackSignalsOnlyTheLiveReplyAndDoesNotReopenTheMicEarly() = fixture {
+        send("start", followUp = true)
+        send("stop")
+        send("follow_up", text = "Pasta timer set", volume = 100)
+        assertEquals("transcript", states.last())
+        checkNotNull(startPlaying).invoke()
+        assertEquals("playing", states.last())
+        assertEquals(1, captures)
+        send("cancel")
+        checkNotNull(startPlaying).invoke()
+        assertEquals("ended", states.last())
+        assertEquals(1, states.count { it == "playing" })
+    }
+
+    @Test fun oneSocketForRecognitionAndReplyAndNoneLeftAcrossSilentTurns() = fixture {
+        val sent = mutableListOf<JSONObject>()
+        var opens = 0
+        var closes = 0
+        val audio = DeviceAudio(host) {
+            opens++
+            object : ChannelIO {
+                val queue = listOf(
+                    """{"id":2,"type":"event","event":{"type":"run-start","data":{"runner_data":{"stt_binary_handler_id":1}}}}""",
+                    """{"id":2,"type":"event","event":{"type":"stt-start"}}""",
+                    """{"id":2,"type":"event","event":{"type":"stt-end","data":{"stt_output":{"text":"Hello"}}}}""",
+                    """{"id":2,"type":"event","event":{"type":"run-end"}}""",
+                    """{"id":3,"type":"event","event":{"type":"tts-end","data":{"tts_output":{"url":"/api/tts_proxy/voice.mp3"}}}}"""
+                ).iterator()
+                override fun send(message: JSONObject) { sent += message }
+                override suspend fun read() = JSONObject(queue.next())
+                override fun binary(data: ByteArray) = Unit
+                override fun close() { closes++ }
+            }
+        }
+        runBlocking {
+            // The synchronous input ends before the recorder coroutine runs.
+            suspend fun hear() = audio.listen(session, "chosen", {}, false, {}) {}
+            assertEquals("Hello", hear().text)
+            assertEquals(0, closes)
+            val error = assertFailsWith<IllegalStateException> {
+                audio.speak(session, "chosen", "Hello", { error("Page left before playback") }) {
+                    throw AssertionError("Unexpected playback")
+                }
+            }
+            assertEquals("Page left before playback", error.message)
+            assertEquals(listOf(2, 3), sent.map { it.getInt("id") })
+            assertEquals(1, opens)
+            assertEquals(1, closes)
+            hear()
+            hear()
+            assertEquals(2, closes)
+            audio.stop()
+            assertEquals(3, closes)
+        }
+    }
+
     @Test fun deviceAreaUsesFreshSubscriptionForListeningAndTranscript() = fixture(area = true) {
         send("start")
         assertEquals(deviceId, events.first().getString("deviceId"))
@@ -317,6 +406,10 @@ class PortalVoiceTest {
 
     @Test fun singleShotClientCannotReopenTheMicrophone() = fixture {
         send("start")
+        send("volume_hold")
+        assertFalse(replies.last())
+        send("volume_release")
+        assertFalse(replies.last())
         send("stop")
         send("follow_up")
         assertFalse(replies.last())
@@ -324,6 +417,90 @@ class PortalVoiceTest {
         assertFalse(replies.last())
         assertTrue(spoken.isEmpty() && levels.isEmpty())
         assertEquals(1, captures)
+    }
+
+    @Test fun volumeHoldReleasesIdleMicAndRestartsTheSameFollowUpWithEightFreshSeconds() = fixture(area = true) {
+        timed = true
+        send("start", followUp = true)
+        send("stop")
+        send("follow_up")
+        assertTrue(recording)
+        advance(7_500)
+        send("volume_hold", id = "b".repeat(32))
+        assertFalse(replies.last())
+        assertTrue(recording)
+        send("volume_hold")
+        assertTrue(replies.last())
+        assertFalse(recording)
+        val old = packets
+        advance(20_000)
+        assertFalse(closed)
+        assertEquals(2, captures)
+        deviceId = "3".repeat(32)
+        send("volume_release")
+        assertTrue(recording)
+        assertEquals(3, captures)
+        assertEquals(1, states.count { it == "follow_up" })
+        assertEquals("listening", states.last())
+        assertEquals(deviceId, events.last().getString("deviceId"))
+        old.trySend(JSONObject("""{"id":2,"type":"event","event":{"type":"stt-vad-start"}}"""))
+        advance(7_998)
+        assertTrue(recording)
+        assertFalse("speech" in states)
+        advance(2)
+        assertFalse(recording)
+        assertEquals("ended", states.last())
+    }
+
+    @Test fun holdingThroughPlaybackDefersReopeningAndDoesNotInterruptSpokenInputOrProcessing() = fixture {
+        timed = true
+        send("start", followUp = true)
+        send("volume_hold")
+        send("stop")
+        send("follow_up", text = "Answer", volume = 70)
+        send("volume", volume = 43)
+        assertEquals(listOf(70, 43), levels)
+        playback.complete(Unit)
+        advance(12_000)
+        assertEquals("follow_up", states.last())
+        assertEquals(1, captures)
+        send("volume_release")
+        advance(7_500)
+        emit("stt-vad-start")
+        advance()
+        send("volume_hold")
+        advance(1_000)
+        assertTrue(recording)
+        emit("stt-vad-end")
+        advance()
+        assertEquals("processing", states.last())
+        send("volume_release")
+        emit("stt-end", """{"stt_output":{"text":"Thank you"}}""")
+        emit("run-end")
+        advance()
+        assertEquals("Thank you", events.last().getString("text"))
+        assertEquals(2, captures)
+        assertTrue(replies.all { it })
+    }
+
+    @Test fun releasingAfterRevocationOrEndNeverPromptsOrRestartsAudio() {
+        for (cause in listOf("permission", "proof", "cancel", "pause", "deadline")) fixture {
+            send("start", followUp = true)
+            send("stop")
+            send("follow_up")
+            send("volume_hold")
+            when (cause) {
+                "permission" -> shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+                "proof" -> proof = false
+                "cancel" -> send("cancel")
+                "pause" -> voice.pause()
+                "deadline" -> advance(180_000)
+            }
+            send("volume_release")
+            assertEquals(2, captures, cause)
+            assertNull(shadowOf(host).lastRequestedPermission, cause)
+            assertTrue(closed, cause)
+        }
     }
 
     @Test fun playbackFailureAndChangesInConsentOrForegroundCannotReopen() {
