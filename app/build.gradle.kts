@@ -2,6 +2,11 @@ plugins {
     id("com.android.application")
 }
 
+// The full Robolectric matrix loads several Android SDKs in one test worker.
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "2g"
+}
+
 android {
     namespace = "com.smartqasa.view"
     compileSdk = 37
