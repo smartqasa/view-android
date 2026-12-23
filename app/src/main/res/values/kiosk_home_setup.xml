@@ -1,0 +1,4 @@
+<resources>
+    <string name="kiosk_setup_home_info">Open View Kiosk when the tablet starts and whenever you press Home. Choose View Kiosk on the next Android screen. You can also do this later in View settings.</string>
+    <string name="kiosk_setup_home_skip">Keep current Home app</string>
+</resources>

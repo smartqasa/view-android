@@ -37,6 +37,7 @@ import com.smartqasa.view.browser.BrowserRecovery
 import com.smartqasa.view.connection.FrontendAuth
 import com.smartqasa.view.connection.Onboarding
 import com.smartqasa.view.connection.SetupState
+import com.smartqasa.view.connection.offerKioskHome
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.assist.Assist
 import com.smartqasa.view.assist.PortalVoice
@@ -384,8 +385,10 @@ class MainActivity : AppCompatActivity() {
             if (saved.foregroundTextOnly && config?.deliveryEnabled == true && config?.installId == saved.installId)
                 set(saved, "find", false)
         }
-        if (Product.kiosk && saved.display.kiosk && store.firstSetup(saved)) protection.initializeRecovery()
+        val firstTabletSetup = Product.kiosk && saved.display.kiosk && store.firstSetup(saved)
+        if (firstTabletSetup) protection.initializeRecovery()
         store.save(saved)
+        draft.homeOfferPending = firstTabletSetup && !Product.managed
         open(store.read() ?: saved)
         if (enteringKiosk) device.offerMotion()
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) back?.invoke()
@@ -924,8 +927,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (web != null && !ui.loading.isVisible && !showingOffline && !setup.active && !device.showing &&
-            !protection.pin.showing && !screen.covered && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-            config?.let(device::offerNotifications)
+            !protection.pin.showing && !screen.covered && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            if (!draft.offerKioskHome(this, homeApp, surface?.dashboardVisible == true && hasWindowFocus()))
+                config?.let(device::offerNotifications)
+        }
         ui.root.post(power::refresh)
     }
 
@@ -986,6 +991,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         if (lockScreen) return super.onPause()
+        // A translucent external activity or the keyguard can pause View without
+        // stopping it. Never leave the unlocked drawer behind that surface.
+        if (inKiosk) device.close()
         power.stop()
         capture.invalidate()
         RecoveryReceiver.watch(this, false)

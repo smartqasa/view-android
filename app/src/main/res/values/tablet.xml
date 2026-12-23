@@ -93,7 +93,13 @@
     <string name="turn_protection_on">Turn on Kiosk protection?</string>
     <string name="turn_protection_off">Turn off Kiosk protection?</string>
     <string name="lock_confirm">This restricts the tablet to View Managed and blocks notifications, Quick Settings and Android navigation. Other allowed apps will be unavailable until you turn protection off.\n\nKeep your recovery code in a safe place. To turn protection off, swipe left from the right edge or tap the top left corner five times, enter your PIN and open Kiosk protection. This works offline.</string>
-    <string name="protection_stop_info">Restore Android controls and the previous app policy. Your Kiosk dashboard and PIN will stay in place.</string>
+    <string name="lock_confirm_home">Restrict the tablet to View Managed and make it the Android Home app. This blocks notifications, Quick Settings, Android navigation and other apps. View stays Home when protection turns off.\n\nKeep your recovery code safe. To turn protection off, swipe left from the right edge, unlock View settings and open Kiosk protection. This works offline.</string>
+    <string name="protection_stop_info">Restore Android controls and the previous app policy. Your Home app, dashboard and PIN stay the same.</string>
+    <string name="home_on_protection">Use View as Home when locking</string>
+    <string name="home_on_protection_detail">Make View the Android Home app when you turn on Kiosk protection here. Turning protection off keeps your Home app.</string>
+    <string name="managed_home_failed">Kiosk protection is on. Android could not confirm View as Home. Turn off protection to choose a Home app manually.</string>
+    <string name="home_release_info">Release the managed Home setting and open Android’s Home app list? Android may switch back to your previous launcher immediately.</string>
+    <string name="home_release_failed">Android could not release the managed Home setting. Check device management.</string>
     <string name="lock_required">Set a PIN before turning on protection.</string>
     <string name="previous_session">End previous session</string>
     <string name="previous_session_detail">Use your PIN to release the previous View session. The administrator’s Android policies will stay in place.</string>

@@ -71,7 +71,7 @@ class KioskLockTest {
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-night-mdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun protectionHasOneSwitchAndAlwaysAsksForAPin() {
+    fun protectionConfirmsBothDirectionsWithinOneUnlockedSession() {
         val home = checkNotNull(Dashboard.forSetup("https://demo.example.org/"))
         val app = RuntimeEnvironment.getApplication()
         if (Product.managed) shadowOf(app.getSystemService(DevicePolicyManager::class.java)).apply {
@@ -101,33 +101,33 @@ class KioskLockTest {
             output.parentFile.mkdirs()
             output.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
-        fun confirm() {
+        fun confirm(accept: Boolean = true) {
             checkNotNull(page.findViewById<View>(R.id.kioskProtection)).performClick()
             val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
-            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+            assertTrue(dialog.isShowing)
+            if (accept) dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+            else dialog.cancel()
             shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(holder.pin.showing)
         }
         save("off")
-        confirm()
-        org.robolectric.shadows.ShadowDialog.getLatestDialog().cancel()
-        shadowOf(Looper.getMainLooper()).idle()
+        confirm(false)
         assertEquals(0, policy.starts)
         confirm()
-        submitPin()
-        shadowOf(Looper.getMainLooper()).idleFor(550, TimeUnit.MILLISECONDS)
+        shadowOf(Looper.getMainLooper()).idleFor(950, TimeUnit.MILLISECONDS)
         assertTrue(lock.active)
         save("on")
-        confirm()
-        org.robolectric.shadows.ShadowDialog.getLatestDialog().cancel()
-        shadowOf(Looper.getMainLooper()).idle()
+        confirm(false)
         assertTrue(lock.active)
         confirm()
-        submitPin()
         shadowOf(Looper.getMainLooper()).idleFor(550, TimeUnit.MILLISECONDS)
         assertFalse(lock.locked)
         assertFalse(lock.managed)
         assertTrue(holder.pin.verifier.enabled)
         page.dismiss()
+        activity.controls()
+        assertTrue(holder.pin.showing)
+        holder.pin.dismiss()
         controller.pause().stop().destroy()
     }
 

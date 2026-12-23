@@ -57,6 +57,7 @@
     <item type="id" name="helpPrivacy" />
     <item type="id" name="privacyPolicy" />
     <item type="id" name="homeApp" />
+    <item type="id" name="homeOnProtection" />
     <item type="id" name="startOnBoot" />
     <item type="id" name="restartRecovery" />
     <item type="id" name="exitKiosk" />

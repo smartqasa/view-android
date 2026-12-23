@@ -58,6 +58,7 @@ internal class SetupState : ViewModel() {
     var authOrigin: String? = null
     var installId: String? = null
     var dashboardOnly = false
+    var homeOfferPending = false
     var reports = true
     var remote: String? = null
     var homeRule: String? = null
@@ -126,6 +127,7 @@ internal class SetupState : ViewModel() {
         authOrigin = null
         installId = null
         dashboardOnly = false
+        homeOfferPending = false
         reports = true
         shareLocation = false
         locationEdit = false

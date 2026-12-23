@@ -54,6 +54,7 @@ import kotlin.math.roundToInt
 /** Nested settings and PIN dialogs must never outlive the current controls session. */
 internal fun <T : Dialog> T.inControls(host: AppCompatActivity, onClose: () -> Unit = {}): T {
     val lifecycle = host.lifecycle
+    val detach = host.kioskDrawer?.trackPrompt(this)
     // A single-task launcher can receive Home without ever reaching onStop.
     // Close open value editors and confirmations along with the authorized drawer.
     val onHome = Consumer<Intent> {
@@ -63,6 +64,7 @@ internal fun <T : Dialog> T.inControls(host: AppCompatActivity, onClose: () -> U
         override fun onStop(owner: LifecycleOwner) { dismiss() }
     }
     setOnDismissListener {
+        detach?.invoke()
         lifecycle.removeObserver(observer)
         host.removeOnNewIntentListener(onHome)
         onClose()
@@ -90,8 +92,11 @@ internal fun AppCompatActivity.notificationOffer(saved: Configuration, allow: ()
 }
 
 internal fun AppCompatActivity.confirm(title: Int, message: Int, yes: Int, action: () -> Unit) {
+    val session = kioskDrawer
     MaterialAlertDialogBuilder(this).setTitle(title).setMessage(message)
-        .setNegativeButton(R.string.go_back, null).setPositiveButton(yes) { _, _ -> action() }.show().inControls(this)
+        .setNegativeButton(R.string.go_back, null).setPositiveButton(yes) { _, _ ->
+            if (session == null || session === kioskDrawer) action()
+        }.show().inControls(this)
 }
 
 internal fun AppCompatActivity.menu(title: Int, items: List<Pair<String, () -> Unit>>) {
@@ -420,7 +425,7 @@ internal class Controls(
                 else -> R.string.kiosk_settings_summary
             },
                 R.drawable.ic_kiosk, R.id.kioskMode) {
-                protection.settings(this)
+                protection.settings(this, homeApp)
                 if (Product.kiosk) toggleRow(R.string.recovery, protection.recovery, detail = R.string.recovery_summary) {
                     protection.chooseRecovery()
                 }
@@ -438,6 +443,15 @@ internal class Controls(
                 val home = homeApp.isCurrent()
                 fun chooseHome(stopStartup: Boolean = false) {
                     if (protection.locked) activity.note(R.string.stop_first)
+                    else if (homeApp.managedHome) {
+                        activity.confirm(R.string.change_home, R.string.home_release_info, R.string.change_home) {
+                            if (isShowing && activity.kioskDrawer === this && !protection.locked &&
+                                activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                close()
+                                homeApp.changeManagedHome(stopStartup)
+                            }
+                        }
+                    }
                     else { close(); homeApp.choose(stopStartup) }
                 }
                 val bootDetail = when {
@@ -453,7 +467,12 @@ internal class Controls(
                     } else chooseHome(stopStartup = owner && home)
                 }
                 if (owner) {
-                    row(if (home) R.string.change_home else R.string.use_home, id = R.id.homeApp) {
+                    toggleRow(R.string.home_on_protection, homeApp.useOnProtection,
+                        R.id.homeOnProtection, R.string.home_on_protection_detail) {
+                        homeApp.useOnProtection = !homeApp.useOnProtection
+                        refresh()
+                    }
+                    row(if (home || homeApp.managedHome) R.string.change_home else R.string.use_home, id = R.id.homeApp) {
                         chooseHome()
                     }
                 }

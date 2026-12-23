@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.smartqasa.view.R
@@ -41,7 +42,7 @@ internal class Protection(private val activity: AppCompatActivity,
         }
     }
 
-    fun settings(page: DeviceSettings) = with(page) {
+    fun settings(page: DeviceSettings, home: HomeApp) = with(page) {
         val secured = pin.verifier.enabled
         val release = lock.managed
         val external = lock.locked && !release
@@ -59,21 +60,28 @@ internal class Protection(private val activity: AppCompatActivity,
         }
         val change = {
             val enable = !release
+            val assignHome = enable && home.useOnProtection && !home.isCurrent()
             val title = if (enable) R.string.turn_protection_on else R.string.turn_protection_off
             val message = when {
+                assignHome -> R.string.lock_confirm_home
                 enable -> R.string.lock_confirm
                 lock.legacyExit -> R.string.previous_session_detail
                 else -> R.string.protection_stop_info
             }
             activity.confirm(title, message, if (enable) R.string.enable_option else R.string.disable_option) {
-                pin.authorize {
-                    if (page.isShowing && lock.managed == release && !lock.changing) {
-                        activity.lifecycleScope.launch {
-                            val result = lock.set(enable)
-                            if (page.isShowing) page.refresh()
-                            if (!result) activity.note(R.string.protection_failed)
-                            this@Protection.refresh()
-                        }
+                // The kiosk drawer was unlocked on entry. A stale confirmation must
+                // never authorize a transition after the drawer or activity closes.
+                if (page.isShowing && activity.kioskDrawer === page && !pin.showing &&
+                    activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    !activity.isFinishing && !activity.isDestroyed && pin.verifier.enabled &&
+                    lock.managed == release && !lock.changing) {
+                    activity.lifecycleScope.launch {
+                        val result = lock.set(enable)
+                        if (!result) activity.note(R.string.protection_failed)
+                        else if (assignHome && lock.active && !home.makeManagedHome())
+                            activity.note(R.string.managed_home_failed)
+                        if (page.isShowing) page.refresh()
+                        this@Protection.refresh()
                     }
                 }
             }

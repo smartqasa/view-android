@@ -2,6 +2,7 @@ package com.smartqasa.view.kiosk
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
@@ -10,6 +11,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.DecelerateInterpolator
@@ -41,6 +43,11 @@ import kotlin.math.roundToInt
 
 internal const val SETTINGS_TIMEOUT_MS = 5 * 60_000L
 
+// The drawer and its prompts have separate windows. Scope their shared session
+// to this activity, including when two tablet displays are active.
+internal val AppCompatActivity.kioskDrawer: DeviceSettings?
+    get() = window.decorView.getTag(R.id.device_settings_page) as? DeviceSettings
+
 /** The entire modal window, including the drawer, is created only after authorization. */
 internal class DeviceSettings(
     private val host: AppCompatActivity,
@@ -63,7 +70,7 @@ internal class DeviceSettings(
     private class Detail(val title: String, val scroll: Int, val rows: DeviceSettings.() -> Unit,
         val parent: Detail? = null)
     private var detailPage: Detail? = null
-    // Only scheduled for a focused kiosk page. A child prompt cancels it until focus returns.
+    private val prompts = mutableSetOf<Dialog>()
     private val timeout = Runnable { dismiss() }
     private fun text(size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
         textSize = size
@@ -282,23 +289,55 @@ internal class DeviceSettings(
         if (current == null) item(title, "", id, icon, detail, action, arrow = false)
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (!kiosk) return
+        host.window.decorView.setTag(R.id.device_settings_page, this)
+        resetTimeout()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            refresh()
-            resetTimeout()
-        } else list.removeCallbacks(timeout)
+        if (hasFocus) refresh()
     }
 
     private fun resetTimeout() {
-        if (!kiosk) return
+        if (!kiosk || host.kioskDrawer !== this) return
         list.removeCallbacks(timeout)
         list.postDelayed(timeout, SETTINGS_TIMEOUT_MS)
     }
 
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    private fun touch(event: MotionEvent) {
         if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_UP)
             resetTimeout()
+    }
+
+    // Moving focus to a confirmation must not suspend or renew the idle timer.
+    // Count input in the prompt just as we do in the settings window.
+    fun trackPrompt(prompt: Dialog): () -> Unit {
+        prompts.add(prompt)
+        val panel = requireNotNull(prompt.window)
+        val original = requireNotNull(panel.callback)
+        val listener = object : Window.Callback by original {
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                touch(event)
+                return original.dispatchTouchEvent(event)
+            }
+
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.action == KeyEvent.ACTION_DOWN) resetTimeout()
+                return original.dispatchKeyEvent(event)
+            }
+        }
+        panel.callback = listener
+        return {
+            prompts.remove(prompt)
+            if (panel.callback === listener) panel.callback = original
+        }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        touch(event)
         return super.dispatchTouchEvent(event)
     }
 
@@ -309,6 +348,9 @@ internal class DeviceSettings(
 
     override fun onStop() {
         list.removeCallbacks(timeout)
+        if (host.kioskDrawer === this) host.window.decorView.setTag(R.id.device_settings_page, null)
+        prompts.toList().forEach { it.dismiss() }
+        prompts.clear()
         super.onStop()
     }
 

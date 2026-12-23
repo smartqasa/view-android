@@ -1,9 +1,11 @@
 package com.smartqasa.view.kiosk
 
+import android.app.admin.DevicePolicyManager
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -12,16 +14,26 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.edit
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.R
+import com.smartqasa.view.mobile.ManagedDevice
+import kotlinx.coroutines.delay
 
-/** Android alone decides which launcher owns Home. Only an explicit kiosk action enables the alias. */
+/** Play uses Android's chooser. An enrolled tablet can also set a persistent Home preference. */
 class HomeApp(
     private val activity: AppCompatActivity,
     private val stopManagedStartup: () -> Unit,
 ) {
     private val alias get() = ComponentName(activity, activity.packageName + ".Home")
     private val packages get() = activity.packageManager
+    private val prefs get() = activity.getSharedPreferences("tablet", 0)
+    private val admin get() = ComponentName(activity, "com.smartqasa.view.mobile.ViewAdmin")
+    private val owner get() = ManagedDevice(activity).isOwner()
+    internal var useOnProtection: Boolean
+        get() = owner && prefs.getBoolean("homeOnProtection", true)
+        set(value) { if (owner) prefs.edit { putBoolean("homeOnProtection", value) } }
+    internal val managedHome get() = owner && prefs.getBoolean("managedHome", false)
     private var choosing = false
     private var stopOnChange = false
     private val picker = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -37,7 +49,7 @@ class HomeApp(
     fun restore(state: Bundle?, kiosk: Boolean) {
         choosing = state?.getBoolean("choosingHome") == true
         stopOnChange = choosing && state?.getBoolean("stopOnHomeChange") == true
-        if (!kiosk || (!choosing && offered && !isCurrent())) offer(false)
+        if (!managedHome && (!kiosk || (!choosing && offered && !isCurrent()))) offer(false)
     }
 
     fun save(state: Bundle) {
@@ -50,6 +62,8 @@ class HomeApp(
 
     fun isCurrent(): Boolean {
         if (!offered) return false
+        // A device-owner preference can override the user's underlying Home role.
+        if (managedHome) return resolvesToView()
         if (Build.VERSION.SDK_INT >= 29) {
             val roles = activity.getSystemService(RoleManager::class.java)
             if (roles?.isRoleAvailable(RoleManager.ROLE_HOME) == true) {
@@ -58,6 +72,58 @@ class HomeApp(
         }
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         return home.resolveActivity(packages)?.packageName == activity.packageName
+    }
+
+    private fun resolvesToView(): Boolean {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val actual = packages.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
+        return actual?.packageName == alias.packageName && actual.name == alias.className
+    }
+
+    /** Only called after a local, confirmed transition to verified Android lock task. */
+    internal suspend fun makeManagedHome(): Boolean {
+        if (!useOnProtection) return false
+        if (isCurrent()) return true
+        val previouslyOffered = offered
+        if (!offer(true)) return false
+        var verified = false
+        try {
+            val filter = IntentFilter(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                addCategory(Intent.CATEGORY_DEFAULT)
+            }
+            activity.getSystemService(DevicePolicyManager::class.java)
+                .addPersistentPreferredActivity(admin, filter, alias)
+            prefs.edit { putBoolean("managedHome", true) }
+            // Package resolution may lag the policy call. Check the actual Home intent.
+            for (attempt in 0..10) {
+                if (resolvesToView()) {
+                    verified = true
+                    return true
+                }
+                if (attempt < 10) delay(50)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: RuntimeException) {
+            // Keep verified kiosk protection even when Android refuses the Home change.
+        } finally {
+            if (!verified && releaseManagedHome() && !previouslyOffered && !isCurrent()) offer(false)
+        }
+        return false
+    }
+
+    /** Release only a preference installed by View, never on ordinary protection changes. */
+    internal fun releaseManagedHome(): Boolean {
+        if (!managedHome) return true
+        return try {
+            activity.getSystemService(DevicePolicyManager::class.java)
+                .clearPackagePersistentPreferredActivities(admin, activity.packageName)
+            prefs.edit { remove("managedHome") }
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
     }
 
     private fun offer(enable: Boolean): Boolean {
@@ -117,6 +183,17 @@ class HomeApp(
             if (roles?.isRoleAvailable(RoleManager.ROLE_HOME) == true &&
                 launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))) return
         }
+        openSettings()
+    }
+
+    internal fun changeManagedHome(stopStartup: Boolean) {
+        if (!releaseManagedHome()) {
+            activity.note(R.string.home_release_failed)
+            return
+        }
+        // Releasing policy may have already restored the system launcher. Open
+        // the list of launchers, never a request to set View again.
+        stopOnChange = stopStartup
         openSettings()
     }
 

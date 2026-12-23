@@ -54,7 +54,7 @@ Review the merged release manifest for each variant. Personal View includes opti
 ## Other Android access
 
 - **Accessibility** uses a system-protected service binding. Its XML disables screen retrieval, key filtering and gestures. No event types are requested. If enabled, the accessibility volume level can be included in reports only when remote volume and status sharing are both on.
-- **Managed devices** use system-protected Device Admin and provisioning components. The ordinary app install does not grant Device Owner. Kiosk protection temporarily limits the Android lock task policy to View. Android handles enrollment. The optional Home role is separate.
+- **Managed devices** use system-protected Device Admin and provisioning components. The ordinary app install does not grant Device Owner. Kiosk protection temporarily limits the Android lock task policy to View. An enrolled tablet can also set View as Home when the local user enables protection. View Kiosk uses Android’s Home chooser.
 - **Package visibility** is limited to the Home intent so View can check the current launcher. No all-packages permission. [Android package visibility](https://developer.android.com/training/package-visibility/declaring)
 - **Other exclusions** include contacts, SMS, phone numbers, call logs, broad photo or file access, exact alarms, overlay access and advertising ID. Review scripts and integrations delivered by the selected home separately.
 
