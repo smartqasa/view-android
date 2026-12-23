@@ -726,6 +726,8 @@ class MainActivity : AppCompatActivity() {
             Command.SCREEN_ON -> {
                 screen.wake()
                 surface?.requestDashboard()
+                if (request.value == 1 && !saved.display.keepAwake)
+                    updateControls(saved.copy(display = saved.display.copy(keepAwake = true)))
                 Outcome.APPLIED
             }
             Command.SCREEN_OFF -> {
@@ -743,7 +745,7 @@ class MainActivity : AppCompatActivity() {
                 Outcome.APPLIED
             }
             Command.VOLUME -> device.levels.apply(request.channel ?: return Outcome.DENIED,
-                request.value ?: return Outcome.DENIED)
+                request.value ?: return Outcome.DENIED, steps = request.volumeSteps)
         }
         if (result == Outcome.APPLIED) device.refreshSettings()
         return result
@@ -991,9 +993,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         if (lockScreen) return super.onPause()
-        // A translucent external activity or the keyguard can pause View without
-        // stopping it. Never leave the unlocked drawer behind that surface.
-        if (inKiosk) device.close()
+        // Keep this drawer only across its own Android permission prompt. Leaving
+        // View, even during that prompt, still ends the PIN session in onStop.
+        if (inKiosk && !device.requestingPermissions) device.close()
         power.stop()
         capture.invalidate()
         RecoveryReceiver.watch(this, false)

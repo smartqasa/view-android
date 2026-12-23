@@ -39,7 +39,6 @@ import com.smartqasa.view.signInHelp
 import com.smartqasa.view.R
 import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.AlertService
-import com.smartqasa.view.mobile.ConnectionMode
 import com.smartqasa.view.mobile.Delivery
 import com.smartqasa.view.mobile.SensorFrequency
 import com.smartqasa.view.mobile.SensorPlan
@@ -161,18 +160,25 @@ internal class Controls(
     }
 
     private var page: DeviceSettings? = null
+    private val review = if (Product.kiosk) PermissionReview(activity, ::openAppPermissions,
+        { page?.refresh() }, { screen.hasCamera }) else null
+    val requestingPermissions get() = review?.requesting == true
     private val locationOptions = LocationOptions(activity, read, ::permissions, { protection.locked }) {
         page?.refresh()
     }
     private val diagnostics = ConnectionSettings(activity, read,
         { protection.locked || protection.lock.pinned }, ::permissions) { home, mode ->
-        syncBackgroundConnection(home, mode != ConnectionMode.AUTOMATIC)
+        syncBackgroundConnection(home, mode.persistent)
     }
     private val packages = com.smartqasa.view.apps.PackageControls(activity, protection, read, save, apps) { page }
     private var cameraPrompt: Dialog? = null
-    fun close() { page?.dismiss(); page = null }
+    fun close() {
+        review?.cancel()
+        page?.dismiss()
+        page = null
+    }
     val showing get() = page?.isShowing == true || cameraPrompt?.isShowing == true
-    val settingsFocused get() = cameraPrompt?.isShowing != true && pending == null &&
+    val settingsFocused get() = !requestingPermissions && cameraPrompt?.isShowing != true && pending == null &&
         page?.takeIf { it.isShowing }?.window?.decorView?.run {
             isAttachedToWindow && isShown && windowVisibility == android.view.View.VISIBLE && hasWindowFocus()
         } == true
@@ -199,6 +205,9 @@ internal class Controls(
                 }
             }
             val tablet = Product.kiosk && kiosk
+            if (tablet) drawerAction(R.string.permission_review, R.drawable.ic_lock, R.id.permissionReview) {
+                if (page === this && isShowing) openSetting(R.id.permissionReview)
+            }
             drawerAction(if (tablet) R.string.tablet_reload else R.string.reload, R.drawable.ic_refresh, R.id.reload) {
                 close()
                 reload()
@@ -583,6 +592,8 @@ internal class Controls(
                 refresh()
             }
             group(R.string.system_section)
+            if (tablet) category(R.string.permission_review, R.string.permission_review_summary,
+                R.drawable.ic_lock, R.id.permissionReview) { review?.render(this, protection.lock.active) }
             if (registered) category(R.string.diagnostic_settings, R.string.diagnostic_summary,
                 R.drawable.ic_connection, R.id.diagnosticSettings) {
                 diagnostics.rows(this, saved, locationOptions)
@@ -601,24 +612,30 @@ internal class Controls(
                 if (!kiosk) row(R.string.clear_data, id = R.id.clear) { form.confirmReset() }
             }
         }.also { dialog ->
-            dialog.setOnDismissListener { if (page === dialog) page = null }
+            dialog.setOnDismissListener {
+                if (page === dialog) {
+                    review?.cancel()
+                    page = null
+                }
+            }
             dialog.show()
             category?.let(dialog::openSetting)
         }
     }
 
-    private fun exit(drawer: DeviceSettings) {
+    private fun exit(drawer: DeviceSettings, unavailable: Int = R.string.home_unavailable,
+        leave: () -> Boolean = { homeApp.exit() }) {
         fun current() = page === drawer && drawer.isShowing && !activity.isFinishing &&
             activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         val lock = protection.lock
         if (!current() || lock.changing) return
         activity.lifecycleScope.launch {
             val ready = lock.pauseForExit()
-            if (ready && current() && homeApp.exit()) {
+            if (ready && current() && leave()) {
                 close()
                 return@launch
             }
-            if (current()) activity.note(if (ready) R.string.home_unavailable else R.string.exit_restricted)
+            if (current()) activity.note(if (ready) unavailable else R.string.exit_restricted)
             if (lock.managed && !lock.locked && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
                 protection.resume()
         }
@@ -688,9 +705,32 @@ internal class Controls(
     }
 
     private fun permissions() {
+        if (Product.kiosk && read()?.display?.kiosk == true) {
+            page?.takeIf { it.isShowing && activity.kioskDrawer === it }?.openSetting(R.id.permissionReview)
+            return
+        }
         if (protection.locked) return activity.note(R.string.stop_first)
         runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             Uri.parse("package:" + activity.packageName))) }.onFailure { activity.note(R.string.not_supported) }
+    }
+
+    /** Only a tap in the unlocked tablet drawer may temporarily leave Lock Task.
+     * Resolve View's own system App info page before pausing protection. The
+     * managed policy stays configured and MainActivity restores it on resume. */
+    private fun openAppPermissions() {
+        val drawer = page ?: return
+        fun current() = activity.kioskDrawer === drawer && drawer.isShowing && !requestingPermissions &&
+            !protection.pin.showing && protection.pin.verifier.enabled && read()?.display?.kiosk == true
+        if (!current()) return
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))
+        val target = activity.packageManager.resolveActivity(intent,
+            PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY)?.activityInfo
+        if (target == null || !target.exported || !target.enabled || !target.applicationInfo.enabled)
+            return activity.note(R.string.android_settings_unavailable)
+        intent.setClassName(target.packageName, target.name)
+        exit(drawer, R.string.android_settings_unavailable) {
+            current() && runCatching { activity.startActivity(intent) }.isSuccess
+        }
     }
 
     private fun syncBackgroundConnection(home: Configuration, request: Boolean) {

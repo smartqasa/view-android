@@ -86,7 +86,8 @@ internal class ConnectionSettings(
 
     private fun chooseMode(page: DeviceSettings, home: Configuration) {
         val options = listOf(R.string.persistent_auto_detail, R.string.persistent_always_detail,
-            R.string.persistent_wifi_detail).map { host.getString(it) }.toTypedArray()
+            R.string.persistent_wifi_detail, R.string.persistent_screen_detail,
+            R.string.persistent_never_detail).map { host.getString(it) }.toTypedArray()
         MaterialAlertDialogBuilder(host).setTitle(R.string.persistent_connection)
             .setSingleChoiceItems(options, ConnectionPolicy.read(host, home).ordinal) { dialog, index ->
                 dialog.dismiss()
@@ -157,9 +158,20 @@ internal class ConnectionSettings(
             ConnectionMode.AUTOMATIC -> R.string.persistent_auto
             ConnectionMode.ALWAYS -> R.string.persistent_always
             ConnectionMode.HOME_WIFI -> R.string.persistent_wifi
+            ConnectionMode.SCREEN_ON -> R.string.persistent_screen
+            ConnectionMode.NEVER -> R.string.persistent_never
         }
         row(R.string.persistent_connection, host.getString(title), R.id.persistentConnection, R.string.persistent_info) {
             if (active(home)) chooseMode(this, home)
+        }
+        if (home.deliveryEnabled) {
+            val remote = ConnectionPolicy.remote(host, home)
+            toggleRow(R.string.connection_commands, remote, R.id.connectionCommands, R.string.connection_commands_detail) {
+                if (active(home)) {
+                    ConnectionPolicy.allowCommands(host, home, !remote)
+                    refresh()
+                }
+            }
         }
         row(R.string.diagnostic_test, id = R.id.testConnection, detail = R.string.diagnostic_test_info) {
             if (active(home)) test(this, home)
@@ -191,7 +203,7 @@ internal class ConnectionSettings(
         row(R.string.diagnostic_app_permissions, access, R.id.diagnosticPermissions,
             if (mode == ConnectionMode.HOME_WIFI && !(precise && background && hasLocation))
                 R.string.persistent_wifi_missing else 0) {
-            if (active(home) && !restricted()) permissions() else host.note(R.string.stop_first)
+            if (active(home)) permissions()
         }
         row(R.string.diagnostic_battery, battery, R.id.diagnosticBattery, R.string.diagnostic_battery_note) {
             if (active(home)) openSettings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))

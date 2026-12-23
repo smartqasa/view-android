@@ -143,24 +143,45 @@ internal object LocationSharing {
         } catch (ex: SecurityException) { s.record("background", "Permission denied") }
     }
 
-    suspend fun single(s: TrackingState, inBackground: Boolean, requested: Boolean = false) {
+    /** Reserve before acknowledging a request so a blocked or rate-limited fix isn't reported as accepted. */
+    @Synchronized
+    private fun reserveSingle(s: TrackingState, inBackground: Boolean, requested: Boolean): Outcome {
         if (!s.current || !s.flag("single", true) || !s.authorized ||
-            (inBackground && !background(s.app)) || (!s.regular && !requested)) return
-        synchronized(this) {
-            val now = System.currentTimeMillis()
-            if (now - s.prefs.getLong("singleAt", 0) < s.number("minimumTime", 60) * 1000L) {
-                s.record("single", "Minimum time")
-                return
-            }
-            s.prefs.edit { putLong("singleAt", now) }
+            (inBackground && !background(s.app)) || (!s.regular && !requested) ||
+            !LocationManagerCompat.isLocationEnabled(s.app.getSystemService(LocationManager::class.java)))
+            return Outcome.DENIED
+        val now = System.currentTimeMillis()
+        if (now - s.prefs.getLong("singleAt", 0) < s.number("minimumTime", 60) * 1000L) {
+            s.record("single", "Minimum time")
+            return Outcome.BUSY
         }
+        s.prefs.edit { putLong("singleAt", now) }
+        return Outcome.APPLIED
+    }
+
+    fun requestSingle(s: TrackingState, inBackground: Boolean): Outcome {
+        if (!s.remote) return Outcome.DENIED
+        val outcome = reserveSingle(s, inBackground, requested = true)
+        if (outcome == Outcome.APPLIED) Tracking.scope.launch(Dispatchers.IO) {
+            sampleSingle(s, inBackground, remote = true)
+        }
+        return outcome
+    }
+
+    suspend fun single(s: TrackingState, inBackground: Boolean, requested: Boolean = false) {
+        if (reserveSingle(s, inBackground, requested) == Outcome.APPLIED)
+            sampleSingle(s, inBackground, remote = false)
+    }
+
+    private suspend fun sampleSingle(s: TrackingState, inBackground: Boolean, remote: Boolean) {
         try {
             for (attempt in 1..5) {
-                if (!s.current || !s.authorized) return
+                if (!s.current || !s.authorized || !s.flag("single", true) || remote && !s.remote ||
+                    inBackground && !background(s.app)) return
                 val fix = currentFix(s.app, true)
                 if (fix != null && payload(fix) != null &&
                     fix.accuracy <= s.limit("single") * (if (attempt == 5) 2 else 1)) {
-                    send(s, fix, "single", inBackground, retry = attempt == 5)
+                    send(s, fix, "single", inBackground, retry = attempt == 5, remoteRequest = remote)
                     return
                 }
                 if (attempt < 5) kotlinx.coroutines.delay(5000)
@@ -180,7 +201,7 @@ internal object LocationSharing {
     }
 
     suspend fun send(s: TrackingState, fix: Location, source: String, inBackground: Boolean,
-        zone: String? = null, retry: Boolean = false) = delivery.withLock {
+        zone: String? = null, retry: Boolean = false, remoteRequest: Boolean = false) = delivery.withLock {
         val app = s.app
         val store = SettingsStore(app)
         val routes = HomeRoutes(app, backgroundLocation = inBackground)
@@ -194,6 +215,7 @@ internal object LocationSharing {
                 home.phoneSensors != s.home.phoneSensors || home.reports != s.home.reports ||
                 !s.authorized || s.zoneOnly != sharing || inBackground && !background(app)) return null
             if (!s.regular && (!s.recovery || source !in setOf("single", "high_accuracy"))) return null
+            if (remoteRequest && (!s.remote || !s.flag("single", true))) return null
             if (source == "high_accuracy" && Tracking.active(s).isEmpty()) return null
             val authorized = if (s.regular) home else home.copy(shareLocation = true)
             return destination(authorized, routes.currentFor(home.network))?.takeIf { !it.local || app.canReachLocalHomes() }

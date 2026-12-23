@@ -60,6 +60,7 @@ class ChannelTest {
         reportResult: (Boolean) -> Unit = {},
         notifications: Boolean = false,
         dismissals: Boolean = false,
+        commands: Boolean = false,
         eligible: () -> Boolean = { false }): PushChannel {
         val pair = java.security.KeyPairGenerator.getInstance("EC").apply {
             initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
@@ -72,11 +73,21 @@ class ChannelTest {
             it.getJSONObject("result").put("features", org.json.JSONArray().put("device_permissions").put("notifications_v1"))
         }
         if (dismissals) wire.replies.first().getJSONObject("result").getJSONArray("features").put("notifications_v2")
+        if (commands) wire.replies.first().getJSONObject("result").getJSONArray("features").put("notification_commands_v1")
         val protocol = ViewProtocol(wire)
         protocol.open(key, true)
         assertTrue(wire.sent[1].getBoolean("subscribe"))
         assertTrue(!wire.sent[1].getBoolean("enroll"))
+        assertEquals(notifications && dismissals && commands, protocol.supportsNotificationCommands)
         return PushChannel(protocol, eligible, reportResult = reportResult)
+    }
+
+    @Test fun commandsAreNegotiatedSeparatelyFromTheExistingNotificationVersions() = runBlocking {
+        for (dismissals in listOf(false, true)) {
+            val wire = Fixture()
+            subscribed(wire, notifications = true, dismissals = dismissals, commands = true)
+            assertEquals(dismissals, wire.sent[1].optBoolean("notification_commands_v1"))
+        }
     }
 
     @Test fun dismissalsRequireV2AndSendOnlyReceiptsEvenForClearAll() = runBlocking {

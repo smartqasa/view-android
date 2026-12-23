@@ -40,6 +40,10 @@ Swipe left from the right edge to open **View settings**. On older Android devic
 
 Choose **Settings** to open the full list, **Reload Dashboard** to refresh the current page, **Play Store** to open Google Play, or **Exit** to leave View. The drawer footer shows the version and the current device IP when available. Back returns from a category to the list, then to the drawer. Swipe it right, tap outside it or press Back to close it. The next kiosk session requires a fresh unlock. A focused kiosk settings page closes after five minutes of inactivity.
 
+Choose **Permissions** in the unlocked drawer or under **Settings → System**. Tap **Microphone** for voice alone, or **Request all permissions** to review the missing Android prompts. Approve or decline each prompt. View skips granted permissions and unsupported hardware. Background location, sharing with Home Assistant and remote administration remain separate choices.
+
+If Android skips a prompt, tap **Open app permissions**, then choose **Permissions** on View’s Android App info screen. A protected Managed tablet temporarily leaves Lock Task for this step. Stay with the tablet and return to View to restore protection. The drawer closes when you leave View. You do not need to toggle Kiosk protection or reselect your Home app.
+
 **Play Store** opens the installed Google Play Store app directly. If Google Play is missing or disabled, View keeps the drawer open. On Android 10, turn off **Kiosk protection** before opening Play Store. On Android 11 and newer, protected View Managed tablets use the normal app return timer.
 
 Choose **Display and sound** for volume, brightness, keep-awake and motion wake. **Status and location** controls status reports and location sharing. Open **Kiosk protection** for Android restrictions, the PIN, startup, Home app and device ownership. Choose **Remote administration** for Home Assistant controls or **Software updates** for the [managed tablet updater](updates.md). Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).

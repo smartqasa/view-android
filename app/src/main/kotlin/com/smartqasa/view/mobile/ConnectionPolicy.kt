@@ -4,8 +4,12 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import androidx.core.content.edit
 import com.smartqasa.view.Configuration
+import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.connection.ViewError
 import com.smartqasa.view.connection.ViewFailure
@@ -17,7 +21,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import org.json.JSONObject
 
-internal enum class ConnectionMode { AUTOMATIC, ALWAYS, HOME_WIFI }
+internal enum class ConnectionMode(val persistent: Boolean) {
+    AUTOMATIC(false), ALWAYS(true), HOME_WIFI(true), SCREEN_ON(true), NEVER(false)
+}
 
 internal data class ConnectionStatus(
     val connected: Boolean, val method: String?, val attempts: Int, val successes: Int,
@@ -45,7 +51,10 @@ internal object ConnectionPolicy {
                     putString("origin", home.dashboard.origin)
                 }
             }
-        } else if (home.foregroundTextOnly) options.edit { remove("mode") }
+        } else if (!home.deliveryEnabled) options.edit {
+            remove("remote")
+            if (home.foregroundTextOnly) remove("mode")
+        }
     }
 
     fun read(context: Context, home: Configuration): ConnectionMode {
@@ -66,10 +75,49 @@ internal object ConnectionPolicy {
         return true
     }
 
-    // Losing access to the SSID must never turn Home Wi-Fi only into Automatic.
+    fun remote(context: Context, home: Configuration): Boolean {
+        val options = prefs(context)
+        return home.deliveryEnabled && options.matches(home) && options.getBoolean("remote", false)
+    }
+
+    fun allowCommands(context: Context, home: Configuration, enabled: Boolean) {
+        if (!home.deliveryEnabled || SettingsStore(context).read()?.sameDelivery(home) != true) return
+        retain(context, home)
+        prefs(context).edit { putBoolean("remote", enabled) }
+    }
+
+    fun companion(context: Context, home: Configuration, data: JSONObject): Outcome {
+        val mode = when (data.opt("persistent")) {
+            "always" -> ConnectionMode.ALWAYS
+            "home_wifi" -> ConnectionMode.HOME_WIFI
+            "screen_on" -> ConnectionMode.SCREEN_ON
+            "never" -> ConnectionMode.NEVER
+            else -> return Outcome.UNSUPPORTED
+        }
+        val app = context.applicationContext
+        fun permittedHome() = SettingsStore(app).read()?.takeIf {
+            it.sameDelivery(home) && remote(app, it) && NotificationCommands.allowed(app, it) &&
+                (mode != ConnectionMode.HOME_WIFI || hasWifi(it))
+        }
+        if (permittedHome() == null) return Outcome.DENIED
+        // A new route restriction may close the very socket carrying the receipt.
+        // Let the caller acknowledge acceptance before changing the subscription.
+        val queued = Handler(Looper.getMainLooper()).post {
+            val saved = permittedHome() ?: return@post
+            if (read(app, saved) != mode && set(app, saved, mode)) AlertService.sync(app, saved)
+        }
+        return if (queued) Outcome.APPLIED else Outcome.FAILED
+    }
+
+    // Foreground delivery is independent. Losing access to the SSID must never
+    // turn Home Wi-Fi only into Automatic.
     fun allowed(context: Context, home: Configuration, current: () -> String?): Boolean =
-        home.deliveryEnabled && (read(context, home) != ConnectionMode.HOME_WIFI ||
-            hasWifi(home) && current() == home.network)
+        home.deliveryEnabled && when (read(context, home)) {
+            ConnectionMode.NEVER -> false
+            ConnectionMode.SCREEN_ON -> context.getSystemService(PowerManager::class.java).isInteractive
+            ConnectionMode.HOME_WIFI -> hasWifi(home) && current() == home.network
+            else -> true
+        }
 
     fun method(home: Configuration, site: Dashboard) = when {
         site.local || site.origin == home.internalOrigin -> "internal"

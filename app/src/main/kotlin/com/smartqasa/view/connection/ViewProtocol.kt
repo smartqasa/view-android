@@ -99,6 +99,8 @@ internal class ViewProtocol(val wire: ChannelIO) {
     private var sequence = 0
     var supportsPermissions = false
         private set
+    var supportsNotificationCommands = false
+        private set
     var supportsBatteryRetention = false
         private set
     var supportsSensorUpdates = false
@@ -146,7 +148,10 @@ internal class ViewProtocol(val wire: ChannelIO) {
         val negotiate = subscribe && challenge.advertises("device_permissions")
         if (negotiate && name == null && challenge.advertises("notifications_v1")) {
             fields.put("notifications_v1", true)
-            if (challenge.advertises("notifications_v2")) fields.put("notifications_v2", true)
+            if (challenge.advertises("notifications_v2")) {
+                fields.put("notifications_v2", true)
+                if (challenge.advertises("notification_commands_v1")) fields.put("notification_commands_v1", true)
+            }
         }
         if (subscribe && name == null && !com.smartqasa.view.Product.kiosk && challenge.advertises("phone_sensors_v2"))
             fields.put("phone_sensors_v2", true)
@@ -181,6 +186,7 @@ internal class ViewProtocol(val wire: ChannelIO) {
             supportsProtection = result.advertises("kiosk_protection")
             supportsPermissions = negotiate && result.advertises("device_permissions")
             if (negotiate && !supportsPermissions) throw ViewFailure(ViewError.INVALID)
+            supportsNotificationCommands = supportsPermissions && fields.has("notification_commands_v1")
             if (offered("managed_apps_lan_v1")) {
                 (challenge.opt("apps_key") as? String)?.let {
                     localAppChallenge = LocalAppChallenge(identity, nonce, it)

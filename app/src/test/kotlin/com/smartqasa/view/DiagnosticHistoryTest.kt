@@ -87,9 +87,14 @@ class DiagnosticHistoryTest {
         val host = controller.get()
         if (Product.kiosk) host.unlockSettings() else host.openPhoneDrawer()
         chooseSetting(R.id.openSettings, R.id.diagnosticSettings)
-        for (id in listOf(R.id.persistentConnection, R.id.testConnection, R.id.diagnosticNotifications,
+        for (id in listOf(R.id.persistentConnection, R.id.connectionCommands, R.id.testConnection, R.id.diagnosticNotifications,
             R.id.diagnosticPermissions, R.id.diagnosticBattery, R.id.diagnosticHistory, R.id.saveDiagnostics,
             R.id.clearDiagnostics)) assertTrue(settingsPage().findViewById<View>(id)!!.isShown)
+        assertFalse(ConnectionPolicy.remote(app, home))
+        chooseSetting(R.id.connectionCommands)
+        assertTrue(ConnectionPolicy.remote(app, home))
+        chooseSetting(R.id.connectionCommands)
+        assertFalse(ConnectionPolicy.remote(app, home))
         assertEquals(ConnectionMode.AUTOMATIC, ConnectionPolicy.read(app, home))
         assertNull(shadowOf(host).lastRequestedPermission)
         DiagnosticHistory.record(app, home, "sensor", "rejected")

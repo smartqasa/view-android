@@ -18,7 +18,7 @@ internal object DiagnosticHistory {
             "authorization", "registration", "unavailable", "invalid_report", "invalid"),
         "sensor" to setOf("sent", "rejected", "failed"),
         "notification" to setOf("posted", "blocked", "cleared", "failed", "channel_removed",
-            "speech_requested", "speech_stopped"),
+            "speech_requested", "speech_stopped", "command_accepted", "unsupported"),
         "test" to setOf("success", "no_network", "no_route", "sign_in", "registration", "timeout", "failed", "changed"),
     )
     internal data class Entry(val time: Long, val kind: String, val result: String)

@@ -100,7 +100,9 @@ internal class LocationOptions(private val host: AppCompatActivity, private val 
             if (!LocationSharing.permitted(host) || !s.precise || !LocationSharing.background(host))
                 settingRow("Review location access", detail = "Choose precise and allow all the time for background operation.", action = permissions)
             if (s.regular && !s.recovery) toggle(s, "Remote location controls", "remote",
-                detail = "Allow this home to request fixes and manage Live Tracking. A background connection requires notifications.")
+                detail = if (Product.kiosk)
+                    "Allow this home to request fixes, manage timed Live Tracking and change its update interval."
+                else "Allow this home to request fixes, manage timed Live Tracking, change its update interval and turn configured high accuracy triggers on or off.")
             if (s.authorized && (s.recovery || s.flag("remote")) && !AlertOptions(host).permitted())
                 settingRow("Allow notifications for remote access", action = permissions)
             if (!Product.kiosk && s.regular) {

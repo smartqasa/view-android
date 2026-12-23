@@ -1,6 +1,7 @@
 <resources>
     <item type="id" name="diagnosticSettings" />
     <item type="id" name="persistentConnection" />
+    <item type="id" name="connectionCommands" />
     <item type="id" name="testConnection" />
     <item type="id" name="diagnosticHistory" />
     <item type="id" name="saveDiagnostics" />
@@ -16,9 +17,16 @@
     <string name="persistent_auto">Automatic</string>
     <string name="persistent_always">Always</string>
     <string name="persistent_wifi">Home Wi-Fi only</string>
+    <string name="persistent_screen">Screen on only</string>
+    <string name="persistent_never">Never</string>
     <string name="persistent_auto_detail">Automatic · Connect when an enabled feature needs it.</string>
     <string name="persistent_always_detail">Always · Keep a connection open on approved networks. Uses more battery and data.</string>
     <string name="persistent_wifi_detail">Home Wi-Fi only · Keep a connection open only on the saved home Wi-Fi network.</string>
+    <string name="persistent_screen_detail">Screen on only · Connect in the background while the screen is on.</string>
+    <string name="persistent_never_detail">Never · Connect only while View is open. Background notifications and remote requests will not arrive.</string>
+    <string name="connection_commands">Allow connection commands</string>
+    <string name="connection_commands_detail">Allow this home to change the persistent connection through notifications. A restricted connection can delay or prevent background alerts and remote requests.</string>
+    <string name="alerts_wait_screen">Waiting for the screen to turn on</string>
     <string name="persistent_wifi_required">First choose a trusted Wi-Fi network in Server settings.</string>
     <string name="persistent_wifi_missing">To recognize home Wi-Fi while View is closed, allow precise location all the time and enable Android location services. This does not share coordinates.</string>
     <string name="persistent_local_required">Approve Local HTTP access for this home or set up a secure connection first.</string>

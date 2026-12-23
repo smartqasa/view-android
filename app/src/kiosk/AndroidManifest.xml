@@ -6,6 +6,10 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <queries>
         <intent>
+            <action android:name="android.settings.APPLICATION_DETAILS_SETTINGS" />
+            <data android:scheme="package" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>

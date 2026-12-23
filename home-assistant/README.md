@@ -65,7 +65,7 @@ actions:
 
 **Find my phone requests maximum alarm volume and leaves it there.** Keep the device away from your ears. Use the View device’s finder button for a repeating alarm lasting up to 30 seconds. **Stop ringing** ends the alarm. Android channel settings, Do Not Disturb and hardware limits determine what is audible.
 
-A notification channel named `alarm_stream` does not grant Find my phone access. Notifications cannot issue device administration or volume commands.
+A notification channel named `alarm_stream` does not grant Find my phone access. The device’s `notify.view_` action accepts [supported Companion commands](../docs/notifications.md#use-android-notification-commands), including volume steps on tablets with Remote volume access. The text-only `notify.send_message` action cannot execute commands.
 
 ## Add the three maintenance controls
 

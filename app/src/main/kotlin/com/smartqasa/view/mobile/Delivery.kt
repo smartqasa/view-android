@@ -304,7 +304,13 @@ internal object Delivery {
                                         continue
                                     }
                                     if (event.opt("kind") == "notification" && event.has("data")) {
-                                        val status = HomeNotifications.receive(routes.app, live, event)
+                                        val status = if (event.has("device_command")) {
+                                            if (!protocol.supportsNotificationCommands) "unsupported"
+                                            else NotificationCommands.receive(routes.app, live, event,
+                                                client != null, push.sensors.takeIf { push.supportsSensorUpdates }) { request ->
+                                                client?.notificationControl(request, live, session) ?: Outcome.DENIED
+                                            }
+                                        } else HomeNotifications.receive(routes.app, live, event)
                                         push.notificationStatus(event.getString("hass_confirm_id"), status)
                                         continue
                                     }

@@ -13,6 +13,10 @@ Choose **Persistent connection** to control the background connection.
 | **Automatic** (default) | Let View connect when an enabled feature needs it. |
 | **Always** | Keep the connection open on approved networks. Expect greater battery and data use. |
 | **Home Wi-Fi only** | Keep the connection on the saved, trusted Wi-Fi. If View cannot identify the network it waits. For background Wi-Fi recognition, enable location services and allow precise location all the time. |
+| **Screen on only** | Connect in the background while Android reports that the device is interactive. |
+| **Never** | Close the background connection. Open View to receive commands and notifications. |
+
+**Allow connection commands** starts off for each registration. Enable it to let an administrator or a Home Assistant automation change the background mode with [a notification command](notifications.md#use-android-notification-commands). Automatic remains a local choice.
 
 These settings leave individual permissions and status sharing unchanged. The dashboard, scheduled sensor jobs and location reporting have their own network rules. For a local HTTP home, review **Local HTTP access** before allowing a persistent connection. Android can restrict background operation in any mode. Use the links in diagnostics to check notifications, permissions and battery settings.
 

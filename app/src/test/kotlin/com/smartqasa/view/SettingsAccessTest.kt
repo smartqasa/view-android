@@ -88,7 +88,7 @@ class SettingsAccessTest {
         fun checkDrawer() {
             val list = assertNotNull(page.findViewById<View>(R.id.openSettings)).parent as ViewGroup
             val actions = list.children.filter { it.isClickable }.toList()
-            val expected = if (Product.kiosk) listOf(R.id.openSettings to "Settings", R.id.reload to "Reload Dashboard",
+            val expected = if (Product.kiosk) listOf(R.id.openSettings to "Settings", R.id.permissionReview to "Permissions", R.id.reload to "Reload Dashboard",
                 R.id.playStore to "Play Store", R.id.exitView to "Exit")
             else listOf(R.id.openSettings to "Settings", R.id.reload to "Reload dashboard", R.id.exitView to "Exit View")
             assertEquals(expected, actions.map { it.id to it.contentDescription.toString().substringBefore(',') })

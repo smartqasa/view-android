@@ -37,7 +37,7 @@ internal enum class Command {
 }
 internal enum class Outcome { REQUESTED, CLEARED, APPLIED, UNSUPPORTED, DENIED, BUSY, FAILED }
 internal data class Request(val command: Command, val id: String, val value: Int? = null,
-    val channel: Sound? = null) {
+    val channel: Sound? = null, val volumeSteps: Boolean = false) {
     fun allowed(config: Configuration) = config.display.kiosk && when (command) {
         Command.RESTART, Command.CLEAR_CACHE -> config.commands
         Command.REBOOT -> config.remoteReboot
@@ -74,9 +74,27 @@ internal class Gate(private val prefs: SharedPreferences) {
         if (!id.matches(Regex("[a-zA-Z0-9_-]{8,80}"))) return null
         val issued = data.optLong("issued_at", 0)
         if (issued !in (now - 60)..(now + 10)) return null
-        val seen = prefs.getString("recent", null).orEmpty().split(',')
         val request = Request(command, id, value, channel)
         if (config != null && !request.allowed(config)) return null
+        return claim(request, now)
+    }
+
+    /** Both the native controls and Companion aliases share one replay and rate limit journal. */
+    @Synchronized
+    fun acceptNotification(request: Request, now: Long, config: Configuration): Request? {
+        if (!request.id.matches(Regex("[0-9a-f]{32}")) || !request.allowed(config)) return null
+        when (request.command) {
+            Command.SCREEN_ON -> if (request.value != null && request.value != 1) return null
+            Command.BRIGHTNESS -> if (request.value !in 1..100) return null
+            Command.VOLUME -> if (!request.volumeSteps || request.channel == null || (request.value ?: -1) < 0) return null
+            else -> return null
+        }
+        return claim(request, now)
+    }
+
+    private fun claim(request: Request, now: Long): Request? {
+        val (command, id, _, channel) = request
+        val seen = prefs.getString("recent", null).orEmpty().split(',')
         val setting = command !in setOf(Command.RESTART, Command.CLEAR_CACHE, Command.REBOOT)
         val update = command == Command.UPDATE_VIEW || command == Command.CHECK_UPDATE
         val key = if (setting) "level:" + (channel?.name ?: command.name) else "last"

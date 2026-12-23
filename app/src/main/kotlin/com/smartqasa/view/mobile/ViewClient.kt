@@ -230,23 +230,38 @@ internal class ViewClient(
 
     suspend fun handle(event: JSONObject, saved: Configuration, session: Session, negotiated: Boolean) {
         val request = withContext(Dispatchers.IO) { gate.accept(event, Instant.now().epochSecond, saved) } ?: return
+        applyRequest(request, saved, session, negotiated)
+    }
+
+    suspend fun notificationControl(request: Request, saved: Configuration, session: Session): Outcome {
+        if (!saved.reports || !saved.controlsEnabled) return Outcome.DENIED
+        val accepted = withContext(Dispatchers.IO) {
+            gate.acceptNotification(request, Instant.now().epochSecond, saved)
+        } ?: return Outcome.DENIED
+        return applyRequest(accepted, saved, session, negotiated = true, notification = true)
+    }
+
+    private fun applyRequest(request: Request, saved: Configuration, session: Session,
+        negotiated: Boolean, notification: Boolean = false): Outcome {
         session.checkRoute()
         val source = session.site
-        val latest = SettingsStore(activity).read() ?: return
+        val latest = SettingsStore(activity).read() ?: return Outcome.DENIED
         // The gate wrote a replay receipt off the main thread. Recheck the effective
         // permission after that suspension and before acting on this subscription.
         if (negotiated && (!latest.reports || request.command == Command.REBOOT &&
-                !DevicePermissions.canReboot(activity, latest))) return
+                !DevicePermissions.canReboot(activity, latest))) return Outcome.DENIED
+        if (notification && !NotificationCommands.allowed(activity, latest)) return Outcome.DENIED
         if (!saved.sameDelivery(latest) || !request.allowed(latest) || !latest.controlsEnabled ||
-            !latest.allowsDelivery(routes.currentFor(latest.network), source)) return
+            !latest.allowsDelivery(routes.currentFor(latest.network), source)) return Outcome.DENIED
         if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
             !commandFocused(request.command) || !connected) {
             remember(request.command, Outcome.BUSY)
-            return
+            return Outcome.BUSY
         }
         val status = runCatching { execute(request, source) }.getOrDefault(Outcome.FAILED)
         remember(request.command, status)
         refreshStatus()
+        return status
     }
 
     private fun remember(command: Command, result: Outcome) {

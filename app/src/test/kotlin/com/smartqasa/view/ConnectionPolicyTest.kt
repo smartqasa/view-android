@@ -1,6 +1,8 @@
 package com.smartqasa.view
 
 import android.Manifest
+import android.os.Looper
+import android.os.PowerManager
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.connection.ChannelIO
 import com.smartqasa.view.connection.ConnectionFailure
@@ -15,6 +17,7 @@ import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.ConnectionMode
 import com.smartqasa.view.mobile.ConnectionPolicy
 import com.smartqasa.view.mobile.DiagnosticHistory
+import com.smartqasa.view.mobile.Outcome
 import com.smartqasa.view.mobile.PushChannel
 import com.smartqasa.view.mobile.SensorPlan
 import com.smartqasa.view.mobile.wantsDelivery
@@ -43,6 +46,63 @@ class ConnectionPolicyTest {
     private val home = Configuration(external, DisplayMode(Product.kiosk), "sealed", wifi,
         installId = "demo", reports = true)
     private val options get() = AlertOptions(app)
+
+    @Test fun companionModesChangeOnlyTheBackgroundConnectionWithLocalApproval() {
+        SettingsStore(app).save(home)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        options.set(home, "messages", true)
+        fun send(value: String) = ConnectionPolicy.companion(app, home,
+            JSONObject().put("persistent", value)).also { shadowOf(Looper.getMainLooper()).idle() }
+        assertEquals(Outcome.DENIED, send("always"))
+        ConnectionPolicy.allowCommands(app, home, true)
+        assertEquals(Outcome.UNSUPPORTED, send("automatic"))
+        assertEquals(ConnectionMode.AUTOMATIC, ConnectionPolicy.read(app, home))
+        assertEquals(Outcome.APPLIED, send("home_wifi"))
+        assertFalse(ConnectionPolicy.allowed(app, home) { null })
+        assertTrue(ConnectionPolicy.allowed(app, home) { wifi })
+        assertEquals(Outcome.APPLIED, send("screen_on"))
+        val power = shadowOf(app.getSystemService(PowerManager::class.java))
+        power.setIsInteractive(false)
+        assertFalse(ConnectionPolicy.allowed(app, home) { error("No SSID needed") })
+        power.setIsInteractive(true)
+        assertTrue(ConnectionPolicy.allowed(app, home) { error("No SSID needed") })
+        assertEquals(Outcome.APPLIED, send("never"))
+        assertFalse(ConnectionPolicy.allowed(app, home) { wifi })
+        assertFalse(options.any(home))
+        assertTrue(options.enabled(home, "messages"))
+        assertTrue(home.wantsDelivery(true, false, true, false))
+        assertEquals(Outcome.APPLIED, send("always"))
+        assertTrue(options.any(home))
+        assertEquals(ConnectionMode.ALWAYS, ConnectionPolicy.read(app, home))
+        assertFalse(SensorPlan.read(app, home).background)
+        assertFalse(options.enabled(home, "find"))
+    }
+
+    @Test fun commandsCannotOutlivePermissionOrRegistrationOrChooseAnUnsavedWifi() {
+        val saved = home.copy(network = null)
+        SettingsStore(app).save(saved)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        ConnectionPolicy.allowCommands(app, saved, true)
+        fun send(value: String) = ConnectionPolicy.companion(app, saved, JSONObject().put("persistent", value))
+        assertEquals(Outcome.DENIED, send("always"))
+        options.set(saved, "messages", true)
+        assertEquals(Outcome.DENIED, send("home_wifi"))
+        assertEquals(Outcome.APPLIED, send("always"))
+        ConnectionPolicy.allowCommands(app, saved, false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(ConnectionMode.AUTOMATIC, ConnectionPolicy.read(app, saved))
+        ConnectionPolicy.allowCommands(app, saved, true)
+        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertEquals(Outcome.DENIED, send("always"))
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val other = saved.copy(installId = "replacement")
+        SettingsStore(app).save(other)
+        assertEquals(Outcome.DENIED, send("always"))
+        assertFalse(ConnectionPolicy.remote(app, other))
+        ConnectionPolicy.retain(app, other)
+        ConnectionPolicy.allowCommands(app, saved, true)
+        assertFalse(ConnectionPolicy.remote(app, saved))
+    }
 
     @Test fun policiesOnlyControlTheBackgroundSubscription() {
         assertEquals(ConnectionMode.AUTOMATIC, ConnectionPolicy.read(app, home))

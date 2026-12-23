@@ -1,0 +1,33 @@
+<resources>
+    <item type="id" name="permissionReview" />
+    <item type="id" name="requestAllPermissions" />
+    <item type="id" name="permissionMicrophone" />
+    <item type="id" name="permissionCamera" />
+    <item type="id" name="permissionNotifications" />
+    <item type="id" name="permissionLocalNetwork" />
+    <item type="id" name="permissionLocation" />
+    <item type="id" name="permissionAppSettings" />
+    <string name="permission_review">Permissions</string>
+    <string name="permission_review_summary">Review access to the microphone, camera and other Android features.</string>
+    <string name="review_request_all">Request all permissions</string>
+    <string name="review_request_detail">Android will ask about the missing permissions below. Allow or deny each one. You can also request just one.</string>
+    <string name="review_mic">Microphone</string>
+    <string name="review_mic_detail">Send voice requests to Home Assistant when you tap to talk.</string>
+    <string name="review_camera">Camera</string>
+    <string name="review_camera_detail">Detect motion with the front camera when motion wake is enabled. Images stay on this tablet.</string>
+    <string name="review_alerts">Notifications</string>
+    <string name="review_alerts_detail">Display alerts and background connection status.</string>
+    <string name="review_network">Local network</string>
+    <string name="review_network_detail">Find and connect to Home Assistant on your network. Android may call this Nearby devices.</string>
+    <string name="review_location">Location</string>
+    <string name="review_location_detail">Recognize home Wi-Fi and support location features you choose. Background access and sharing have separate settings.</string>
+    <string name="review_request">Request</string>
+    <string name="review_allowed">Allowed</string>
+    <string name="review_precise">Allowed · Precise</string>
+    <string name="review_approximate">Allowed · Approximate</string>
+    <string name="review_in_settings">Open settings</string>
+    <string name="review_app_settings">Open app permissions</string>
+    <string name="review_settings_detail">If Android skips a prompt, choose Permissions on the App info screen. Return to View when finished.</string>
+    <string name="review_settings_protected">Choose Permissions on the App info screen. Kiosk protection pauses until you return to View.</string>
+    <string name="review_unavailable">Android could not show the request. Open app permissions to review access.</string>
+</resources>

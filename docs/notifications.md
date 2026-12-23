@@ -1,6 +1,6 @@
 # Notifications in View, View Kiosk and View Managed
 
-Use SmartQasa View 0.9.0 in Home Assistant and a View app with advanced notification
+Use SmartQasa View 0.10.0 in Home Assistant and a View app with Android command
 support. Register the device with SmartQasa View and enable **View settings →
 Notifications → Home notifications**. Allow Android notifications. For local HTTP,
 also approve access on your trusted network. Foreground-only local HTTP registration
@@ -124,6 +124,64 @@ data:
   message: command_stop_tts
 ```
 
+## Use Android notification commands
+
+Update both View and its Home Assistant integration, then reconnect. For a supported
+[Companion command](https://companion.home-assistant.io/docs/notifications/notification-commands/),
+select your device’s `notify.view_` action. Keep the `message` and nested `data`
+from your automation. The text-only `notify.send_message` action always displays
+the command name as text.
+
+Request a refresh of enabled sensors on any edition with remote sensor controls.
+
+```yaml
+action: notify.view_office_tablet
+data:
+  message: command_update_sensors
+```
+
+Set a tablet’s media volume to Android step 5. View’s volume entity still uses
+percentages. The command uses Android steps, including when sent from a template.
+
+```yaml
+action: notify.view_office_tablet
+data:
+  message: command_volume_level
+  data:
+    media_stream: music_stream
+    command: 5
+```
+
+| Message | Options in the inner `data` and device behavior |
+| --- | --- |
+| `command_update_sensors` | No options. Requests an update of enabled sensors subject to background and frequency limits. |
+| `request_location_update` | No options. Requires remote location access and one-time location requests. Existing location sharing limits apply. |
+| `command_high_accuracy_mode` | Set `command` to `turn_on`, `turn_off`, `force_on` or `force_off`. To adjust sampling, send `command: high_accuracy_set_update_interval` with `high_accuracy_update_interval` in seconds, from 5 to 86400. |
+| `command_persistent_connection` | Set `persistent` to `always`, `home_wifi`, `screen_on` or `never`. Requires **Allow connection commands** in **Connection and diagnostics** and an administrator or system automation. |
+| `command_volume_level` | Set `command` to an integer and `media_stream` to `music_stream`, `alarm_stream`, `call_stream`, `dtmf_stream`, `notification_stream`, `ring_stream` or `system_stream`. Android limits the range. Assistant volume is read-only. |
+| `command_screen_brightness_level` | Set `command` to an integer from 0 to 255. View limits values to that range, then scales them to its own 1–100% window brightness. Android’s system brightness stays unchanged. |
+| `command_screen_on` | Returns a blanked or sleeping View dashboard to the foreground. Optional `command: keep_screen_on` also enables Keep awake. This cannot unlock Android or wake a powered-down display. |
+
+The first four work on all three editions. Volume and display commands require
+View Kiosk or View Managed in the foreground with status reporting and the
+corresponding **Remote volume** or **Remote display** control enabled. Home
+Assistant checks permission for the notification entity and each affected control.
+The existing `clear_notification`, `remove_channel` and `command_stop_tts` commands
+remain available. Other `command_` names and invalid options produce an error.
+
+High accuracy needs remote location access. With no automatic triggers, starting
+high accuracy uses View’s timed Live Tracking session (30 minutes by default,
+six hours maximum). Repeating the request does not extend a running session.
+On Personal View, `turn_on` and `force_on` enable configured zone or Bluetooth
+triggers, which take over when active. `force_off` suspends an active trigger
+until it clears. `turn_off` stops Live Tracking and disables automatic high
+accuracy. A command cannot grant location sharing or Android permissions.
+
+The seven device commands accept `ttl`, `priority` and `confirmation`. View
+rejects requests older than 30 seconds, or sooner if a shorter positive `ttl`
+is set. Check the device state to verify the result. Selecting `never` for the
+connection can prevent further commands until View is open again.
+
 ## Timers, progress and icons
 
 Use the same per-device action for the following options. Update both View
@@ -199,7 +257,10 @@ outstanding rich alerts. Speech starts off and requires separate permission.
 Listen for `mobile_app_notification_received` when `confirmation: true` is set.
 This confirms receipt by the app. The separate `smartqasa_view_notification_status`
 event reports `posted`, `blocked`, `failed`, `cleared`, `channel_removed`,
-`speech_requested` or `speech_stopped`. These events contain a device ID and optional tag and channel.
+`speech_requested` or `speech_stopped`. Device commands can return `command_accepted`,
+`blocked`, `unsupported` or `failed`. Acceptance confirms the request reached
+the app, and an operation such as obtaining a location may still be pending.
+These events contain a device ID and optional tag and channel.
 They do not prove a person saw the message or heard the announcement. Keep private
 details out of tags, action IDs and channel names. HA may store reply text and
 automation traces.
@@ -213,5 +274,5 @@ Only current rich alerts can report it, while connected and within the receipt
 limits above. A dismissal consumes any outstanding buttons for that alert.
 
 The per-device action uses a subset of the [Companion notification format](https://companion.home-assistant.io/docs/notifications/notifications-basic/).
-Unsupported options are rejected. Keep device administration, alarm ringing and
-location controls on their dedicated View entities.
+Unsupported options are rejected. Use the dedicated View entities for device
+administration and Find my phone.

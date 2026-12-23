@@ -2,6 +2,12 @@ package com.smartqasa.view
 
 import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.provider.Settings
 import com.smartqasa.view.kiosk.KioskLock
 import com.smartqasa.view.kiosk.TabletPolicy
 import com.smartqasa.view.kiosk.Protection
@@ -68,6 +74,67 @@ class KioskLockTest {
         }
     }
     private fun session() = KioskLock(prefs, policy, view) { pin }
+
+    @Test fun permissionPromptKeepsTheDrawerAndOnlyAppInfoTemporarilyReleasesProtection() {
+        org.junit.Assume.assumeTrue(Product.kiosk)
+        val app = RuntimeEnvironment.getApplication()
+        val home = checkNotNull(Dashboard.forSetup("https://demo.example.org/"))
+        SettingsStore(app).save(Configuration(home, DisplayMode(kiosk = true)))
+        val manager = shadowOf(app.packageManager)
+        manager.setSystemFeature(PackageManager.FEATURE_MICROPHONE, true)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val host = controller.get()
+        val holder = ReflectionHelpers.getField<Protection>(host, "protection")
+        val lock = session()
+        ReflectionHelpers.setField(holder, "lock", lock)
+        val loop = shadowOf(Looper.getMainLooper())
+        try {
+            host.unlockSettings()
+            if (Product.managed) assertTrue(runBlocking { lock.set(true) })
+            chooseSetting(R.id.permissionReview)
+            val drawer = settingsPage()
+            chooseSetting(R.id.permissionMicrophone)
+            val prompt = checkNotNull(shadowOf(host).lastRequestedPermission)
+            assertEquals(listOf(android.Manifest.permission.RECORD_AUDIO), prompt.requestedPermissions.toList())
+            controller.pause()
+            assertTrue(drawer.isShowing)
+            host.onRequestPermissionsResult(prompt.requestCode, prompt.requestedPermissions,
+                intArrayOf(PackageManager.PERMISSION_DENIED))
+            controller.resume()
+            loop.idle()
+            assertTrue(drawer.isShowing)
+            assertEquals(0, policy.stops)
+            assertFalse(holder.pin.showing)
+
+            val target = ComponentName("com.android.settings", "com.android.settings.AppDetails")
+            val info = manager.addActivityIfNotPresent(target)
+            info.exported = true
+            info.enabled = true
+            info.applicationInfo.enabled = true
+            info.applicationInfo.flags = info.applicationInfo.flags or ApplicationInfo.FLAG_SYSTEM
+            manager.addOrUpdateActivity(info)
+            manager.addIntentFilterForActivity(target, IntentFilter(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("package")
+            })
+            chooseSetting(R.id.permissionAppSettings)
+            loop.idleFor(500, TimeUnit.MILLISECONDS)
+            val opened = checkNotNull(shadowOf(host).nextStartedActivity)
+            assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, opened.action)
+            assertEquals(target, opened.component)
+            assertEquals("package:" + host.packageName, opened.dataString)
+            assertEquals(Product.managed, lock.managed)
+            assertFalse(lock.locked || drawer.isShowing || holder.pin.showing)
+            controller.pause().stop().restart().start().resume()
+            loop.idleFor(500, TimeUnit.MILLISECONDS)
+            assertEquals(Product.managed, lock.active)
+            assertEquals(if (Product.managed) 1 else 0, policy.stops)
+            host.controls()
+            assertTrue(holder.pin.showing)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-night-mdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)

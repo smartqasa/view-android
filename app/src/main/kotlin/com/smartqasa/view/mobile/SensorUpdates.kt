@@ -120,6 +120,10 @@ internal class SensorSignals {
 
     fun command(app: Context, home: Configuration, event: JSONObject, foreground: Boolean): Boolean {
         val command = SensorCommand.parse(event) ?: return false
+        return applyCommand(app, home, command, foreground)
+    }
+
+    fun applyCommand(app: Context, home: Configuration, command: SensorCommand, foreground: Boolean): Boolean {
         val plan = SensorPlan.read(app, home)
         if (!plan.remote || !foreground && !plan.background) return false
         if (command.frequency != null) SensorPlan.set(app, home, mode = command.frequency)

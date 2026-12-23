@@ -6,8 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
@@ -50,10 +52,11 @@ internal class AlertOptions(private val context: Context) {
         prefs.getString("origin", null) == config.dashboard.origin &&
         prefs.getString("registration", null) == config.installId && config.installId != null &&
         prefs.getBoolean(key, key == "images" || key == "actions")
-    fun any(config: Configuration) = enabled(config, "messages") || enabled(config, "find") || background(config)
+    fun any(config: Configuration) = ConnectionPolicy.read(context, config) != ConnectionMode.NEVER &&
+        (enabled(config, "messages") || enabled(config, "find") || background(config))
     fun background(config: Configuration) =
         TrackingState(context, config).remote || SensorPlan.read(context, config).background ||
-        ConnectionPolicy.read(context, config) != ConnectionMode.AUTOMATIC
+        ConnectionPolicy.read(context, config).persistent
     fun offerAfterLoad(config: Configuration) = prefs.edit { putString("offer", config.installId) }
 
     /** The registration page already offered both choices. Ask Android once, after loading. */
@@ -148,6 +151,19 @@ class AlertService : Service() {
         override fun onAvailable(network: Network) = Delivery.networkChanged(this@AlertService)
         override fun onLost(network: Network) = Delivery.networkChanged(this@AlertService)
     }
+    private var watchingScreen = false
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = Delivery.networkChanged(this@AlertService)
+    }
+
+    private fun watchScreen(enabled: Boolean) {
+        if (enabled == watchingScreen) return
+        if (enabled) {
+            val filter = IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) }
+            ContextCompat.registerReceiver(this, screen, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        } else unregisterReceiver(screen)
+        watchingScreen = enabled
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -165,6 +181,7 @@ class AlertService : Service() {
         .setContentTitle(getString(R.string.app_name))
         .setContentText(getString(when {
             ready -> R.string.alerts_live
+            waitingForWifi && watchingScreen -> R.string.alerts_wait_screen
             waitingForWifi -> R.string.alerts_wait_wifi
             else -> R.string.alerts_wait
         }))
@@ -179,6 +196,7 @@ class AlertService : Service() {
         if (intent?.action == "disconnect") {
             options.clear()
             if (saved != null) {
+                ConnectionPolicy.allowCommands(this, saved, false)
                 ConnectionPolicy.set(this, saved, ConnectionMode.AUTOMATIC)
                 SensorPlan.set(this, saved, background = false)
                 SensorScheduler.sync(this, saved)
@@ -195,10 +213,11 @@ class AlertService : Service() {
             return START_NOT_STICKY
         }
         createChannels()
+        val mode = ConnectionPolicy.read(this, saved)
+        watchScreen(mode == ConnectionMode.SCREEN_ON)
         startForeground(STATUS, status(false))
         Delivery.service(this)
-        return if (ConnectionPolicy.read(this, saved) == ConnectionMode.AUTOMATIC) START_NOT_STICKY
-            else START_STICKY
+        return if (mode.persistent) START_STICKY else START_NOT_STICKY
     }
 
     internal fun createChannels() {
@@ -253,6 +272,7 @@ class AlertService : Service() {
     }
 
     override fun onDestroy() {
+        watchScreen(false)
         HomeNotifications.stopSpeech()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         Delivery.service(null)

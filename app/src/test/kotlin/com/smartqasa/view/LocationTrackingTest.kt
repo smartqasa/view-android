@@ -3,9 +3,13 @@ package com.smartqasa.view
 import android.Manifest
 import android.content.Context
 import android.location.Location
+import android.location.LocationManager
+import android.os.Looper
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
+import com.smartqasa.view.mobile.Outcome
 import com.smartqasa.view.mobile.Presence
+import com.smartqasa.view.mobile.Tracking
 import com.smartqasa.view.mobile.TrackingState
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 import kotlin.test.*
 
 @RunWith(RobolectricTestRunner::class)
@@ -28,6 +33,102 @@ class LocationTrackingTest {
         app.getSharedPreferences("location_settings", Context.MODE_PRIVATE)
             .edit().clear().putString("registration", state.registration).commit()
         return state
+    }
+
+    private fun remote(): TrackingState {
+        SettingsStore(app).save(home)
+        shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(true)
+        val state = state()
+        state.prefs.edit().putBoolean("remote", true).commit()
+        return state
+    }
+
+    private fun command(action: String, interval: Any? = null, foreground: Boolean = true) =
+        Tracking.companion(app, home, JSONObject().put("command", action)
+            .put("high_accuracy_update_interval", interval), foreground)
+
+    @Test fun companionRequestsRequireRegistrationLocationConsentAndBackgroundAccess() {
+        val s = state()
+        assertEquals(Outcome.DENIED, command("turn_on"))
+        assertEquals(Outcome.DENIED, Tracking.requestFromNotification(app, home, true))
+        s.prefs.edit().putBoolean("remote", true).commit()
+        val other = home.copy(installId = "another")
+        assertEquals(Outcome.DENIED, Tracking.requestFromNotification(app, other, true))
+        assertEquals(Outcome.DENIED, Tracking.companion(app, other,
+            JSONObject().put("command", "force_on"), true))
+        shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(false)
+        assertEquals(Outcome.DENIED, command("force_on"))
+        assertEquals(Outcome.DENIED, Tracking.requestFromNotification(app, home, true))
+        shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(true)
+        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        assertEquals(Outcome.DENIED, command("force_on", foreground = false))
+        assertEquals(Outcome.DENIED, Tracking.requestFromNotification(app, home, false))
+        s.prefs.edit().putBoolean("single", false).commit()
+        assertEquals(Outcome.DENIED, Tracking.requestFromNotification(app, home, true))
+        assertFalse(s.prefs.contains("singleAt"))
+        s.prefs.edit().putBoolean("single", true).putLong("singleAt", System.currentTimeMillis()).commit()
+        assertEquals(Outcome.BUSY, Tracking.requestFromNotification(app, home, true))
+        assertTrue(Tracking.desired(s).isEmpty())
+    }
+
+    @Test fun companionIntervalIsValidatedAndDoesNotStartTracking() {
+        val s = remote()
+        val action = "high_accuracy_set_update_interval"
+        for (value in listOf(null, 4, 86401, "60", true, 9.5))
+            assertEquals(Outcome.DENIED, command(action, value))
+        assertEquals(5, s.interval)
+        assertEquals(Outcome.UNSUPPORTED, command("other"))
+        for (value in listOf(60, 86400, 5)) {
+            assertEquals(Outcome.APPLIED, command(action, value))
+            assertEquals(value, s.interval)
+            assertTrue(Tracking.desired(s).isEmpty())
+        }
+    }
+
+    @Test fun repeatedHighAccuracyCommandsCannotExtendTheLiveDeadline() {
+        val s = remote()
+        assertEquals(Outcome.APPLIED, command("turn_on"))
+        assertEquals(listOf("Live Tracking"), Tracking.desired(s))
+        val loop = shadowOf(Looper.getMainLooper())
+        loop.idleFor(29, TimeUnit.MINUTES)
+        assertEquals(Outcome.APPLIED, command("force_on"))
+        assertEquals(listOf("Live Tracking"), Tracking.desired(s))
+        loop.idleFor(1, TimeUnit.MINUTES)
+        assertTrue(Tracking.desired(s).isEmpty())
+        assertFalse(s.flag("automatic"))
+        assertEquals(Outcome.APPLIED, command("force_on"))
+        assertEquals(Outcome.APPLIED, command("turn_off"))
+        assertTrue(Tracking.desired(s).isEmpty())
+    }
+
+    @Test fun forcedAccuracyYieldsToCombinedZoneAndBluetoothTransitions() {
+        if (Product.kiosk) return
+        val s = remote()
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
+        s.prefs.edit().putBoolean("automatic", true).putBoolean("both", true)
+            .putStringSet("devices", setOf("car")).putStringSet("zoneTriggers", setOf("home"))
+            .putStringSet("inside", setOf("home#expanded")).commit()
+        assertEquals(Outcome.APPLIED, command("force_on"))
+        assertEquals(listOf("Live Tracking"), Tracking.desired(s))
+        fun connected(on: Boolean) {
+            s.prefs.edit().putStringSet("connected", if (on) setOf("car") else emptySet()).commit()
+            Tracking.evaluate(s)
+        }
+        connected(true)
+        assertEquals(listOf("Zone", "Bluetooth"), Tracking.desired(s))
+        connected(false)
+        assertTrue(Tracking.desired(s).isEmpty())
+        connected(true)
+        assertEquals(Outcome.APPLIED, command("force_off"))
+        assertTrue(Tracking.desired(s).isEmpty())
+        assertTrue(s.flag("automatic"))
+        connected(false)
+        connected(true)
+        assertEquals(listOf("Zone", "Bluetooth"), Tracking.desired(s))
+        assertEquals(Outcome.APPLIED, command("turn_off"))
+        assertFalse(s.flag("automatic"))
+        assertTrue(Tracking.desired(s).isEmpty())
+        assertTrue(s.remote)
     }
 
     @Test fun defaultsAndLimits() {
