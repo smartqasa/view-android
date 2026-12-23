@@ -80,6 +80,8 @@ Remote volume, display, maintenance and [dashboard capture](docs/mobile-app.md#o
 
 Settings commands need View’s dashboard in the foreground. Notifications and Find my phone use a visible background service with Android notification permission. For local Wi-Fi delivery while View is in the background, Android must let View read the exact network name. See [notification setup](docs/mobile-app.md#alerts). With only HTTP and no local grant, ordinary messages work while the dashboard is open. Find my phone can leave alarm volume at maximum.
 
+With SmartQasa View 0.7.0 and an updated app, use [Companion-style notifications](docs/notifications.md) on View, View Kiosk and View Managed. Send camera snapshots, offer reply buttons, open dashboards, update or clear a tagged reminder and opt in to spoken announcements under **View settings → Notifications**.
+
 ### Open another app
 
 Tap an app shortcut on your signed-in dashboard. View, View Kiosk and View Managed open the installed app directly. There is no app list to configure in View.

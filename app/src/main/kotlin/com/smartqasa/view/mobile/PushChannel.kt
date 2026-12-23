@@ -62,6 +62,24 @@ internal class PushChannel(private val protocol: ViewProtocol,
     val supportsProtection get() = protocol.supportsProtection
     private var locationId = 0
     private var locationAck: CompletableDeferred<JSONObject>? = null
+    private val responses = mutableMapOf<Int, CompletableDeferred<Boolean>>()
+
+    fun notificationStatus(receipt: String, status: String) {
+        if (protocol.offered("notifications_v1")) protocol.send("notification_status",
+            JSONObject().put("confirm_id", receipt).put("status", status))
+    }
+
+    suspend fun notificationAction(receipt: String, action: String, reply: String?): Boolean {
+        if (!protocol.offered("notifications_v1") || responses.size >= 8) return false
+        val response = CompletableDeferred<Boolean>()
+        val fields = JSONObject().put("confirm_id", receipt).put("action", action)
+        if (reply != null) fields.put("reply_text", reply)
+        val id = protocol.send("notification_action", fields)
+        responses[id] = response
+        return try {
+            withTimeoutOrNull(5_000) { response.await() } == true
+        } finally { responses.remove(id) }
+    }
 
     // Location has an independent reply slot. A fix must never renew a Kiosk grant.
     suspend fun fix(location: JSONObject) {
@@ -77,6 +95,8 @@ internal class PushChannel(private val protocol: ViewProtocol,
 
     fun disconnected() {
         locationAck?.completeExceptionally(ViewFailure(ViewError.UNAVAILABLE))
+        responses.values.toList().forEach { it.complete(false) }
+        responses.clear()
     }
 
     private var reportId = 0
@@ -172,6 +192,10 @@ internal class PushChannel(private val protocol: ViewProtocol,
             }
             "result" -> {
                 if (extension?.result(id, packet) == true) return null
+                responses.remove(id)?.let {
+                    it.complete(packet.opt("success") == true)
+                    return null
+                }
                 if (id == locationId && locationAck != null) {
                     locationAck?.complete(packet)
                     return null

@@ -49,7 +49,7 @@ internal class AlertOptions(private val context: Context) {
     fun enabled(config: Configuration, key: String) = (key != "find" || config.deliveryEnabled) &&
         prefs.getString("origin", null) == config.dashboard.origin &&
         prefs.getString("registration", null) == config.installId && config.installId != null &&
-        prefs.getBoolean(key, false)
+        prefs.getBoolean(key, key == "images" || key == "actions")
     fun any(config: Configuration) = enabled(config, "messages") || enabled(config, "find") ||
         TrackingState(context, config).remote
     fun offerAfterLoad(config: Configuration) = prefs.edit { putString("offer", config.installId) }
@@ -101,7 +101,11 @@ internal class AlertOptions(private val context: Context) {
             putString("origin", config.dashboard.origin)
             putString("registration", config.installId)
             putBoolean(key, active)
+            if (key == "messages" && !active) remove("speech")
         }
+        if (reset || !active && key in setOf("messages", "actions", "images"))
+            HomeNotifications.clear(context)
+        if (!active && key == "speech") HomeNotifications.stopSpeech()
         if (reset || key == "find" && !active) AlertService.stopRing(context)
     }
     /** A later return to an old server must not restore a previous Finder grant. */
@@ -114,11 +118,13 @@ internal class AlertOptions(private val context: Context) {
             clear()
             if (offer) putString("offer", home.installId)
         }
+        HomeNotifications.clear(context)
         AlertService.stopRing(context)
     }
 
     fun clear() {
         prefs.edit { clear() }
+        HomeNotifications.clear(context)
         AlertService.stopRing(context)
     }
 
@@ -236,6 +242,7 @@ class AlertService : Service() {
     }
 
     override fun onDestroy() {
+        HomeNotifications.stopSpeech()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         Delivery.service(null)
         manager.cancel(RING)

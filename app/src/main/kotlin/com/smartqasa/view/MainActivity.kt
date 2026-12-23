@@ -72,6 +72,7 @@ class MainActivity : AppCompatActivity() {
     private var returnToSettings: (() -> Unit)? = null
     private var returnAfterNetwork = false
     private var restoreDashboard = false
+    private var notificationPage: NotificationNavigation.Tap? = null
     private var cornerTaps = 0
     private var lastTap = 0L
     private val recovery = BrowserRecovery(
@@ -275,6 +276,7 @@ class MainActivity : AppCompatActivity() {
             }
         }, complete = ::saveAndOpen)
         draft.changed = setup::render
+        if (state == null) notificationPage = notificationTap(intent)
         when {
             setup.active -> setup.render()
             config == null -> setup.start()
@@ -284,6 +286,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fromSettings(category: Int, start: () -> Unit) {
+        notificationPage = null
         returnToSettings = { device.show(category) }
         disposeBrowser()
         hideOffline()
@@ -316,9 +319,17 @@ class MainActivity : AppCompatActivity() {
             intent?.action == Intent.ACTION_APPLICATION_PREFERENCES
     }
 
+    private fun notificationTap(intent: Intent?): NotificationNavigation.Tap? {
+        val saved = config ?: return null
+        if (setup.active || device.showing || protection.pin.showing || screen.covered) return null
+        return NotificationNavigation.tap(this, saved, intent)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         launcherSettings(intent)
+        notificationPage = notificationTap(intent)
+        if (notificationPage != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) loadHome()
         if (inKiosk && intent.action == Intent.ACTION_MAIN &&
             intent.hasCategory(Intent.CATEGORY_HOME)) {
             dismissLaunchBrand()
@@ -480,7 +491,12 @@ class MainActivity : AppCompatActivity() {
             if (web !== view) return
         }
         loading(true)
-        view.loadUrl(if (saved.credential == null) home.url else home.forFrontend())
+        val destination = notificationPage?.takeIf {
+            !setup.active && !device.showing && !protection.pin.showing && !screen.covered &&
+                store.read()?.sameDelivery(saved) == true
+        }?.destination(this, saved, home, routes.currentFor(saved.network))
+        notificationPage = null
+        view.loadUrl(if (saved.credential == null) home.url else (destination ?: home).forFrontend())
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startClient()
     }
 
@@ -843,7 +859,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         device.apps.resume()
-        if (restoreDashboard) loadHome()
+        if (restoreDashboard || notificationPage != null) loadHome()
         config?.let { LocationSharing.schedule(this, it) }
         checkRoute()
         setup.resume()

@@ -1,12 +1,12 @@
 # Control View devices from Home Assistant
 
-View registers with Home Assistant’s built-in [Mobile App integration](https://www.home-assistant.io/integrations/mobile_app/). Registration and [status entities](../docs/mobile-app.md) work independently of these examples. The optional scripts use Mobile App device actions. The dashboard examples create cards. They do not install another integration or create native button entities.
+Current View devices register with the **SmartQasa View** integration. Use [notifications for all three products](../docs/notifications.md) for text, actions, dashboard links, camera snapshots and announcements. Use [the View device entities](../docs/mobile-app.md) for device controls. The older Mobile App maintenance scripts and dashboard examples below apply only to previous Mobile App registrations.
 
 ## Enable on the device
 
 1. Give View a distinctive device name. HTTPS works directly. For local HTTP, open **Notifications → Local HTTP access** or, in Kiosk, **Remote administration → Local HTTP access**. If asked, choose **Connection security → Most secure**, confirm the home network and tap **Next**. Check the address and network before approving. This is one permission for unencrypted transport of the features you enable on this home. Other people on that network could read credentials or change commands. Link and internet are optional for local delivery.
 2. Open **View settings → Remote administration** for device controls or **Notifications** for messages. Enable only the features needed. Anyone who can notify this device from the home may be able to use them. Review Home Assistant accounts, scripts and automations first. On shared tablets, [protect local controls](../docs/tablets.md).
-3. Return to the dashboard. View uses the registered device’s [authenticated Mobile App channel](https://contributors.home-assistant.io/companion/mobile-app-api/notifications/). Settings and maintenance commands require the connected dashboard in the foreground with no dialog open. A network change, app switch, sleep, settings screen or lost session can interrupt delivery. No port on the phone accepts incoming commands.
+3. Return to the dashboard. View uses an authenticated WebSocket to the registered home. Settings and maintenance commands require the connected dashboard in the foreground with no dialog open. Notification delivery can continue in the background when enabled.
 
 Remote administration is Kiosk-only. Leaving Kiosk turns off remote volume (including general Companion volume commands), display, maintenance, managed updates and [dashboard capture](../docs/mobile-app.md#optional-kiosk-dashboard-capture). Enable them individually if you return. Phone keeps local volume, notifications, Find my phone and optional status and location sharing. The finder permission only allows its specific alarm behavior.
 
@@ -43,27 +43,29 @@ actions:
     data: {setting: brightness, level: 60}
 ```
 
-If **Share device status with this home** is enabled, check the device's [matching sensors](../docs/mobile-app.md#diagnostic-entities) and last check-in. Android rounds levels to supported hardware steps and can deny changes. For compatible [Companion volume commands](https://companion.home-assistant.io/docs/notifications/notification-commands/), `command_volume_level` accepts an integer step with `media_stream: music_stream` or `alarm_stream`. This uses Android steps, while the settings script uses percentages.
+If **Share device status with this home** is enabled, check the device's [matching sensors](../docs/mobile-app.md#diagnostic-entities) and last check-in. Android rounds levels to supported hardware steps and can deny changes. For current registrations, use View's volume controls on the device page.
 
-## Text notifications and Find my phone
+## Notifications and Find my phone
 
 Allow Android notifications when View asks. Either feature can use a visible connection service over HTTPS or approved local HTTP. Under **Notifications**, use the background Wi-Fi option to open **Permissions → Location**, enable precise location and select **Allow all the time** if you want background delivery over home Wi-Fi. Keep Android location services on. This lets View compare the Wi-Fi name locally. Sharing coordinates with Home Assistant is a separate choice. If the name is hidden or different the local connection pauses. Without local approval, an HTTP-only home can send ordinary text while the dashboard is open.
 
 Use **Disconnect** on the service notification to turn both features off. Reopen View after Android stops the process. Battery restrictions, loss of connectivity, force-stop or an expired login can interrupt delivery. There is no external push relay or offline queue.
 
-Send a plain title and message through the Mobile App notification action for the selected View device. Replace the example action with the notify action listed for your device.
+For a plain title and message, choose the View device's notify entity. For Companion-style options on integration 0.7.0, use the [per-device action](../docs/notifications.md#send-an-alert-with-a-camera-and-buttons).
 
 ```yaml
 actions:
-  - action: notify.mobile_app_your_view
+  - action: notify.send_message
+    target:
+      entity_id: notify.office_tablet
     data:
       title: Front door
       message: The door has been open for five minutes.
 ```
 
-**Find my phone requests maximum alarm volume and leaves it there.** Keep the device away from your ears. Send the message `view_find_phone` or use the finder button. View requests a repeating Android alarm notification for up to 30 seconds. Use **Stop ringing** in Android or send `view_stop_ring`. Ring requests have a 35-second cooldown. The alarm tone, Android channel settings, Do Not Disturb and hardware limits determine what is audible. There is no spoken message or location tracking.
+**Find my phone requests maximum alarm volume and leaves it there.** Keep the device away from your ears. Use the View device’s finder button for a repeating alarm lasting up to 30 seconds. **Stop ringing** ends the alarm. Android channel settings, Do Not Disturb and hardware limits determine what is audible.
 
-With finder enabled, View recognizes a [Companion alarm notification](https://companion.home-assistant.io/docs/notifications/critical-notifications/) with `data.channel: alarm_stream` as a finder request. The preceding high-priority, zero-TTL `command_volume_level` request for `alarm_stream` at 100 is supported for existing two-step locator automations. Other rich notification actions and general Companion commands are unsupported.
+A notification channel named `alarm_stream` does not grant Find my phone access. Notifications cannot issue device administration or volume commands.
 
 ## Add the three maintenance controls
 

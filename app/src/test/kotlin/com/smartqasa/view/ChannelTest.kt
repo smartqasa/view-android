@@ -58,6 +58,7 @@ class ChannelTest {
 
     private suspend fun subscribed(wire: Fixture, protection: Boolean = false,
         reportResult: (Boolean) -> Unit = {},
+        notifications: Boolean = false,
         eligible: () -> Boolean = { false }): PushChannel {
         val pair = java.security.KeyPairGenerator.getInstance("EC").apply {
             initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
@@ -66,11 +67,44 @@ class ChannelTest {
         wire.replies.addFirst(JSONObject("""{"id":2,"type":"result","success":true,"result":{"install_id":"${key.id}"}}"""))
         wire.replies.addFirst(JSONObject("""{"id":1,"type":"result","success":true,"result":{"nonce":"${"a".repeat(64)}"}}"""))
         if (protection) wire.replies[1].getJSONObject("result").put("features", org.json.JSONArray().put("kiosk_protection"))
+        if (notifications) wire.replies.forEach {
+            it.getJSONObject("result").put("features", org.json.JSONArray().put("device_permissions").put("notifications_v1"))
+        }
         val protocol = ViewProtocol(wire)
         protocol.open(key, true)
         assertTrue(wire.sent[1].getBoolean("subscribe"))
         assertTrue(!wire.sent[1].getBoolean("enroll"))
         return PushChannel(protocol, eligible, reportResult = reportResult)
+    }
+
+    @Test fun aButtonReplySharesTheAuthenticatedSubscriptionWithoutConsumingAnUnrelatedAlert() = runBlocking {
+        val wire = Fixture()
+        val push = subscribed(wire, notifications = true)
+        assertTrue(wire.sent[1].getBoolean("notifications_v1"))
+        val first = "a".repeat(32)
+        val second = "b".repeat(32)
+        push.notificationStatus(first, "posted")
+        val reply = launch(start = CoroutineStart.UNDISPATCHED) {
+            assertTrue(push.notificationAction(first, "REPLY", "Yes"))
+        }
+        assertEquals("smartqasa_view/v1/notification_status", wire.sent[2].getString("type"))
+        assertEquals("posted", wire.sent[2].getString("status"))
+        assertEquals("smartqasa_view/v1/notification_action", wire.sent[3].getString("type"))
+        assertEquals(first, wire.sent[3].getString("confirm_id"))
+        assertEquals("Yes", wire.sent[3].getString("reply_text"))
+        wire.replies.add(JSONObject("""{"type":"result","id":3,"success":true}"""))
+        wire.replies.add(JSONObject("""{"type":"event","id":2,"event":{"kind":"notification","message":"next","hass_confirm_id":"$second"}}"""))
+        wire.replies.add(JSONObject("""{"type":"result","id":4,"success":true}"""))
+        wire.replies.add(JSONObject("""{"type":"result","id":5,"success":true}"""))
+        assertEquals(second, push.nextConfirmed().getString("hass_confirm_id"))
+        reply.join()
+        val old = subscribed(Fixture())
+        assertTrue(!old.notificationAction(second, "CLOSE", null))
+        val lost = launch(start = CoroutineStart.UNDISPATCHED) {
+            assertTrue(!push.notificationAction(second, "CLOSE", null))
+        }
+        push.disconnected()
+        lost.join()
     }
 
     @Test fun rejectedReadingsWithdrawOnceAndRecoverWithoutDroppingTheNotificationSocket() = runBlocking {

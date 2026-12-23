@@ -317,6 +317,30 @@ internal class Controls(
                     detail = if (messages && !permitted) R.string.messages_inactive else R.string.notice_summary) {
                     toggle(saved, "messages")
                 }
+                if (messages && saved.deliveryEnabled) {
+                    fun option(key: String, title: Int, detail: Int) {
+                        val enabled = options.enabled(saved, key)
+                        toggleRow(title, enabled, detail = detail) {
+                            fun change() {
+                                val live = read() ?: return
+                                if (!live.sameDelivery(saved) || !options.enabled(live, "messages")) return
+                                options.set(live, key, !enabled)
+                                refresh()
+                            }
+                            if (key == "speech" && !enabled) confirm(title, R.string.speech_notice, ::change)
+                            else change()
+                        }
+                    }
+                    option("actions", R.string.notice_actions, R.string.notice_actions_detail)
+                    option("images", R.string.notice_images, R.string.notice_images_detail)
+                    option("speech", R.string.notice_speech, R.string.notice_speech_detail)
+                    if (permitted && !protection.locked) row(R.string.notice_channels) {
+                        if (!protection.locked) runCatching {
+                            activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
+                        }.onFailure { permissions() }
+                    }
+                }
                 val finder = options.enabled(saved, "find")
                 val detail = when {
                     ManagedGrant.FINDER in saved.pending -> R.string.awaiting_local

@@ -61,6 +61,21 @@ internal interface DeliveryExtension {
 internal object Delivery {
     private var extension: DeliveryExtension? = null
     private var location: Pair<Session, PushChannel>? = null
+    // A tap may coincide with a foreground/background handoff. Wait briefly for
+    // the subscription, but never resend an action after an ambiguous response.
+    suspend fun notificationAction(home: Configuration, receipt: String, name: String, reply: String?,
+        valid: () -> Boolean): Boolean {
+        repeat(20) {
+            if (!valid()) return false
+            val active = location
+            if (connected && active != null && active.first.config.sameDelivery(home)) {
+                active.first.checkRoute()
+                return active.second.notificationAction(receipt, name, reply)
+            }
+            delay(100)
+        }
+        return false
+    }
     suspend fun fix(home: Configuration, origin: String, fields: JSONObject, valid: () -> Boolean): Boolean {
         val (session, channel) = location ?: return false
         if (!connected || !session.config.sameDelivery(home) || session.site.origin != origin) return false
@@ -207,7 +222,12 @@ internal object Delivery {
                                     val event = push.nextConfirmed()
                                     session.checkRoute()
                                     val live = current()
-                                    if (event.optString("message") == "view_location") {
+                                    if (event.opt("kind") == "notification" && event.has("data")) {
+                                        val status = HomeNotifications.receive(routes.app, live, event)
+                                        push.notificationStatus(event.getString("hass_confirm_id"), status)
+                                        continue
+                                    }
+                                    if (event.opt("kind") == "command" && event.optString("message") == "view_location") {
                                         Tracking.command(routes.app, live, event, client != null)
                                         continue
                                     }

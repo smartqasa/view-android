@@ -20,6 +20,7 @@
 
     <queries>
         <intent><action android:name="android.settings.SETTINGS" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 
     <application
@@ -48,6 +49,7 @@
         </service>
         <service android:name=".mobile.TrackingService" android:exported="false"
             android:foregroundServiceType="location" />
+        <receiver android:name=".mobile.NotificationResponse" android:exported="false" />
         <receiver android:name=".mobile.LocationRestart" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

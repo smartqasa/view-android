@@ -52,6 +52,16 @@
     <string name="restart_summary">Reopen View Managed after an app update or crash.</string>
     <string name="recovery_summary">Restart the browser if it freezes.</string>
     <string name="notice_summary">Receive alerts from your home.</string>
+    <string name="notice_actions">Notification actions</string>
+    <string name="notice_actions_detail">Show buttons, send replies and open dashboard links from this home.</string>
+    <string name="notice_images">Notification images</string>
+    <string name="notice_images_detail">Show pictures and camera snapshots from this home.</string>
+    <string name="notice_speech">Spoken announcements</string>
+    <string name="notice_speech_detail">Allow Home Assistant to send text for Android to read aloud.</string>
+    <string name="speech_notice">Anyone nearby may hear announcements, even when the screen is locked. View uses the Android speech engine and the current media or alarm volume.</string>
+    <string name="notice_channels">Notification channels and sounds</string>
+    <string name="notification_unlock">Unlock your device and try that action again.</string>
+    <string name="notification_action_failed">Home Assistant did not confirm this action. Check your connection and the alert.</string>
     <string name="find_summary">Let Home Assistant ring this device.</string>
     <string name="remote_display_summary">Control brightness, keep awake and blank display.</string>
     <string name="remote_audio_summary">Adjust sound levels from Home Assistant.</string>
