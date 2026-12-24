@@ -8,6 +8,7 @@ import com.smartqasa.view.BuildConfig
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.AlertService
+import com.smartqasa.view.mobile.CameraPopup
 import com.smartqasa.view.mobile.DevicePermissions
 import com.smartqasa.view.mobile.LocationSharing
 import java.security.KeyPair
@@ -101,6 +102,8 @@ internal class ViewProtocol(val wire: ChannelIO) {
         private set
     var supportsNotificationCommands = false
         private set
+    var supportsCameraPopup = false
+        private set
     var supportsBatteryRetention = false
         private set
     var supportsSensorUpdates = false
@@ -139,6 +142,7 @@ internal class ViewProtocol(val wire: ChannelIO) {
     }
 
     suspend fun open(identity: DeviceIdentity, subscribe: Boolean, name: String? = null,
+        cameraPopup: Boolean = false,
         permissions: (() -> DevicePermissions)? = null) {
         check(sequence == 0)
         val challenge = request("challenge")
@@ -146,6 +150,8 @@ internal class ViewProtocol(val wire: ChannelIO) {
         val fields = withContext(Dispatchers.IO) { identity.proof(nonce, name != null) }
             .put("subscribe", subscribe)
         val negotiate = subscribe && challenge.advertises("device_permissions")
+        if (negotiate && name == null && cameraPopup && com.smartqasa.view.Product.kiosk &&
+            challenge.advertises(CameraPopup.FEATURE)) fields.put(CameraPopup.FEATURE, true)
         if (negotiate && name == null && challenge.advertises("notifications_v1")) {
             fields.put("notifications_v1", true)
             if (challenge.advertises("notifications_v2")) {
@@ -187,6 +193,7 @@ internal class ViewProtocol(val wire: ChannelIO) {
             supportsPermissions = negotiate && result.advertises("device_permissions")
             if (negotiate && !supportsPermissions) throw ViewFailure(ViewError.INVALID)
             supportsNotificationCommands = supportsPermissions && fields.has("notification_commands_v1")
+            supportsCameraPopup = supportsPermissions && fields.has(CameraPopup.FEATURE)
             if (offered("managed_apps_lan_v1")) {
                 (challenge.opt("apps_key") as? String)?.let {
                     localAppChallenge = LocalAppChallenge(identity, nonce, it)
@@ -244,6 +251,7 @@ internal suspend fun Session.verifySignIn(context: Context, access: String) {
 internal suspend fun <T> Session.withDevice(
     context: Context, subscribe: Boolean = false, permissions: (() -> DevicePermissions)? = null,
     access: String? = null,
+    cameraPopup: Boolean = false,
     action: suspend (ViewProtocol) -> T,
 ): T {
     val store = SettingsStore(context)
@@ -253,7 +261,7 @@ internal suspend fun <T> Session.withDevice(
         val key = withContext(Dispatchers.IO) { DeviceIdentity.load(context, config.dashboard.origin, id) }
         return connected(access) { wire ->
             val protocol = ViewProtocol(wire)
-            protocol.open(key, subscribe, permissions = permissions)
+            protocol.open(key, subscribe, cameraPopup = cameraPopup, permissions = permissions)
             store.issue(id, null)
             action(protocol)
         }

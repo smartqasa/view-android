@@ -8,6 +8,7 @@ import com.smartqasa.view.Configuration
 import com.smartqasa.view.assist.PortalSpeech
 import com.smartqasa.view.browser.DashPower
 import com.smartqasa.view.browser.Problem
+import com.smartqasa.view.browser.CameraTalk
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.kiosk.DashClock
 import com.smartqasa.view.kiosk.DashVolume
@@ -24,15 +25,17 @@ import org.json.JSONObject
 object FrontendAuth {
     private const val BRIDGE = "externalAppV2"
 
-    private fun script(sidebar: String, voice: String) = """
+    private fun script(sidebar: String, voice: String, camera: String) = """
         if (window === window.top) {
           const bridge = window.externalAppV2;
           const portalVoice = $voice;
+          const portalCamera = $camera;
           let settingsInstalled = false;
           bridge.onmessage = event => {
             const result = JSON.parse(event.data);
             if (result.bus) window.externalBus(result.bus);
             else if (result.portalVoice) portalVoice(result.portalVoice);
+            else if (result.portalCamera) portalCamera?.(result.portalCamera);
             else if (result.revoke) window.externalAuthRevokeToken(result.ok);
             else {
               window.externalAuthSetToken(result.ok, result.token);
@@ -69,6 +72,7 @@ object FrontendAuth {
         data object Settings : Request
         data object Refresh : Request
         data object Revoke : Request
+        data class Camera(val command: CameraTalk.Command) : Request
         data class ShowAssist(val pipeline: String?) : Request
         data class Voice(val id: Int, val action: PortalSpeech.Command?) : Request {
             fun reply(ok: Boolean) = busReply(id, JSONObject().put("ok", ok), "voice_unavailable")
@@ -99,6 +103,8 @@ object FrontendAuth {
                             put("smartqasaDashMotion", true)
                             put("smartqasaDashBrightness", routeApproved)
                             if (routeApproved) {
+                                put("smartqasaViewCamera", true)
+                                put("smartqasaViewCameraTalk", true)
                                 put("smartqasaDashVolume", true)
                                 put("smartqasaDashClock", true)
                             }
@@ -142,6 +148,8 @@ object FrontendAuth {
             if (data.length > 2048 && (envelope.opt("type") != "externalBus" ||
                 payload.opt("type") != PortalSpeech.TYPE)) return null
             when (envelope.getString("type")) {
+                "portalCameraTalk" -> if (envelope.length() == 2)
+                    CameraTalk.parse(payload)?.let { Request.Camera(it) } else null
                 "externalBus" -> when (val request = bus(payload)) {
                     Request.Settings -> request.takeIf { envelope.length() == 2 }
                     is Request.Voice -> if (envelope.length() == 2) request else request.copy(action = null)
@@ -206,6 +214,7 @@ object FrontendAuth {
         current: () -> Boolean, problem: (Problem) -> Unit, signedOut: () -> Unit,
         showAssist: (String?) -> Unit, showSettings: () -> Unit, authenticated: () -> Unit,
         voice: (PortalSpeech.Command, (Boolean) -> Unit, (JSONObject) -> Unit) -> Unit,
+        camera: (CameraTalk.Command, (JSONObject) -> Unit) -> Unit,
         volume: (DashVolume, (JSONObject?) -> Unit) -> Unit,
         clock: (DashClock.Action, (Boolean) -> Unit) -> Unit,
     ) {
@@ -234,6 +243,9 @@ object FrontendAuth {
             }
             val revoke = when (val request = request(message.data.orEmpty())) {
                 null -> return@addWebMessageListener
+                is Request.Camera -> return@addWebMessageListener camera(request.command) { event ->
+                    respond(JSONObject().put("portalCamera", event).toString())
+                }
                 is Request.Capabilities -> {
                     val network = routes.currentFor(config.network)
                     return@addWebMessageListener respond(request.reply(DashPower.approved(config, site, network),
@@ -264,7 +276,11 @@ object FrontendAuth {
             .bufferedReader().use { it.readText() }
         val mic = view.resources.openRawResource(com.smartqasa.view.R.raw.portal_voice)
             .bufferedReader().use { it.readText().trim() }
-        WebViewCompat.addDocumentStartJavaScript(view, script(sidebar, mic), allowed)
+        val popup = if (com.smartqasa.view.Product.kiosk && config.display.kiosk)
+            view.resources.openRawResource(com.smartqasa.view.R.raw.portal_camera)
+                .bufferedReader().use { it.readText().trim() }
+        else "null"
+        WebViewCompat.addDocumentStartJavaScript(view, script(sidebar, mic, popup), allowed)
         if (config.display.kiosk == com.smartqasa.view.Product.kiosk) {
             WebViewCompat.addDocumentStartJavaScript(view, """
                 if (window === window.top) (() => {

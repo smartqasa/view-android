@@ -11,6 +11,7 @@ import com.smartqasa.view.PhoneSession
 import com.smartqasa.view.kiosk.inControls
 import com.smartqasa.view.SettingsStore
 import com.smartqasa.view.R
+import com.smartqasa.view.browser.DashboardSurface
 import com.smartqasa.view.connection.HomeRoutes
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.kiosk.KioskLock
@@ -37,6 +38,7 @@ internal class ViewClient(
     private val protection: () -> KioskLock,
     private val dashboardBrightness: () -> Int,
     private val displayState: () -> String,
+    private val portal: () -> DashboardSurface? = { null },
 ) {
     private val prefs = activity.getSharedPreferences("maintenance", Context.MODE_PRIVATE)
     private val gate = Gate(prefs)
@@ -201,6 +203,22 @@ internal class ViewClient(
             val wait = if (home.remoteUpdates || home.overnight) 3_000L else 15_000L
             if (push.sensors.pause(wait)) next = 0L
         }
+    }
+
+    fun cameraReady(request: CameraPopup, home: Configuration) =
+        connected && CameraPopup.allowed(home) && portal()?.cameraReady(request) == true
+
+    suspend fun camera(event: JSONObject, saved: Configuration, session: Session) {
+        val request = CameraPopup.parse(event) ?: return
+        val target = portal() ?: return
+        if (!cameraReady(request, saved) || !withContext(Dispatchers.IO) { request.consume(prefs) }) return
+        // Recheck the same registration, live screen and local grants after writing the receipt.
+        session.checkRoute()
+        val live = SettingsStore(activity).read() ?: return
+        if (portal() !== target || !saved.sameDelivery(live) || live.dashboard.url != saved.dashboard.url ||
+            !live.allowsDelivery(routes.currentFor(live.network), session.site) ||
+            !connected || !CameraPopup.allowed(live)) return
+        target.showCamera(request)
     }
 
     suspend fun capture(event: JSONObject, saved: Configuration, session: Session, push: PushChannel) {

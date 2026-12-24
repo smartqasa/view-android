@@ -225,6 +225,24 @@ class ViewProtocolTest {
         }
     }
 
+    @Test fun onlyAuthorizedTabletSubscriptionsNegotiateCameraPopups() = runBlocking {
+        val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair())
+        for (offered in listOf(false, true)) for (subscribed in listOf(true, false))
+            for (enroll in listOf(false, true)) for (enabled in listOf(true, false)) {
+                val features = JSONArray().put("device_permissions")
+                if (offered) features.put("camera_popup_v1")
+                val wire = OpenWire(key.id, features)
+                val protocol = ViewProtocol(wire)
+                protocol.open(key, subscribe = subscribed, name = if (enroll) "Test" else null, cameraPopup = enabled)
+                val supported = Product.kiosk && offered && subscribed && !enroll && enabled
+                assertEquals(supported, wire.sent.last().has("camera_popup_v1"))
+                assertEquals(supported, wire.sent.last().optBoolean("camera_popup_v1"))
+                assertEquals(supported, protocol.supportsCameraPopup)
+            }
+    }
+
     @Test fun personalStatusIsOptInPerSensorAndOnlyOnCompatibleSubscriptions() = runBlocking {
         val key = DeviceIdentity(KeyPairGenerator.getInstance("EC").apply {
             initialize(ECGenParameterSpec("secp256r1"))
@@ -542,6 +560,10 @@ class ViewProtocolTest {
             assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean("smartqasaDashVolume"))
             assertEquals(Product.kiosk && routeApproved, capabilities.has("smartqasaDashClock"))
             assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean("smartqasaDashClock"))
+            for (key in listOf("smartqasaViewCamera", "smartqasaViewCameraTalk")) {
+                assertEquals(Product.kiosk && routeApproved, capabilities.has(key))
+                assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean(key))
+            }
             assertTrue(capabilities.getBoolean("hasSettingsScreen"))
             assertTrue(capabilities.getBoolean("smartqasaAppLaunch"))
             assertTrue(capabilities.getBoolean("hasAssist"))

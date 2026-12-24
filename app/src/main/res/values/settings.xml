@@ -68,7 +68,7 @@
     <string name="notification_unlock">Unlock your device and try that action again.</string>
     <string name="notification_action_failed">Home Assistant did not confirm this action. Check your connection and the alert.</string>
     <string name="find_summary">Let Home Assistant ring this device.</string>
-    <string name="remote_display_summary">Control brightness, keep awake and blank display.</string>
+    <string name="remote_display_summary">Control brightness, keep awake, blank the display and show live cameras in Portal.</string>
     <string name="remote_audio_summary">Adjust sound levels from Home Assistant.</string>
     <string name="maintenance_summary">Review access to restart the app and clear its cache.</string>
     <string name="motion_summary">Wake Portal when the front camera detects motion during the screensaver.</string>

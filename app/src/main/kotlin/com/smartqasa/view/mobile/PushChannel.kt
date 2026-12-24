@@ -45,6 +45,7 @@ internal class PushChannel(private val protocol: ViewProtocol,
     private val eligible: () -> Boolean = { false },
     private val refresh: () -> Unit = {},
     private val reportResult: (Boolean) -> Unit = {},
+    private val cameraReady: (CameraPopup) -> Boolean = { false },
     private val clock: () -> Long = SystemClock::elapsedRealtime) {
     private data class Pending(val event: JSONObject, val deadline: Long)
     private val pending = mutableMapOf<Int, Pending>()
@@ -185,6 +186,10 @@ internal class PushChannel(private val protocol: ViewProtocol,
                 val receipt = event.opt("hass_confirm_id") as? String ?: return null
                 if (!receipt.matches(Regex("[a-f0-9]{32}")) || !receipts.add(receipt)) return null
                 if (receipts.size > 128) receipts.remove(receipts.first())
+                if (event.opt("kind") == "command" && event.opt("message") == CameraPopup.MESSAGE) {
+                    if (!protocol.supportsCameraPopup || !cameraReady(CameraPopup.parse(event) ?: return null))
+                        return null
+                }
                 check(pending.size + confirmed.size < 16)
                 val entry = Pending(event, clock() + 10_000)
                 val fields = JSONObject().put("confirm_id", receipt)

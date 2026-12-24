@@ -112,6 +112,14 @@ Use HTTPS with SmartQasa View 0.4.0 or later, or trusted local HTTP with 0.4.1 o
 
 In Home Assistant open **View apps**, select the tablet, paste the direct HTTPS APK link and choose **Install**. For removal, request the list, verify the app and tablet, then choose **Uninstall from tablet**. That action also removes the app’s data. The tablet never launches an app remotely. See the [tablet guide](docs/tablets.md) for limits.
 
+### Answer a doorbell in Portal
+
+View Managed 0.1.2-beta.1 supports targeted camera popups on a registered, unlocked tablet with Portal open, status sharing enabled and **Remote administration → Remote display** allowed. Your home needs compatible Portal and SmartQasa View integration versions and an automation targeting that tablet. The tablet stays on its current screen if View is in the background, blanked, locked or showing its settings. The automation can dismiss Portal’s screensaver.
+
+The camera opens muted. Unmute to listen. For a supported two-way camera, tap **Talk** to use the microphone and **Stop talk** to finish. Before first use, open **View settings → Permissions → Microphone** and allow microphone access. If an Android prompt interrupts Talk, approve it and tap Talk again. View does not grant a website ongoing microphone access. Only use local HTTP on a trusted network. Prefer HTTPS.
+
+With an authorized door lock configured, Portal can offer **Hold to unlock**. The camera popup does not operate the lock automatically. Your Home Assistant account controls access to the camera and lock.
+
 ### Update managed tablets
 
 In View Managed on an enrolled Android 10+ tablet, open **View settings → Settings → Software updates**. Choose Stable or Beta. You can check and install on the tablet, allow [Home Assistant to update one tablet or a group](docs/updates.md), or schedule overnight updates. New enrolled tablets start with automatic updates selected on Stable. The first updater is in 0.1.0-beta.2. Older builds require one signed in-place upgrade.

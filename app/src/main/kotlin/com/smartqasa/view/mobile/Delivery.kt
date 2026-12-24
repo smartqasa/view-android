@@ -228,7 +228,8 @@ internal object Delivery {
                 }
                 ConnectionPolicy.record(routes.app, saved, "connecting")
                 try {
-                    session.withDevice(routes.app, subscribe = true, permissions = ::permissions) { protocol ->
+                    session.withDevice(routes.app, subscribe = true, permissions = ::permissions,
+                        cameraPopup = client != null && CameraPopup.allowed(saved)) { protocol ->
                         // An older integration can manage apps only over HTTPS. Reopen once on the
                         // paired route, never in response to a key mismatch or rejected LAN request.
                         if (apps?.usesHttp == true && saved.secureHome && protocol.offered("managed_apks") &&
@@ -239,6 +240,9 @@ internal object Delivery {
                         val push = PushChannel(protocol, eligible = {
                             session.checkRoute()
                             client?.eligible(current()) == true
+                        }, cameraReady = { request ->
+                            session.checkRoute()
+                            client?.cameraReady(request, current()) == true
                         }, refresh = { client?.refreshStatus() }, reportResult = { accepted ->
                             session.checkRoute()
                             if (accepted) backoff.reset()
@@ -304,6 +308,10 @@ internal object Delivery {
                                     val event = push.nextConfirmed()
                                     session.checkRoute()
                                     val live = current()
+                                    if (event.opt("kind") == "command" && event.opt("message") == CameraPopup.MESSAGE) {
+                                        if (protocol.supportsCameraPopup) client?.camera(event, live, session)
+                                        continue
+                                    }
                                     if (event.opt("message") == SensorCommand.MESSAGE && event.opt("kind") == "command") {
                                         if (push.supportsSensorUpdates)
                                             push.sensors.command(routes.app, live, event, client != null)

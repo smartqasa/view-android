@@ -41,6 +41,9 @@ import com.smartqasa.view.connection.offerKioskHome
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.assist.Assist
 import com.smartqasa.view.assist.PortalVoice
+import com.smartqasa.view.browser.CameraTalk
+import com.smartqasa.view.mobile.CameraPopup
+import com.smartqasa.view.mobile.Delivery
 import com.smartqasa.view.mobile.AlertOptions
 import com.smartqasa.view.mobile.DashboardCapture
 import com.smartqasa.view.mobile.LocationSharing
@@ -132,6 +135,7 @@ class MainActivity : AppCompatActivity() {
     private var attemptedOrigin: String? = null
     private val assist = Assist(this)
     private val portalVoice = PortalVoice(this)
+    private val cameraTalk = CameraTalk(this)
     internal val routes by lazy { HomeRoutes(this, lifecycle) }
     private val capture = DashboardCapture(this) {
         val saved = config
@@ -144,9 +148,9 @@ class MainActivity : AppCompatActivity() {
     }
     private val client by lazy {
         ViewClient(this, routes, ::maintenance, ::maintenanceFocused, capture, { protection.lock },
-            { screen.dashboardBrightness }) {
-            if (screen.state == "Blank") "Blank" else if (surface?.engaged == true) "Screensaver" else "Dashboard"
-        }
+            { screen.dashboardBrightness }, {
+                if (screen.state == "Blank") "Blank" else if (surface?.engaged == true) "Screensaver" else "Dashboard"
+            }, portal = { surface })
     }
     private val watcher = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = recheck()
@@ -191,7 +195,10 @@ class MainActivity : AppCompatActivity() {
         kiosk = KioskController(window)
         screen = KioskScreen(this, kiosk, changed = {
             capture.invalidate()
-            if (::screen.isInitialized && screen.covered) portalVoice.close()
+            if (::screen.isInitialized && screen.covered) {
+                portalVoice.close()
+                cameraTalk.close()
+            }
             surface?.refresh()
             power.refresh()
         }, brightnessChanged = {
@@ -461,6 +468,7 @@ class MainActivity : AppCompatActivity() {
                 if (web === view) {
                     ui.root.dash = DashPower.onDash(home, url)
                     portalVoice.routeChanged(url)
+                    if (!ui.root.dash) cameraTalk.close()
                     surface?.routeChanged(url)
                     if (!ui.root.dash) screen.dashBrightness(null, false)
                 }
@@ -507,6 +515,13 @@ class MainActivity : AppCompatActivity() {
                 },
                 problem = ::showProblem,
                 showAssist = ::openHomeAssist,
+                camera = { action, dispatch ->
+                    cameraTalk.request(action, view, home, {
+                        val live = config
+                        live != null && web === view && selected === home && saved.sameDelivery(live) &&
+                            CameraPopup.allowed(live) && Delivery.connected && surface?.talkReady() == true
+                    }, dispatch)
+                },
                 voice = { action, reply, dispatch ->
                     val live = config
                     if (live == null || web !== view || live.credential != saved.credential ||
@@ -588,6 +603,7 @@ class MainActivity : AppCompatActivity() {
                     !getSystemService(KeyguardManager::class.java).isDeviceLocked
             },
             monitor = screen::monitor,
+            cameraDisplayed = cameraTalk::displayed,
             clockPlayer = if (Product.kiosk && inKiosk && !saved.credential.isNullOrEmpty()) DashAlarm(this) else null,
             audioAllowed = {
                 trustedPanel() && inForeground() && !isFinishing && !isDestroyed && !isChangingConfigurations &&
@@ -605,7 +621,10 @@ class MainActivity : AppCompatActivity() {
             },
             overlayChanged = {
                 capture.invalidate()
-                if (surface?.engaged == true) portalVoice.close()
+                if (surface?.engaged == true) {
+                    portalVoice.close()
+                    cameraTalk.close()
+                }
                 if (config?.remoteDisplay == true) client.refreshStatus()
             },
             ready = {
@@ -631,6 +650,7 @@ class MainActivity : AppCompatActivity() {
             issue != null || getSystemService(KeyguardManager::class.java).isDeviceLocked ||
             Dashboard.parse(page.url.orEmpty())?.origin != site.origin || routes.resolve(saved)?.origin != site.origin) return
         portalVoice.close()
+        cameraTalk.close()
         if (saved.credential.isNullOrEmpty()) {
             Toast.makeText(this, R.string.reconnect, Toast.LENGTH_LONG).show()
         } else assist.show(Session(routes, saved, site), pipeline)
@@ -867,6 +887,7 @@ class MainActivity : AppCompatActivity() {
     internal fun controls() {
         if (config == null || setup.active || screen.covered || device.showing) return
         portalVoice.close()
+        cameraTalk.close()
         surface?.stopMotion()
         if (!inKiosk) device.show()
         else protection.pin.authorize {
@@ -913,6 +934,7 @@ class MainActivity : AppCompatActivity() {
         if (!hasFocus) {
             capture.invalidate()
             portalVoice.pause()
+            cameraTalk.pause()
             surface?.stopMotion()
         }
         if (hasFocus && inKiosk) kiosk.hideBars()
@@ -1003,6 +1025,7 @@ class MainActivity : AppCompatActivity() {
         surface?.stop()
         screen.pause()
         portalVoice.pause()
+        cameraTalk.pause()
         assist.pause()
         web?.onPause()
         if (web != null) CookieManager.getInstance().flush()
@@ -1017,6 +1040,7 @@ class MainActivity : AppCompatActivity() {
         dismissLaunchBrand()
         if (inKiosk) closeKioskSettings()
         portalVoice.close()
+        cameraTalk.close()
         assist.close()
         client.stop()
         // A paused WebView may retain active sockets. Recreate HTTP sessions only after
@@ -1030,6 +1054,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun forgetSurface() {
         portalVoice.close()
+        cameraTalk.close()
         authenticatedPage = null
         surface?.stop()
         surface = null

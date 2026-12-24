@@ -31,7 +31,7 @@ FIXTURE = """() => {
 def check(page):
     source = (MAIN / "kotlin/com/smartqasa/view/connection/FrontendAuth.kt").read_text(encoding="utf-8")
     bridge = re.search(r'private fun script\(.*?\) = """(.*?)"""', source, re.S).group(1)
-    for name, file in (("voice", "portal_voice"), ("sidebar", "view_settings")):
+    for name, file in (("voice", "portal_voice"), ("sidebar", "view_settings"), ("camera", "portal_camera")):
         bridge = bridge.replace("$" + name, (MAIN / f"res/raw/{file}.js").read_text(encoding="utf-8").strip())
     page.route("**/*", lambda route: route.fulfill(content_type="text/html", body=(
         "<!doctype html><meta name=viewport content='width=device-width'><home-assistant></home-assistant>"

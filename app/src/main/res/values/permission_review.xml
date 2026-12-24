@@ -12,7 +12,7 @@
     <string name="review_request_all">Request all permissions</string>
     <string name="review_request_detail">Android will ask about the missing permissions below. Allow or deny each one. You can also request just one.</string>
     <string name="review_mic">Microphone</string>
-    <string name="review_mic_detail">Send voice requests to Home Assistant when you tap to talk.</string>
+    <string name="review_mic_detail">Send voice requests to Home Assistant or talk through a supported doorbell when you tap Talk.</string>
     <string name="review_camera">Camera</string>
     <string name="review_camera_detail">Detect motion with the front camera when motion wake is enabled. Images stay on this tablet.</string>
     <string name="review_alerts">Notifications</string>

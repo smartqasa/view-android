@@ -8,6 +8,7 @@ import com.smartqasa.view.kiosk.DashBrightness
 import com.smartqasa.view.kiosk.DashClock
 import com.smartqasa.view.kiosk.DashVolume
 import com.smartqasa.view.kiosk.Levels
+import com.smartqasa.view.mobile.CameraPopup
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,7 @@ internal class DashboardSurface(
     private val brightness: (DashBrightness?, Boolean) -> Unit = { _, _ -> },
     private val audioAllowed: () -> Boolean = { false },
     private val clockPlayer: DashClock? = null,
+    private val cameraDisplayed: (CameraPopup) -> Unit = {},
 ) {
     var dashboardVisible = false
         private set(value) {
@@ -142,6 +144,26 @@ internal class DashboardSurface(
         if (!current() || !DashPower.onDash(site, view.url) || !dashboardAllowed()) return
         view.evaluateJavascript(dashboardEvent(site.origin), null)
         refresh()
+    }
+
+    private fun portalReady() = watch?.isActive == true && dashboardVisible && current() &&
+        DashPower.onDash(site, view.url) && dashboardAllowed()
+
+    fun talkReady() = !engaged && portalReady()
+
+    fun cameraReady(request: CameraPopup) = request.fresh() && (request.wake || !engaged) && portalReady()
+
+    fun showCamera(request: CameraPopup) {
+        if (!cameraReady(request)) return
+        val document = watch
+        val url = view.url
+        // A main-frame navigation can overtake the native checks. Revalidate in the renderer too.
+        val script = "location.origin === " + JSONObject.quote(site.origin) +
+            " && window.__viewPortalCameraPopup?.(" + request.detail() + "," + request.issued + ")"
+        view.evaluateJavascript(script) { shown ->
+            if (shown == "true" && watch === document && url == view.url && cameraReady(request))
+                cameraDisplayed(request)
+        }
     }
 
     private fun cancelWatch() {
