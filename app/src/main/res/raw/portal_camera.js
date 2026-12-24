@@ -71,8 +71,10 @@
         if (!trusted(next, false)) return false;
         if (!popup || !trusted(popup, false) || popup.panel !== panel || popup.camera !== next.camera) reset();
         popup = next;
-        window.dispatchEvent(new CustomEvent("smartqasa-view-camera-v1", {detail:Object.freeze(detail)}));
-        return true;
+        // Only a newly opened alert is acknowledged synchronously by Portal.
+        // A renewed alert updates the request ID without ringing again.
+        const event = new CustomEvent("smartqasa-view-camera-v1", {detail:Object.freeze(detail), cancelable:true});
+        return window.dispatchEvent(event) ? true : "opened";
     }});
     addEventListener("click", event => {
         tap = undefined;

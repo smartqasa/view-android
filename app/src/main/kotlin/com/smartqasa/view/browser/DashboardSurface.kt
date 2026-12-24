@@ -38,6 +38,7 @@ internal class DashboardSurface(
     private val audioAllowed: () -> Boolean = { false },
     private val clockPlayer: DashClock? = null,
     private val cameraDisplayed: (CameraPopup) -> Unit = {},
+    private val cameraChime: () -> Unit = {},
 ) {
     var dashboardVisible = false
         private set(value) {
@@ -161,8 +162,11 @@ internal class DashboardSurface(
         val script = "location.origin === " + JSONObject.quote(site.origin) +
             " && window.__viewPortalCameraPopup?.(" + request.detail() + "," + request.issued + ")"
         view.evaluateJavascript(script) { shown ->
-            if (shown == "true" && watch === document && url == view.url && cameraReady(request))
-                cameraDisplayed(request)
+            val opened = shown == "\"opened\""
+            if ((!opened && shown != "true") || watch !== document || url != view.url || !cameraReady(request))
+                return@evaluateJavascript
+            cameraDisplayed(request)
+            if (opened) cameraChime()
         }
     }
 

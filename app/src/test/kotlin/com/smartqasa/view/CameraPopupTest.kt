@@ -137,17 +137,19 @@ class CameraPopupTest {
         }
         val activity = Robolectric.buildActivity(MainActivity::class.java).get()
         var allowed = true
+        var opened = false
+        var rings = 0
         var address = site.url
         val scripts = mutableListOf<String>()
         val page = object : WebView(app) {
             override fun getUrl() = address
             override fun evaluateJavascript(script: String, callback: ValueCallback<String>?) {
                 if (script == DashboardSurface.STATUS) callback?.onReceiveValue("\"active\"")
-                else { scripts += script; callback?.onReceiveValue("true") }
+                else { scripts += script; callback?.onReceiveValue(if (opened) "\"opened\"" else "true") }
             }
         }
         val surface = DashboardSurface(page, CoroutineScope(Dispatchers.Main.immediate), site,
-            { true }, {}, {}, dashboardAllowed = { allowed })
+            { true }, {}, {}, dashboardAllowed = { allowed }, cameraChime = { rings++ })
         val client = ViewClient(activity, HomeRoutes(activity, activity.lifecycle), { _, _ -> error("Unexpected action") },
             { false }, DashboardCapture(activity) { null }, { error("No lock") }, { 50 }, { "Screensaver" }, { surface })
         val home = Configuration(site, DisplayMode(true), "session", installId = key.id,
@@ -182,11 +184,19 @@ class CameraPopupTest {
                 val confirmed = push.nextConfirmed()
                 assertEquals(listOf("2".repeat(32), "b".repeat(32)), wire.receipts)
                 assertEquals("b".repeat(32), confirmed["hass_confirm_id"])
+                opened = true
                 client.camera(confirmed, home, session)
                 client.camera(confirmed, home, session)
+                assertEquals(1, rings)
+                opened = false
+                client.camera(event('6', '7'), home, session)
+                assertEquals(1, rings)
                 store.save(home.copy(reports = false))
+                opened = true
                 client.camera(event('4', '5'), home, session)
-                assertTrue("__viewPortalCameraPopup" in scripts.single())
+                assertEquals(2, scripts.size)
+                assertTrue(scripts.all { "__viewPortalCameraPopup" in it })
+                assertEquals(1, rings)
             }
         } finally {
             ReflectionHelpers.setStaticField(Delivery::class.java, "connected", false)

@@ -116,7 +116,7 @@ In Home Assistant open **View apps**, select the tablet, paste the direct HTTPS 
 
 View Managed 0.1.2-beta.1 supports targeted camera popups on a registered, unlocked tablet with Portal open, status sharing enabled and **Remote administration → Remote display** allowed. Your home needs compatible Portal and SmartQasa View integration versions and an automation targeting that tablet. The tablet stays on its current screen if View is in the background, blanked, locked or showing its settings. The automation can dismiss Portal’s screensaver.
 
-The camera opens muted. Unmute to listen. For a supported two-way camera, tap **Talk** to use the microphone and **Stop talk** to finish. Before first use, open **View settings → Permissions → Microphone** and allow microphone access. If an Android prompt interrupts Talk, approve it and tap Talk again. View does not grant a website ongoing microphone access. Only use local HTTP on a trusted network. Prefer HTTPS.
+A new alert plays one chime at the tablet’s notification volume. The camera opens muted. Unmute to listen. For a supported two-way camera, tap **Talk** to use the microphone and **Stop talk** to finish. Before first use, open **View settings → Permissions → Microphone** and allow microphone access. If an Android prompt interrupts Talk, approve it and tap Talk again. View does not grant a website ongoing microphone access. Only use local HTTP on a trusted network. Prefer HTTPS.
 
 With an authorized door lock configured, Portal can offer **Hold to unlock**. The camera popup does not operate the lock automatically. Your Home Assistant account controls access to the camera and lock.
 

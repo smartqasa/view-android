@@ -75,7 +75,8 @@ def check(page, url):
     assert not page.evaluate("show({},31)")
     assert not page.evaluate("show({},-10)")
     assert not page.evaluate("fixture.state.active = true; show({wake:false})")
-    assert page.evaluate("show()")
+    page.evaluate("addEventListener('smartqasa-view-camera-v1', e => e.preventDefault(), {once:true})")
+    assert page.evaluate("show()") == "opened"
     assert page.evaluate("events[0].lock") == "lock.front_door_lock"
     page.evaluate("fixture.state.active = false; fixture.button.click()")
     assert not page.evaluate("messages.length")
@@ -102,7 +103,7 @@ def check(page, url):
       peer.close();
       return offer.sdp.includes('m=audio');
     }""")
-    assert page.evaluate("show({request_id:'b'.repeat(32)})")
+    assert page.evaluate("show({request_id:'b'.repeat(32)})") is True
     assert page.evaluate("__viewPortalCameraCheck(messages[0],false)")
     page.evaluate("smartqasaViewCameraTalkV1.stop(details.request_id)")
     assert page.evaluate("ended && track.readyState === 'ended' && messages[1].action === 'stop'")

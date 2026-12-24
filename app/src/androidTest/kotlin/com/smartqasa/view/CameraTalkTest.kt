@@ -13,6 +13,7 @@ import android.webkit.WebView
 import androidx.lifecycle.lifecycleScope
 import androidx.test.platform.app.InstrumentationRegistry
 import com.smartqasa.view.browser.CameraTalk
+import com.smartqasa.view.browser.CameraChime
 import com.smartqasa.view.connection.FrontendAuth
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
@@ -42,6 +43,8 @@ class CameraTalkTest {
         val talk = MainActivity::class.java.getDeclaredField("cameraTalk").apply { isAccessible = true }
             .get(activity) as CameraTalk
         val policy = AndroidTabletPolicy(activity)
+        val chime = CameraChime(activity)
+        var rang = false
         if (locked) assumeTrue(policy.owner && Build.VERSION.SDK_INT >= 30 &&
             policy.mode == ActivityManager.LOCK_TASK_MODE_NONE && policy.packages.isEmpty())
         val features = if (locked) policy.features else 0
@@ -105,6 +108,7 @@ class CameraTalkTest {
                           smartqasaViewCamera:true,smartqasaViewCameraTalk:true}}}};
                       window.smartqasaDashSaverV1={status:()=>({version:1,connected:true,active:saver.open})};
                       addEventListener('smartqasa-view-camera-v1', e=>{
+                        e.preventDefault();
                         saver.close();
                         dialog.showModal();
                         addEventListener('blur', () => {
@@ -145,9 +149,13 @@ class CameraTalkTest {
             runner.runOnMainSync {
                 assertEquals(home.url, browser.url)
                 talk.displayed(request)
-                browser.evaluateJavascript("window.__viewPortalCameraPopup(" + request.detail() + "," + request.issued + ")", null)
+                browser.evaluateJavascript("window.__viewPortalCameraPopup(" + request.detail() + "," + request.issued + ")") {
+                    rang = it == "\"opened\"" && chime.play()
+                }
             }
             await("ready")
+            SystemClock.sleep(500)
+            runner.runOnMainSync { assertTrue("The first alert must chime before any gesture", rang) }
             val down = SystemClock.uptimeMillis()
             for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
                 val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, origin[0] + width / 2f,
@@ -184,6 +192,7 @@ class CameraTalkTest {
                 policy.features = features
             }
             runner.runOnMainSync {
+                chime.stop()
                 talk.close()
                 activity.finishAndRemoveTask()
             }

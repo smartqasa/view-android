@@ -42,6 +42,7 @@ import com.smartqasa.view.connection.Session
 import com.smartqasa.view.assist.Assist
 import com.smartqasa.view.assist.PortalVoice
 import com.smartqasa.view.browser.CameraTalk
+import com.smartqasa.view.browser.CameraChime
 import com.smartqasa.view.mobile.CameraPopup
 import com.smartqasa.view.mobile.Delivery
 import com.smartqasa.view.mobile.AlertOptions
@@ -136,6 +137,7 @@ class MainActivity : AppCompatActivity() {
     private val assist = Assist(this)
     private val portalVoice = PortalVoice(this)
     private val cameraTalk = CameraTalk(this)
+    private val cameraChime = CameraChime(this)
     internal val routes by lazy { HomeRoutes(this, lifecycle) }
     private val capture = DashboardCapture(this) {
         val saved = config
@@ -604,6 +606,7 @@ class MainActivity : AppCompatActivity() {
             },
             monitor = screen::monitor,
             cameraDisplayed = cameraTalk::displayed,
+            cameraChime = { cameraChime.play() },
             clockPlayer = if (Product.kiosk && inKiosk && !saved.credential.isNullOrEmpty()) DashAlarm(this) else null,
             audioAllowed = {
                 trustedPanel() && inForeground() && !isFinishing && !isDestroyed && !isChangingConfigurations &&
@@ -1026,6 +1029,7 @@ class MainActivity : AppCompatActivity() {
         screen.pause()
         portalVoice.pause()
         cameraTalk.pause()
+        cameraChime.stop()
         assist.pause()
         web?.onPause()
         if (web != null) CookieManager.getInstance().flush()
@@ -1055,6 +1059,7 @@ class MainActivity : AppCompatActivity() {
     private fun forgetSurface() {
         portalVoice.close()
         cameraTalk.close()
+        cameraChime.stop()
         authenticatedPage = null
         surface?.stop()
         surface = null
