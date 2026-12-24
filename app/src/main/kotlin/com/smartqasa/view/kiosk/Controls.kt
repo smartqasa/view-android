@@ -216,8 +216,10 @@ internal class Controls(
                 drawerAction(R.string.play_store, R.drawable.ic_play_store, R.id.playStore) {
                     launchFromDrawer(apps::openPlayStore)
                 }
-                drawerAction(R.string.drawer_android_settings, R.drawable.ic_android_settings, R.id.androidSettings) {
-                    launchFromDrawer(apps::openAndroidSettings)
+                if (!Product.managed || Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || !protection.locked) {
+                    drawerAction(R.string.drawer_android_settings, R.drawable.ic_android_settings, R.id.androidSettings) {
+                        launchFromDrawer(apps::openAndroidSettings)
+                    }
                 }
             }
             drawerAction(if (tablet) R.string.tablet_exit else R.string.exit_view, R.drawable.ic_exit, R.id.exitView,

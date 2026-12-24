@@ -247,7 +247,7 @@ class SettingsAccessTest {
         assertFalse(tablet.contains("guest"))
     }
 
-    @Test @Config(sdk = [29, 37])
+    @Test @Config(sdk = [29, 30, 37])
     fun unlockedTabletOpensAndroidSettingsOfflineWithoutAskingHomeAssistantAndRestoresPolicy() {
         assumeTrue(Product.kiosk)
         val host = screen(true, owner = Product.managed)
@@ -270,6 +270,8 @@ class SettingsAccessTest {
         chooseSetting(R.id.openSettings)
         assertNull(drawer.findViewById<View>(R.id.androidSettings))
         drawer.onBackPressedDispatcher.onBackPressed()
+        val unprotectedRow = assertNotNull(drawer.findViewById<View>(R.id.androidSettings))
+        assertTrue(unprotectedRow.isShown)
         val policy = host.getSystemService(DevicePolicyManager::class.java)
         val admin = ComponentName(host, "com.smartqasa.view.mobile.ViewAdmin")
         val tasks = host.getSystemService(ActivityManager::class.java)
@@ -279,22 +281,28 @@ class SettingsAccessTest {
             policy.setLockTaskPackages(admin, arrayOf(host.packageName))
             host.getSharedPreferences("tablet", 0).edit().putBoolean("managed", true).putInt("lockFeatures", 0).apply()
             shadowOf(tasks).setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_LOCKED)
+            drawer.refresh()
         }
-        chooseSetting(R.id.androidSettings)
         if (Product.managed && Build.VERSION.SDK_INT < 30) {
+            assertNull(drawer.findViewById<View>(R.id.androidSettings))
+            assertTrue(assertNotNull(drawer.findViewById<View>(R.id.playStore)).isShown)
+            unprotectedRow.performClick()
             assertNull(shadowOf(host).nextStartedActivity)
             assertTrue(drawer.isShowing)
-        } else {
-            val request = assertNotNull(shadowOf(host).nextStartedActivity)
-            assertEquals(target, request.component)
-            assertEquals(Settings.ACTION_SETTINGS, request.action)
-            assertFalse(drawer.isShowing)
-            if (Product.managed) {
-                assertEquals(setOf(host.packageName, target.packageName), policy.getLockTaskPackages(admin).toSet())
-                controls.apps.resume()
-            }
+            assertEquals(ActivityManager.LOCK_TASK_MODE_LOCKED, tasks.lockTaskModeState)
+            assertEquals(listOf(host.packageName), policy.getLockTaskPackages(admin).toList())
+            host.getSharedPreferences("tablet", 0).edit().putBoolean("managed", false).apply()
+            shadowOf(tasks).setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_NONE)
+            drawer.refresh()
         }
-        if (Product.managed) {
+        chooseSetting(R.id.androidSettings)
+        val request = assertNotNull(shadowOf(host).nextStartedActivity)
+        assertEquals(target, request.component)
+        assertEquals(Settings.ACTION_SETTINGS, request.action)
+        assertFalse(drawer.isShowing)
+        if (Product.managed && Build.VERSION.SDK_INT >= 30) {
+            assertEquals(setOf(host.packageName, target.packageName), policy.getLockTaskPackages(admin).toSet())
+            controls.apps.resume()
             assertEquals(ActivityManager.LOCK_TASK_MODE_LOCKED, tasks.lockTaskModeState)
             assertEquals(listOf(host.packageName), policy.getLockTaskPackages(admin).toList())
         }
