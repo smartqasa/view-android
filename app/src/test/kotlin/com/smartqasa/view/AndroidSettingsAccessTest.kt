@@ -68,54 +68,6 @@ class AndroidSettingsAccessTest {
         }
     }
 
-    @Test fun tabletShortcutIgnoresStaleAccessAndRechecksTheUnlockedDrawerOnTap() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        val pending = mutableListOf<(Boolean) -> Unit>()
-        var launches = 0
-        val dialog = DeviceSettings(controller.get(), true) {
-            systemSettings({ pending.add(it) }, drawer = true) { launches++ }
-            drawerAction(R.string.tablet_exit, R.drawable.ic_exit, R.id.exitView) {}
-        }
-        try {
-            dialog.show()
-            settleDrawer()
-            fun row() = checkNotNull(dialog.findViewById<View>(R.id.androidSettings))
-            fun grant() = pending.last().invoke(true)
-            assertEquals(View.GONE, row().visibility)
-            grant()
-            assertEquals(View.VISIBLE, row().visibility)
-            row().performClick()
-            val beforeRefresh = pending.last()
-            dialog.refresh()
-            beforeRefresh(true)
-            assertEquals(View.GONE, row().visibility)
-            grant()
-            row().performClick()
-            pending.last().invoke(false)
-            assertEquals(View.GONE, row().visibility)
-            dialog.refresh()
-            grant()
-            row().performClick()
-            dialog.openSetting(R.id.openSettings)
-            grant()
-            assertTrue(dialog.findViewById<View>(R.id.androidSettings) == null)
-            assertEquals(0, launches)
-            dialog.onBackPressedDispatcher.onBackPressed()
-            grant()
-            row().performClick()
-            assertEquals(0, launches)
-            grant()
-            assertEquals(1, launches)
-            row().performClick()
-            dialog.dismiss()
-            grant()
-            assertEquals(1, launches)
-        } finally {
-            dialog.dismiss()
-            controller.pause().stop().destroy()
-        }
-    }
-
     @Test fun localShortcutTargetsAndroidSystemSettingsWithoutDataOrExtras() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()

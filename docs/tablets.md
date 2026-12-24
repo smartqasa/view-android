@@ -48,7 +48,7 @@ If Android skips a prompt, tap **Open app permissions**, then choose **Permissio
 
 Choose **Display and sound** for volume, brightness, keep-awake and motion wake. **Status and location** controls status reports and location sharing. Open **Kiosk protection** for Android restrictions, the PIN, startup, Home app and device ownership. Choose **Remote administration** for Home Assistant controls or **Software updates** for the [managed tablet updater](updates.md). Remote features have [separate permissions and Home Assistant setup](../home-assistant/README.md).
 
-On View Kiosk and View Managed, choose **Android settings** directly below **Play Store** in the unlocked drawer. The shortcut requires a connected Home Assistant administrator or active Portal Admin Mode. On Android 11 and newer, View Managed keeps Kiosk protection on and applies the normal app return timer. On Android 10, turn off Kiosk protection before opening Android settings. Personal View keeps this shortcut under **Settings → System**.
+On View Kiosk and View Managed, choose **Android settings** directly below **Play Store** in the unlocked drawer. It works offline and uses the same local access as Play Store. On Android 11 and newer, View Managed keeps Kiosk protection on and applies the normal app return timer. On Android 10, turn off Kiosk protection before opening Android settings. Personal View keeps its existing shortcut under **Settings → System**.
 
 | Feature | What it does | Limits and defaults |
 | --- | --- | --- |

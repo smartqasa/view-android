@@ -38,10 +38,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
-import org.robolectric.shadows.ShadowViewRootImpl
 import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -93,9 +91,9 @@ class SettingsAccessTest {
         val page = settingsPage()
         fun checkDrawer() {
             val list = assertNotNull(page.findViewById<View>(R.id.openSettings)).parent as ViewGroup
-            val actions = list.children.filter { it.isClickable && it.visibility == View.VISIBLE }.toList()
+            val actions = list.children.filter { it.isClickable }.toList()
             val expected = if (Product.kiosk) listOf(R.id.openSettings to "Settings", R.id.permissionReview to "Permissions", R.id.reload to "Reload Dashboard",
-                R.id.playStore to "Play Store", R.id.exitView to "Exit")
+                R.id.playStore to "Play Store", R.id.androidSettings to "Android settings", R.id.exitView to "Exit")
             else listOf(R.id.openSettings to "Settings", R.id.reload to "Reload dashboard", R.id.exitView to "Exit View")
             assertEquals(expected, actions.map { it.id to it.contentDescription.toString().substringBefore(',') })
             assertNotNull(page.findViewById<View>(R.id.device_ip))
@@ -250,7 +248,7 @@ class SettingsAccessTest {
     }
 
     @Test @Config(sdk = [29, 37])
-    fun androidSettingsInTheUnlockedDrawerOpensTheSystemAppAndRestoresPolicy() {
+    fun unlockedTabletOpensAndroidSettingsOfflineWithoutAskingHomeAssistantAndRestoresPolicy() {
         assumeTrue(Product.kiosk)
         val host = screen(true, owner = Product.managed)
         val target = ComponentName("com.android.settings", "com.android.settings.Settings")
@@ -265,16 +263,13 @@ class SettingsAccessTest {
             addCategory(Intent.CATEGORY_DEFAULT)
         })
         val controls = ReflectionHelpers.getField<Controls>(host, "device")
-        val eligible: ((Boolean) -> Unit) -> Unit = { it(true) }
-        ReflectionHelpers.setField(controls, "androidSettingsAllowed", eligible)
+        val noQuery: ((Boolean) -> Unit) -> Unit = { error("Tablet must not query Home Assistant for local settings") }
+        ReflectionHelpers.setField(controls, "androidSettingsAllowed", noQuery)
         host.unlockSettings()
         val drawer = settingsPage()
-        // Robolectric needs explicit focus on the secondary dialog window.
-        val decor = checkNotNull(drawer.window).decorView
-        ReflectionHelpers.setField(ReflectionHelpers.getField<Any>(decor, "mAttachInfo"), "mWindowVisibility", View.VISIBLE)
-        val root = ReflectionHelpers.callInstanceMethod<Any>(decor, "getViewRootImpl")
-        Shadow.extract<ShadowViewRootImpl>(root).callWindowFocusChanged(true)
-        settleDrawer()
+        chooseSetting(R.id.openSettings)
+        assertNull(drawer.findViewById<View>(R.id.androidSettings))
+        drawer.onBackPressedDispatcher.onBackPressed()
         val policy = host.getSystemService(DevicePolicyManager::class.java)
         val admin = ComponentName(host, "com.smartqasa.view.mobile.ViewAdmin")
         val tasks = host.getSystemService(ActivityManager::class.java)

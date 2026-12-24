@@ -90,8 +90,8 @@ class DeviceSettingsPreviewTest {
             credential = "fixture", installId = "fixture", beta = true))
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
-        if (connected) {
-            // The preview represents an administrator on a connected test home.
+        if (connected && !kiosk) {
+            // Personal View keeps its existing settings-page access rules.
             val eligible: ((Boolean) -> Unit) -> Unit = { it(true) }
             val controls = ReflectionHelpers.getField<Controls>(activity, "device")
             ReflectionHelpers.setField(controls, "androidSettingsAllowed", eligible)
