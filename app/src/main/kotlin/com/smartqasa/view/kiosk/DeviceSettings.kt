@@ -259,26 +259,36 @@ internal class DeviceSettings(
         item(title, if (state == 0) "" else context.getString(state), id, icon, description, action)
     }
 
-    fun systemSettings(allowed: ((Boolean) -> Unit) -> Unit, open: () -> Unit) {
-        if (!index) return
-        // A result delivered after a refresh or a Back gesture belongs to a detached row.
-        fun checkAccess(row: View, reply: (Boolean) -> Unit) {
+    fun systemSettings(allowed: ((Boolean) -> Unit) -> Unit, drawer: Boolean = false, open: () -> Unit) {
+        val here = if (drawer) current == null else index
+        if (!here) return
+        val start = list.childCount
+        lateinit var row: View
+        // A refresh or navigation detaches this row, invalidating any outstanding reply.
+        fun checkAccess(reply: (Boolean) -> Unit) {
             allowed { granted ->
-                if (isShowing && index && row.parent === list) reply(granted)
+                if (isShowing && row.parent === list) reply(granted)
             }
         }
-        item(R.string.android_settings, "", R.id.androidSettings, R.drawable.ic_android_settings, R.string.android_settings_summary, {
-            val row = list.findViewById<View>(R.id.androidSettings)
-            checkAccess(row) { granted ->
-                if (granted) open() else {
-                    row.isVisible = false
-                    host.note(R.string.android_settings_unavailable)
+        fun showRow(visible: Boolean) {
+            // Include the row's divider so hidden actions leave no double line.
+            for (i in start..list.indexOfChild(row)) list.getChildAt(i).isVisible = visible
+        }
+        val title = if (drawer) R.string.drawer_android_settings else R.string.android_settings
+        item(title, "", R.id.androidSettings, R.drawable.ic_android_settings,
+            if (drawer) 0 else R.string.android_settings_summary, {
+                checkAccess { granted ->
+                    if (granted) open() else {
+                        showRow(false)
+                        host.note(R.string.android_settings_unavailable)
+                    }
                 }
-            }
-        })
-        val row = list.findViewById<View>(R.id.androidSettings)
-        row.isVisible = false
-        checkAccess(row) { row.isVisible = it }
+            }, arrow = !drawer)
+        row = list.findViewById(R.id.androidSettings)
+        showRow(false)
+        // The initial drawer is built before the host has attached the unlocked dialog.
+        if (isShowing) checkAccess(::showRow)
+        else row.post { if (isShowing && row.parent === list) checkAccess(::showRow) }
     }
 
     fun group(title: Int) {

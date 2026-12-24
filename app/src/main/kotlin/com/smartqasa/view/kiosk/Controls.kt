@@ -217,6 +217,7 @@ internal class Controls(
                     activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                     apps.openPlayStore()) close()
             }
+            if (tablet) androidSettings(drawer = true)
             drawerAction(if (tablet) R.string.tablet_exit else R.string.exit_view, R.drawable.ic_exit, R.id.exitView,
                 if (protection.lock.managed) R.string.exit_protected_summary else 0) { exit(this) }
             group(R.string.home_section)
@@ -600,11 +601,7 @@ internal class Controls(
             }
             if (registered) nfcRows(activity, saved)
             if (!Product.kiosk) personalSecurityRows(activity, saved)
-            systemSettings(androidSettingsAllowed) {
-                if (page === this && settingsFocused && !protection.pin.showing) {
-                    if (apps.openAndroidSettings()) close()
-                }
-            }
+            if (!tablet) androidSettings(drawer = false)
             category(R.string.help_privacy, if (kiosk) R.string.help_summary else R.string.help_reset_summary,
                 R.drawable.ic_information, R.id.helpPrivacy) {
                 row(R.string.help, id = R.id.help) { activity.signInHelp(kiosk).inControls(activity) }
@@ -620,6 +617,12 @@ internal class Controls(
             }
             dialog.show()
             category?.let(dialog::openSetting)
+        }
+    }
+
+    private fun DeviceSettings.androidSettings(drawer: Boolean) {
+        systemSettings(androidSettingsAllowed, drawer) {
+            if (page === this && settingsFocused && !protection.pin.showing && apps.openAndroidSettings()) close()
         }
     }
 

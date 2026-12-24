@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.children
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import org.junit.runner.RunWith
@@ -104,7 +105,16 @@ class DeviceSettingsPreviewTest {
             val ip = checkNotNull(root.findViewById<TextView>(R.id.device_ip))
             assertTrue(ip.text.endsWith("192.0.2.25"))
             assertTrue(root.findViewById<View>(R.id.exitView) != null)
+            val shortcut = root.findViewById<View>(R.id.androidSettings)
+            assertEquals(kiosk, shortcut != null)
+            if (kiosk) {
+                assertEquals("Android settings", checkNotNull(shortcut).contentDescription.toString())
+                val actions = (shortcut.parent as ViewGroup).children
+                    .filter { it.isClickable && it.visibility == View.VISIBLE }.map { it.id }.toList()
+                assertEquals(listOf(R.id.playStore, R.id.androidSettings, R.id.exitView), actions.takeLast(3))
+            }
             chooseSetting(R.id.openSettings)
+            assertEquals(!kiosk, root.findViewById<View>(R.id.androidSettings)?.visibility == View.VISIBLE)
             assertEquals(Product.managed, root.findViewById<View>(R.id.tabletApps) != null)
             drawPage(activity, root, "index-$name")
             dialog.dismiss()

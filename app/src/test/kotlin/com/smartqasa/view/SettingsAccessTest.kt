@@ -29,6 +29,7 @@ import com.google.android.material.textfield.TextInputLayout
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.kiosk.AppReturn
+import com.smartqasa.view.kiosk.Controls
 import com.smartqasa.view.kiosk.Verifier
 import org.junit.Assume.assumeTrue
 import org.junit.runner.RunWith
@@ -37,8 +38,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
+import org.robolectric.shadows.ShadowViewRootImpl
+import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -89,7 +93,7 @@ class SettingsAccessTest {
         val page = settingsPage()
         fun checkDrawer() {
             val list = assertNotNull(page.findViewById<View>(R.id.openSettings)).parent as ViewGroup
-            val actions = list.children.filter { it.isClickable }.toList()
+            val actions = list.children.filter { it.isClickable && it.visibility == View.VISIBLE }.toList()
             val expected = if (Product.kiosk) listOf(R.id.openSettings to "Settings", R.id.permissionReview to "Permissions", R.id.reload to "Reload Dashboard",
                 R.id.playStore to "Play Store", R.id.exitView to "Exit")
             else listOf(R.id.openSettings to "Settings", R.id.reload to "Reload dashboard", R.id.exitView to "Exit View")
@@ -103,6 +107,8 @@ class SettingsAccessTest {
         assertNull(page.findViewById<View>(R.id.device_ip))
         assertNull(page.findViewById<View>(R.id.reload))
         assertNull(page.findViewById<View>(R.id.playStore))
+        if (Product.kiosk) assertNull(page.findViewById<View>(R.id.androidSettings))
+        else assertNotNull(page.findViewById<View>(R.id.androidSettings))
         val home = assertNotNull(page.findViewById<ViewGroup>(R.id.returnHome))
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, home.importantForAccessibility)
         assertTrue(home.children.all { it.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS })
@@ -133,6 +139,7 @@ class SettingsAccessTest {
         host.testPin()
         host.swipe()
         assertNull(prompt().findViewById<View>(R.id.playStore))
+        assertNull(prompt().findViewById<View>(R.id.androidSettings))
         submitPin()
         val drawer = settingsPage()
         chooseSetting(R.id.playStore)
@@ -240,6 +247,62 @@ class SettingsAccessTest {
         assertEquals(ActivityManager.LOCK_TASK_MODE_LOCKED, tasks.lockTaskModeState)
         assertEquals(listOf(host.packageName), policy.getLockTaskPackages(admin).toList())
         assertFalse(tablet.contains("guest"))
+    }
+
+    @Test @Config(sdk = [29, 37])
+    fun androidSettingsInTheUnlockedDrawerOpensTheSystemAppAndRestoresPolicy() {
+        assumeTrue(Product.kiosk)
+        val host = screen(true, owner = Product.managed)
+        val target = ComponentName("com.android.settings", "com.android.settings.Settings")
+        val packages = shadowOf(host.packageManager)
+        val info = packages.addActivityIfNotPresent(target)
+        info.enabled = true
+        info.exported = true
+        info.applicationInfo.enabled = true
+        info.applicationInfo.flags = info.applicationInfo.flags or ApplicationInfo.FLAG_SYSTEM
+        packages.addOrUpdateActivity(info)
+        packages.addIntentFilterForActivity(target, IntentFilter(Settings.ACTION_SETTINGS).apply {
+            addCategory(Intent.CATEGORY_DEFAULT)
+        })
+        val controls = ReflectionHelpers.getField<Controls>(host, "device")
+        val eligible: ((Boolean) -> Unit) -> Unit = { it(true) }
+        ReflectionHelpers.setField(controls, "androidSettingsAllowed", eligible)
+        host.unlockSettings()
+        val drawer = settingsPage()
+        // Robolectric needs explicit focus on the secondary dialog window.
+        val decor = checkNotNull(drawer.window).decorView
+        ReflectionHelpers.setField(ReflectionHelpers.getField<Any>(decor, "mAttachInfo"), "mWindowVisibility", View.VISIBLE)
+        val root = ReflectionHelpers.callInstanceMethod<Any>(decor, "getViewRootImpl")
+        Shadow.extract<ShadowViewRootImpl>(root).callWindowFocusChanged(true)
+        settleDrawer()
+        val policy = host.getSystemService(DevicePolicyManager::class.java)
+        val admin = ComponentName(host, "com.smartqasa.view.mobile.ViewAdmin")
+        val tasks = host.getSystemService(ActivityManager::class.java)
+        if (Product.managed) {
+            if (Build.VERSION.SDK_INT >= 30)
+                policy.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK)
+            policy.setLockTaskPackages(admin, arrayOf(host.packageName))
+            host.getSharedPreferences("tablet", 0).edit().putBoolean("managed", true).putInt("lockFeatures", 0).apply()
+            shadowOf(tasks).setLockTaskModeState(ActivityManager.LOCK_TASK_MODE_LOCKED)
+        }
+        chooseSetting(R.id.androidSettings)
+        if (Product.managed && Build.VERSION.SDK_INT < 30) {
+            assertNull(shadowOf(host).nextStartedActivity)
+            assertTrue(drawer.isShowing)
+        } else {
+            val request = assertNotNull(shadowOf(host).nextStartedActivity)
+            assertEquals(target, request.component)
+            assertEquals(Settings.ACTION_SETTINGS, request.action)
+            assertFalse(drawer.isShowing)
+            if (Product.managed) {
+                assertEquals(setOf(host.packageName, target.packageName), policy.getLockTaskPackages(admin).toSet())
+                controls.apps.resume()
+            }
+        }
+        if (Product.managed) {
+            assertEquals(ActivityManager.LOCK_TASK_MODE_LOCKED, tasks.lockTaskModeState)
+            assertEquals(listOf(host.packageName), policy.getLockTaskPackages(admin).toList())
+        }
     }
 
     @Test fun phoneHasPersonalFeaturesAndLocalSettingsWithoutAdministration() {
