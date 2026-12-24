@@ -35,8 +35,8 @@ android {
         create("kiosk") {
             dimension = "product"
             applicationId = "com.smartqasa.view.kiosk"
-            versionCode = 18
-            versionName = "0.1.0-internal.18"
+            versionCode = 19
+            versionName = "0.1.0-internal.19"
         }
     }
     sourceSets {
