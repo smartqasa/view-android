@@ -1,7 +1,7 @@
 // Document-start closure on the approved tablet home only. No WebView microphone grant,
 // URL handler, native service call, ambient audio events or persistent audio storage.
 (() => {
-    let popup, tap, call;
+    let popup, tap, call, touch;
     const bridge = window.externalAppV2;
     const visible = el => {
         const rect = el?.getBoundingClientRect();
@@ -53,11 +53,11 @@
         session.audio.close().catch(() => {});
         session.reject(new Error("Talk unavailable"));
     }
-    const reset = () => { tap = popup = undefined; end(call); };
+    const reset = () => { tap = touch = popup = undefined; end(call); };
     addEventListener("pagehide", reset);
     addEventListener("popstate", reset);
     document.addEventListener("visibilitychange", () => {
-        tap = undefined;
+        tap = touch = undefined;
         if (document.hidden && call?.started) end(call);
     });
     Object.defineProperty(window, "__viewPortalCameraPopup", {value: (detail, issued) => {
@@ -67,14 +67,51 @@
         const panel = panelIn(host?.shadowRoot);
         const next = {panel, url:location.href, user:host?.hass?.user?.id, connection:host?.hass?.connection,
             camera:detail.camera, wake:detail.wake, id:detail.request_id,
-            expires:performance.now() + detail.duration * 1000};
+            duration:detail.duration * 1000, expires:performance.now() + detail.duration * 1000};
         if (!trusted(next, false)) return false;
         if (!popup || !trusted(popup, false) || popup.panel !== panel || popup.camera !== next.camera) reset();
+        touch = tap = undefined;
         popup = next;
         // Only a newly opened alert is acknowledged synchronously by Portal.
         // A renewed alert updates the request ID without ringing again.
         const event = new CustomEvent("smartqasa-view-camera-v1", {detail:Object.freeze(detail), cancelable:true});
         return window.dispatchEvent(event) ? true : "opened";
+    }});
+    const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        byte => byte.toString(16).padStart(2, "0")).join("");
+    // Only a real interaction in the current Portal popup restarts its configured
+    // interval. Never use a timer, audio activity, a bridge message or hover to do so.
+    function interacted(event) {
+        if (!popup || !event.isTrusted || (event.type === "pointermove" && !event.buttons)) return;
+        const path = event.composedPath();
+        const dialog = path.find(el => el.localName === "dialog" && el.open &&
+            el.classList.contains("camera-alert") && el.dataset.portalCameraId === popup.id);
+        if (!dialog || !path.includes(popup.panel) || !visible(dialog) || !trusted(popup, true)) return;
+        if (path[0] === dialog && "clientX" in event) {
+            const rect = dialog.getBoundingClientRect();
+            if (event.clientX < rect.left || event.clientX > rect.right ||
+                event.clientY < rect.top || event.clientY > rect.bottom) return;
+        }
+        const now = performance.now();
+        popup.expires = now + popup.duration;
+        // Coalesce a drag while the renderer round trip is pending.
+        if (touch?.popup === popup && now - touch.time < 250) {
+            touch.time = now;
+            return;
+        }
+        touch = {popup, dialog, token:nonce(), time:now};
+        try { post({id:popup.id, camera:popup.camera, token:touch.token}, "touch"); }
+        catch (_) { touch = undefined; }
+    }
+    for (const type of ["pointerdown", "pointermove", "pointerup", "keydown", "click"])
+        addEventListener(type, interacted, true);
+    Object.defineProperty(window, "__viewPortalCameraTouch", {value: command => {
+        const proof = touch;
+        if (!proof || proof.token !== command.token || proof.popup !== popup ||
+            popup.id !== command.id || popup.camera !== command.camera) return false;
+        touch = undefined;
+        return performance.now() - proof.time <= 1000 && proof.dialog.open && visible(proof.dialog) &&
+            proof.dialog.dataset.portalCameraId === popup.id && trusted(popup, true);
     }});
     addEventListener("click", event => {
         tap = undefined;
@@ -108,8 +145,7 @@
             if (call || !proof || performance.now() - proof.time > 1000 || proof.popup !== popup ||
                 !trusted(popup, true) || popup.camera !== camera || popup.id !== id)
                 throw new Error("Talk requires a tap in the current camera");
-            const token = Array.from(crypto.getRandomValues(new Uint8Array(16)),
-                byte => byte.toString(16).padStart(2, "0")).join("");
+            const token = nonce();
             const audio = new AudioContext();
             const destination = audio.createMediaStreamDestination();
             const [track] = destination.stream.getAudioTracks();

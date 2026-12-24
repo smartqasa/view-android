@@ -35,8 +35,10 @@ internal class CameraTalk(
     private val activity: AppCompatActivity,
     private val record: suspend (suspend (String) -> Unit) -> Unit = { send -> microphone(activity, send) },
 ) {
-    data class Command(val id: String, val camera: String, val token: String, val start: Boolean) {
+    data class Command(val id: String, val camera: String, val token: String, val start: Boolean,
+        val touch: Boolean = false) {
         fun message() = JSONObject().put("token", token)
+        fun proof() = message().put("camera", camera).put("id", id)
     }
 
     private var popup: CameraPopup? = null
@@ -58,6 +60,7 @@ internal class CameraTalk(
     private fun expired() = SystemClock.elapsedRealtime() >= expires
 
     fun request(command: Command, view: WebView, home: Dashboard, current: () -> Boolean, send: (JSONObject) -> Unit) {
+        if (command.touch) return touch(command, view, home, current)
         if (!command.start) {
             if (call?.command == command.copy(start = true)) call?.end()
             return
@@ -67,6 +70,25 @@ internal class CameraTalk(
         val next = Call(command, view, home, current, send)
         call = next
         next.job.start()
+    }
+
+    // A message alone can never extend the microphone session. Require a single-use
+    // proof from the same active document, then restart only the original duration.
+    private fun touch(command: Command, view: WebView, home: Dashboard, current: () -> Boolean) {
+        val request = popup ?: return
+        val url = view.url
+        fun eligible() = Product.kiosk && popup === request && !expired() && current() &&
+            url == view.url && DashPower.onDash(home, url)
+        if (request.id != command.id || request.camera != command.camera || !eligible()) return
+        val at = SystemClock.elapsedRealtime()
+        val script = "location.origin === " + JSONObject.quote(home.origin) +
+            " && window.__viewPortalCameraTouch?.(" + command.proof() + ")"
+        runCatching {
+            view.evaluateJavascript(script) { result ->
+                if (result == "true" && SystemClock.elapsedRealtime() - at <= 1_000L && eligible())
+                    expires = maxOf(expires, at + request.duration * 1000L)
+            }
+        }
     }
 
     fun pause() {
@@ -131,8 +153,7 @@ internal class CameraTalk(
         private suspend fun verify(start: Boolean) {
             check(visible())
             val script = "location.origin === " + JSONObject.quote(home.origin) +
-                " && window.__viewPortalCameraCheck?.(" + command.message().put("camera", command.camera)
-                    .put("id", command.id) + ",$start)"
+                " && window.__viewPortalCameraCheck?.(" + command.proof() + ",$start)"
             val confirmed = withTimeout(1_000) {
                 suspendCancellableCoroutine { result ->
                     view.evaluateJavascript(script) { if (result.isActive) result.resume(it == "true") }
@@ -161,6 +182,7 @@ internal class CameraTalk(
                 return null
             return when (value.opt("action")) {
                 "start", "stop" -> Command(id, camera, token, value.opt("action") == "start")
+                "touch" -> Command(id, camera, token, start = false, touch = true)
                 else -> null
             }
         }

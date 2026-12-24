@@ -63,6 +63,7 @@ internal class DashboardSurface(
     private var pendingClock: String? = null
     private var activeClock: String? = null
     private var clockUrl: String? = null
+    private var cameraWakeUntil = 0L
 
     fun stop() {
         cancelWatch()
@@ -79,7 +80,9 @@ internal class DashboardSurface(
     fun powerChanged() { power?.changed() }
 
     fun volume(action: DashVolume, levels: Levels, reply: (JSONObject?) -> Unit) {
-        verifyAudio(clock = false) { allowed -> reply(if (allowed) DashVolume.execute(action, levels) else null) }
+        verifyAudio(clock = false, waitForWake = action == DashVolume.Read) { allowed ->
+            reply(if (allowed) DashVolume.execute(action, levels) else null)
+        }
     }
 
     /** Stops are token-scoped and never wait for a renderer which may be leaving this page. */
@@ -122,13 +125,21 @@ internal class DashboardSurface(
         if (clockUrl != null && url != clockUrl) stopClock()
     }
 
-    private fun verifyAudio(clock: Boolean, reply: (Boolean) -> Unit) {
+    private fun verifyAudio(clock: Boolean, waitForWake: Boolean = false, reply: (Boolean) -> Unit) {
         val url = view.url
         val document = watch
-        fun allowed() = document?.isActive == true && document === watch && current() &&
-            view.url == url && DashPower.onDash(site, url) && (clock || !engaged) && audioAllowed()
-        if (!allowed()) return reply(false)
+        fun currentPanel() = document?.isActive == true && document === watch && current() &&
+            view.url == url && DashPower.onDash(site, url) && audioAllowed()
+        fun allowed() = (clock || !engaged) && currentPanel()
+        if (!currentPanel()) return reply(false)
         scope.launch {
+            // Portal requests Media synchronously as it dismisses its saver. Wait for
+            // the next observed state on that page. Never defer or replay a write.
+            val until = cameraWakeUntil
+            if (waitForWake && engaged && until > now()) {
+                while (engaged && now() < until && cameraWakeUntil == until && currentPanel()) delay(50)
+            }
+            if (!allowed()) return@launch reply(false)
             val visible = try {
                 evaluate(audioProof(site.origin, clock)) == "true"
             } catch (cancelled: CancellationException) {
@@ -156,6 +167,7 @@ internal class DashboardSurface(
 
     fun showCamera(request: CameraPopup) {
         if (!cameraReady(request)) return
+        cameraWakeUntil = if (request.wake && engaged) now() + 1_000L else 0L
         val document = watch
         val url = view.url
         // A main-frame navigation can overtake the native checks. Revalidate in the renderer too.
@@ -171,6 +183,7 @@ internal class DashboardSurface(
     }
 
     private fun cancelWatch() {
+        cameraWakeUntil = 0L
         watch?.cancel()
         watch = null
         stopMotion()

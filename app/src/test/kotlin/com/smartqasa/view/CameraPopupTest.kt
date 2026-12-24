@@ -15,6 +15,9 @@ import com.smartqasa.view.connection.ViewProtocol
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
+import com.smartqasa.view.kiosk.DashVolume
+import com.smartqasa.view.kiosk.Levels
+import com.smartqasa.view.kiosk.Sound
 import com.smartqasa.view.mobile.CameraPopup
 import com.smartqasa.view.mobile.DashboardCapture
 import com.smartqasa.view.mobile.Delivery
@@ -202,6 +205,116 @@ class CameraPopupTest {
             ReflectionHelpers.setStaticField(Delivery::class.java, "connected", false)
             surface.stop()
         }
+    }
+
+    @Test fun wakingCameraDefersOnlyReadsUntilTheSamePageHasDismissedTheSaver() {
+        if (!Product.kiosk) return
+        var state = "active"
+        var granted = true
+        var proofs = 0
+        val page = object : WebView(app) {
+            override fun getUrl() = site.url
+            override fun evaluateJavascript(script: String, callback: ValueCallback<String>?) {
+                callback?.onReceiveValue(when (script) {
+                    DashboardSurface.STATUS -> JSONObject.quote(state)
+                    DashboardSurface.audioProof(site.origin, false) -> { proofs++; "true" }
+                    else -> "\"opened\""
+                })
+            }
+        }
+        val surface = DashboardSurface(page, CoroutineScope(Dispatchers.Main.immediate), site,
+            { true }, {}, {}, dashboardAllowed = { true }, audioAllowed = { granted })
+        val replies = mutableListOf<JSONObject?>()
+        val levels = Levels(app)
+        fun wake() {
+            state = "active"
+            surface.refresh()
+            advance()
+            assertTrue(surface.engaged)
+            surface.showCamera(assertNotNull(CameraPopup.parse(event())))
+            surface.volume(DashVolume.Read, levels) { replies.add(it) }
+        }
+        try {
+            wake()
+            surface.volume(DashVolume.SetLevel(Sound.MEDIA, 80), levels) { replies.add(it) }
+            advance(150)
+            assertEquals(1, replies.size)
+            assertNull(replies.single())
+            state = "ready"
+            advance(500)
+            assertEquals(1, proofs)
+            assertNotNull(replies[1])
+            wake()
+            advance(1_100)
+            assertNull(replies[2])
+            wake()
+            granted = false
+            advance(100)
+            assertNull(replies[3])
+            granted = true
+            wake()
+            surface.stop()
+            state = "ready"
+            surface.refresh()
+            advance(600)
+            assertNull(replies[4])
+            assertEquals(1, proofs)
+        } finally { surface.stop() }
+    }
+
+    @Test fun realPopupActivityMustMatchTheCurrentRequestAndCannotReviveExpiredTalk() {
+        if (!Product.kiosk) return
+        val controller = Robolectric.buildActivity(MainActivity::class.java)
+        var running = false
+        val talk = CameraTalk(controller.get()) { send ->
+            running = true
+            try { send("AAAA"); awaitCancellation() } finally { running = false }
+        }
+        val touch = assertNotNull(CameraTalk.parse(JSONObject().put("action", "touch").put("camera", camera)
+            .put("id", "a".repeat(32)).put("token", "9".repeat(32))))
+        val start = touch.copy(start = true, touch = false)
+        var proof = false
+        val page = object : WebView(app) {
+            override fun getUrl() = site.url
+            override fun evaluateJavascript(script: String, callback: ValueCallback<String>?) {
+                val isTouch = "__viewPortalCameraTouch" in script
+                assertTrue(isTouch || "__viewPortalCameraCheck" in script)
+                callback?.onReceiveValue((!isTouch || proof).toString())
+            }
+        }
+        fun send(command: CameraTalk.Command) {
+            talk.request(command, page, site, { true }, {})
+            advance()
+        }
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        fun display() = talk.displayed(assertNotNull(CameraPopup.parse(event { put("duration", 5) })))
+        display()
+        send(start)
+        assertTrue(running)
+        advance(4_000)
+        send(touch) // No proof.
+        proof = true
+        send(touch.copy(id = "b".repeat(32)))
+        send(touch.copy(camera = "camera.other"))
+        advance(1_500)
+        assertFalse(running)
+        send(touch)
+        send(start)
+        assertFalse(running)
+        display()
+        advance(4_000)
+        send(touch)
+        assertFalse(running)
+        advance(2_000)
+        send(start)
+        assertTrue(running)
+        advance(2_000)
+        send(touch)
+        advance(2_000)
+        assertTrue(running)
+        advance(3_500)
+        assertFalse(running)
+        talk.close()
     }
 
     @Test fun talkRequiresTrustedGestureAndExactRequestAndEndsOnLoss() {

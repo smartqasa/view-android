@@ -113,6 +113,43 @@ def check(page, url):
     assert page.evaluate("__viewPortalCameraCheck(messages[2],false)")
     page.evaluate("fixture.host.hass.user = {id:'changed'}")
     assert not page.evaluate("__viewPortalCameraCheck(messages[2],false)")
+    # Real popup events restart the configured interval. Hover, the modal backdrop
+    # and synthetic input neither prove activity nor keep the popup alive.
+    load()
+    page.evaluate("""() => {
+      window.now = 0;
+      performance.now = () => window.now;
+      const {body,button} = fixture;
+      fixture.panel.style.height = "100vh";
+      const dialog = document.createElement('dialog');
+      dialog.className = 'camera-alert';
+      dialog.dataset.portalCameraId = details.request_id;
+      dialog.style.cssText = 'width:360px;height:150px';
+      dialog.append(button);
+      button.insertAdjacentHTML('afterend','<button>Listen</button>');
+      body.append(dialog);
+      dialog.showModal();
+      show({duration:5});
+    }""")
+    page.mouse.move(2, 2)
+    page.mouse.click(2, 2)
+    page.get_by_text("Listen").hover()
+    page.evaluate("fixture.body.querySelector('dialog').dispatchEvent(new PointerEvent('pointerdown'))")
+    assert not page.evaluate("messages.length")
+    page.evaluate("window.now = 4000")
+    page.get_by_text("Listen").tap()
+    assert page.evaluate("messages.length === 1 && messages[0].action === 'touch'")
+    assert not page.evaluate("__viewPortalCameraTouch({...messages[0],token:'fake'})")
+    assert page.evaluate("__viewPortalCameraTouch(messages[0])")
+    assert not page.evaluate("__viewPortalCameraTouch(messages[0])")
+    page.evaluate("window.now = 6500")
+    page.get_by_text("Talk").tap()
+    assert page.evaluate("messages.at(-1).action === 'start' && __viewPortalCameraCheck(messages.at(-1),true)")
+    page.evaluate("window.now = 11501")
+    assert not page.evaluate("__viewPortalCameraCheck(messages.at(-1),false)")
+    count = page.evaluate("messages.length")
+    page.get_by_text("Listen").tap()
+    assert page.evaluate("messages.length") == count
     load()
     page.evaluate("document.body.innerHTML = '<iframe src=/smartqasa-dash></iframe>'")
     page.frames[-1].wait_for_load_state()
