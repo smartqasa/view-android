@@ -23,6 +23,12 @@ class ProductTest {
     private val next = checkNotNull(Dashboard.forSetup("https://other.example.org/"))
     private fun prefs(name: String) = app.getSharedPreferences(name, Context.MODE_PRIVATE)
 
+    @Test fun installedProductKeepsItsApprovedCapabilities() {
+        // Independent of the generator so a policy or source selection change needs review.
+        assertEquals(BuildConfig.FLAVOR in setOf("kiosk", "managed"), Product.kiosk)
+        assertEquals(BuildConfig.FLAVOR == "managed", Product.managed)
+    }
+
     @Test fun launcherWelcomeAndSettingsNameTheSameProduct() {
         val name = when (BuildConfig.FLAVOR) {
             "personal" -> "View"

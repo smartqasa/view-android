@@ -19,7 +19,7 @@ class ProductChecks(unittest.TestCase):
         self.assertEqual(affected(["provisioning/src/main/code.kt"]), ["Managed"])
 
     def test_shared_and_unknown_inputs_use_every_product(self):
-        for path in ("app/src/main/test", "app/src/test/test", "app/build.gradle.kts",
+        for path in ("app/src/main/test", "app/src/test/test", "app/build.gradle.kts", "app/editions.yaml",
                      "core/src/main/file", ".github/workflows/checks.yml", "new"):
             self.assertEqual(affected(["docs/file", path]), list(ALL))
 

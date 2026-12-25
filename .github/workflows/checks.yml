@@ -24,13 +24,13 @@ jobs:
         run: |
           /usr/bin/python3 home-assistant/check_examples.py
           python3 -m unittest discover -s publishing
-          python3 -m unittest discover -s .github
+          /usr/bin/python3 -m unittest discover -s .github
       - name: Select affected products
         id: changes
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          products=$(python3 .github/products.py)
+          products=$(/usr/bin/python3 .github/products.py)
           echo "Selected products $products"
           echo "products=$products" >> "$GITHUB_OUTPUT"
 
@@ -63,6 +63,7 @@ jobs:
           esac
           ./gradlew --build-cache --stacktrace ":app:test${PRODUCT}DebugUnitTest" \
             ":app:lint${PRODUCT}Debug" ":app:assemble${PRODUCT}DebugAndroidTest" "${release[@]}"
+          /usr/bin/python3 .github/check_edition.py "$PRODUCT"
 
   # Preserve the original required check name, including for a feed-only push.
   verify:

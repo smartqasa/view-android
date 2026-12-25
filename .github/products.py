@@ -1,18 +1,33 @@
 """Select the Android products affected by a complete push or PR diff."""
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
 ALL = ("Personal", "Kiosk", "Managed")
-SOURCES = {
-    "personal": ("Personal",),
-    "kiosk": ("Kiosk",),
-    "managed": ("Managed",),
-    "store": ("Personal", "Kiosk"),
-    "display": ("Kiosk", "Managed"),
-}
+GROUPS = yaml.safe_load((ROOT / "app/editions.yaml").read_text(encoding="utf-8"))
+FEATURES = {name: flags for group in GROUPS.values() for name, flags in group.items()}
+
+
+def source_sets(product):
+    """Follow the resource overlay and shared Kotlin sources selected by Gradle."""
+    display = FEATURES["kiosk"][product.lower()]
+    owner = FEATURES["device_owner"][product.lower()]
+    yield "managed" if owner else "kiosk" if display else "personal"
+    if display:
+        yield "display"
+    if not owner:
+        yield "store"
+
+
+SOURCES = {}
 for product in ALL:
+    for source in source_sets(product):
+        SOURCES.setdefault(source, []).append(product)
     SOURCES["test" + product] = SOURCES["androidTest" + product] = (product,)
 
 

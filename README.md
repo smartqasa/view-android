@@ -153,12 +153,19 @@ An installer can [generate a provisioning QR and printable card](docs/provisioni
 
 ## Build and run
 
+[app/editions.yaml](app/editions.yaml) defines what ships in View (`personal`), View Kiosk (`kiosk`) and View Managed (`managed`). Read down a column for one app or across a row to compare a feature. The phone, display and Device Owner blocks each share an Android implementation, so change all rows in a block together. Select one of phone or display. Only View Managed can add Device Owner and it requires display.
+
+Gradle selects the Kotlin sources, manifest, resources and dependencies and generates `Product.kt` from those choices. Sync Gradle after editing the file. Application IDs and release versions stay in [app/build.gradle.kts](app/build.gradle.kts).
+
+Android checks test the product flags and inspect each release for missing features and code or permissions from another edition. To repeat the package check locally, build the [release artifact](docs/development.md#android-products) and run `python3 .github/check_edition.py Personal`, substituting `Kiosk` or `Managed` for the other apps. The check uses PyYAML.
+
 Use Android Studio with JDK 21 or 25, Android SDK Platform 37.0, Build-Tools 36.0.0 and an Android 8.0 or newer device or emulator with a current WebView. The project targets API 37 and emits JVM 17 bytecode. Robolectric’s Android 17 tests need JDK 21 or newer. The wrapper pins Gradle 9.4.1 and verifies the distribution checksum.
 
 Open this repository’s root in Studio, sync Gradle, select **app** and run on a virtual device. For a command-line build, set `JAVA_HOME` to your JDK and `ANDROID_HOME` to your SDK. Studio also recognizes the local SDK path in its generated `local.properties`.
 
 ```sh
-./gradlew :core:test :provisioning:test :app:testPersonalDebugUnitTest :app:testKioskDebugUnitTest :app:testManagedDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew :core:test :provisioning:test :app:testPersonalDebugUnitTest :app:testKioskDebugUnitTest :app:testManagedDebugUnitTest
+./gradlew :app:lintPersonalDebug :app:lintKioskDebug :app:lintManagedDebug :app:assembleDebug
 ```
 
 On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`. Debug APKs are in `app/build/outputs/apk/<product>/debug/`. See the [build and upgrade matrix](docs/development.md#android-products). No server credentials, cloud accounts or release keys are required to build. GitHub Actions runs the same checks on main and on pull requests. It does not publish an APK or deploy anything.

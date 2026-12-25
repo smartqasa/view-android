@@ -1,0 +1,26 @@
+# Columns are the Android products View, View Kiosk and View Managed.
+# Each block shares Kotlin code and Android declarations. Change its rows together.
+# Sign-in, dashboards, notifications and the Home Assistant protocol are shared by all three.
+# Choose either phone or display in each column.
+phone:
+  app_lock:           { personal: true,  kiosk: false, managed: false }
+  phone_sensors:      { personal: true,  kiosk: false, managed: false }
+  personal_location:  { personal: true,  kiosk: false, managed: false }
+  health_connect:     { personal: true,  kiosk: false, managed: false }
+  android_auto:       { personal: true,  kiosk: false, managed: false }
+
+# Kiosk includes the tablet PIN, remote display and volume controls.
+display:
+  kiosk:              { personal: false, kiosk: true,  managed: true  }
+  home_app:           { personal: false, kiosk: true,  managed: true  }
+  motion_wake:        { personal: false, kiosk: true,  managed: true  }
+  wallpaper:          { personal: false, kiosk: true,  managed: true  }
+
+# Device Owner requires the display implementation and is excluded from both Play apps.
+# The owner controls include Android lock task protection and remote reboot.
+owner:
+  device_owner:       { personal: false, kiosk: false, managed: true  }
+  provisioning:       { personal: false, kiosk: false, managed: true  }
+  app_management:     { personal: false, kiosk: false, managed: true  }
+  managed_updates:    { personal: false, kiosk: false, managed: true  }
+  restart_recovery:   { personal: false, kiosk: false, managed: true  }
