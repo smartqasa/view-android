@@ -217,6 +217,7 @@ object FrontendAuth {
         camera: (CameraTalk.Command, (JSONObject) -> Unit) -> Unit,
         volume: (DashVolume, (JSONObject?) -> Unit) -> Unit,
         clock: (DashClock.Action, (Boolean) -> Unit) -> Unit,
+        dashboardLaunch: Boolean = true,
     ) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -281,6 +282,12 @@ object FrontendAuth {
                 .bufferedReader().use { it.readText().trim() }
         else "null"
         WebViewCompat.addDocumentStartJavaScript(view, script(sidebar, mic, popup), allowed)
+        if (dashboardLaunch && com.smartqasa.view.Product.kiosk && config.display.kiosk &&
+            (site.path == "/" || DashPower.onDash(site, site.url))) {
+            val recovery = view.resources.openRawResource(com.smartqasa.view.R.raw.portal_return)
+                .bufferedReader().use { it.readText() }
+            WebViewCompat.addDocumentStartJavaScript(view, recovery, allowed)
+        }
         if (config.display.kiosk == com.smartqasa.view.Product.kiosk) {
             WebViewCompat.addDocumentStartJavaScript(view, """
                 if (window === window.top) (() => {

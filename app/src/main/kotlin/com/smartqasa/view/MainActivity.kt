@@ -81,6 +81,9 @@ class MainActivity : AppCompatActivity() {
     private var returnToSettings: (() -> Unit)? = null
     private var returnAfterNetwork = false
     private var restoreDashboard = false
+    // Only carry the Portal destination through this home's automatic retries.
+    // Never save a WebView URL (which may contain credentials or transient state).
+    private var retryPortal = false
     private var notificationPage: NotificationNavigation.Tap? = null
     private var cornerTaps = 0
     private var lastTap = 0L
@@ -412,6 +415,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun open(saved: Configuration) {
+        retryPortal = false
         setup.release()
         fitScreen(ui.root)
         if (config?.dashboard?.origin != saved.dashboard.origin || config?.credential != saved.credential)
@@ -434,7 +438,9 @@ class MainActivity : AppCompatActivity() {
         startedAt = SystemClock.elapsedRealtime()
         issue = null
         if (showingOffline) offlinePanel?.connecting(true) else ui.problem.isVisible = false
-        val home = routes.resolve(saved)
+        val route = routes.resolve(saved)
+        val home = if (retryPortal && route?.path == "/" && inKiosk && Product.kiosk)
+            route.withPath("/smartqasa-dash") else route
         attemptedOrigin = home?.origin
         if (home == null) {
             if (saved.needsSecurityChoice && !canReachLocalHomes()) return showProblem(Problem.PERMISSION)
@@ -508,8 +514,15 @@ class MainActivity : AppCompatActivity() {
             },
             permitted = { routes.resolve(saved)?.origin == home.origin },
         ).attach(view)
+        val destination = notificationPage?.takeIf {
+            !setup.active && !device.showing && !protection.pin.showing && !screen.covered &&
+                store.read()?.sameDelivery(saved) == true
+        }?.destination(this, saved, home, routes.currentFor(saved.network))
+        notificationPage = null
+        if (destination != null) retryPortal = false
         if (saved.credential != null) {
             FrontendAuth.install(view, lifecycleScope, saved, home, routes,
+                dashboardLaunch = destination == null,
                 current = { web === view && routes.resolve(saved)?.origin == home.origin },
                 authenticated = {
                     authenticatedPage = view
@@ -568,11 +581,6 @@ class MainActivity : AppCompatActivity() {
             if (web !== view) return
         }
         loading(true)
-        val destination = notificationPage?.takeIf {
-            !setup.active && !device.showing && !protection.pin.showing && !screen.covered &&
-                store.read()?.sameDelivery(saved) == true
-        }?.destination(this, saved, home, routes.currentFor(saved.network))
-        notificationPage = null
         view.loadUrl(if (saved.credential == null) home.url else (destination ?: home).forFrontend())
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startClient()
     }
@@ -631,6 +639,7 @@ class MainActivity : AppCompatActivity() {
                 if (config?.remoteDisplay == true) client.refreshStatus()
             },
             ready = {
+                retryPortal = false
                 hideOffline()
                 offerDashboardOptions()
             },
@@ -838,6 +847,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun showProblem(problem: Problem) {
         pendingAssist = null
+        retryPortal = Product.kiosk && inKiosk && config?.dashboard?.path == "/" &&
+            (problem == Problem.SERVER || problem == Problem.OFFLINE || problem == Problem.WEBVIEW) &&
+            (retryPortal || selected?.let { DashPower.onDash(it, web?.url) } == true)
         disposeBrowser()
         issue = problem
         val choose = problem == Problem.NETWORK && config?.needsSecurityChoice == true

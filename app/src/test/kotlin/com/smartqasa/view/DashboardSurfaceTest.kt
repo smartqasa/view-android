@@ -222,6 +222,52 @@ class DashboardSurfaceTest {
         observer.stop()
     }
 
+    @Test fun serverRestartRetainsPortalOnTabletRetriesButDoesNotRewriteTheSavedDashboard() {
+        for ((path, live) in listOf(
+            "/" to "/smartqasa-dash/veranda?tab=lights#room",
+            "/" to "/smartqasa-dash-extra",
+            "/" to "/home/overview",
+            "/lovelace/custom" to "/smartqasa-dash",
+            "/smartqasa-dash/kitchen" to "/smartqasa-dash",
+        )) {
+            val saved = checkNotNull(home.withPath(path))
+            val store = SettingsStore(app)
+            store.save(Configuration(saved, DisplayMode(kiosk = Product.kiosk)))
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+            try {
+                val browser = controller.get().findViewById<ViewGroup>(R.id.browser)
+                fun web() = browser.getChildAt(0) as WebView
+                val first = web()
+                first.loadUrl(home.origin + live)
+                first.webViewClient.onPageFinished(first, home.origin + live)
+                fun report(state: String) {
+                    shadowOf(first).lastEvaluatedJavascriptCallback.onReceiveValue("\"$state\"")
+                    advance(0)
+                }
+                report(if (live.startsWith("/smartqasa-dash/")) "ready" else "other")
+                advance(2_000)
+                repeat(7) {
+                    if (it != 0) advance(500)
+                    report("offline")
+                }
+                assertEquals(0, browser.childCount)
+                advance(10_000)
+                val expected = if (Product.kiosk && path == "/" && live.startsWith("/smartqasa-dash/"))
+                    home.url else saved.url
+                assertEquals(expected, web().url)
+                // Core still isn't up. A failed retry must preserve the same destination.
+                web().webViewClient.onPageStarted(web(), expected, null)
+                advance(30_000)
+                assertEquals(0, browser.childCount)
+                advance(20_000)
+                assertEquals(expected, web().url)
+                assertEquals(saved.url, store.read()?.dashboard?.url)
+            } finally {
+                controller.pause().stop().destroy()
+            }
+        }
+    }
+
     @Test fun coldOfflineRecoveryIsLocalAndSettingsStillRequireTheKioskPin() {
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         SettingsStore(app).save(Configuration(home, DisplayMode(kiosk = true)))

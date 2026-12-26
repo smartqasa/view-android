@@ -34,6 +34,10 @@ In **Home Assistant URL**, use **Use Home Assistant Cloud** for Home Assistant L
 
 Only use addresses for this same Home Assistant server. View keeps the registration, sign-in, dashboard path, PIN and startup choices. After changing an address or network, check **Remote administration** and **Apps**. Access tied to the old address, including local HTTP approval when the internal address changes, may need to be enabled again.
 
+## Returning to Portal after a restart
+
+If Portal was open and the saved dashboard path is `/`, View Kiosk and View Managed reopen Portal when they reconnect. Signed-in tablets also check for a temporary Overview page while Home Assistant loads Portal. When Portal is the intended dashboard, View returns to it once the panel is available. Choosing another page cancels that return. This leaves saved dashboard paths and account preferences unchanged.
+
 ## View settings
 
 Swipe left from the right edge to open **View settings**. On older Android devices, start halfway down the right edge. Drag right from the left-side Area handle to open the Area drawer in Portal. You can also choose **View settings** on the Home Assistant sidebar. An administrator can also use **Settings → Companion app**. If the site hides the sidebar, check **More → View settings** in Portal or press the Android **Back** button on tablets using button navigation. Use the native settings button while offline. Wake a sleeping display first.
