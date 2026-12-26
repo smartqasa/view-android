@@ -10,7 +10,7 @@ import com.smartqasa.view.kiosk.TabletBattery
 import org.json.JSONObject
 
 /** A one-way snapshot inside the current Portal document. No native JS object or commands. */
-internal class DashPower(
+internal class PortalPower(
     private val view: WebView,
     private val site: Dashboard,
     private val battery: () -> TabletBattery?,
@@ -31,7 +31,7 @@ internal class DashPower(
     fun changed() {
         val value = battery()
         val percent = value?.percent
-        if (!connected || percent == null || percent !in 0..100 || !onDash(site, view.url) || !permitted()) {
+        if (!connected || percent == null || percent !in 0..100 || !onPortal(site, view.url) || !permitted()) {
             clear()
             return
         }
@@ -55,10 +55,10 @@ internal class DashPower(
     }
 
     companion object {
-        fun onDash(site: Dashboard, url: String?): Boolean {
+        fun onPortal(site: Dashboard, url: String?): Boolean {
             val current = Dashboard.parse(url.orEmpty()) ?: return false
             return current.origin == site.origin &&
-                current.path.substringBefore('?').substringBefore('#').substringAfter('/').substringBefore('/') == "smartqasa-dash"
+                current.path.substringBefore('?').substringBefore('#').substringAfter('/').substringBefore('/') == "smartqasa-portal"
         }
 
         fun approved(home: Configuration, site: Dashboard, network: String?) =

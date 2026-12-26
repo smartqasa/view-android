@@ -49,7 +49,7 @@ import kotlin.test.assertTrue
 class DeviceBehaviorTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val prefs get() = SettingsStore(app)
-    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/dash"))
+    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/portal"))
     private val alias get() = ComponentName(app, app.packageName + ".Home")
     private val enabled get() = app.packageManager.getComponentEnabledSetting(alias) ==
         PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -217,7 +217,7 @@ class DeviceBehaviorTest {
     }
 
     @Test @Config(qualifiers = "night")
-    fun setupAndRecoveryUseDashColorsWhenTheDeviceChangesTheme() {
+    fun setupAndRecoveryUsePortalColorsWhenTheDeviceChangesTheme() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val setup = controller.get()
         checkPalette(setup, false)

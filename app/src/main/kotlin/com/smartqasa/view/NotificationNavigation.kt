@@ -17,7 +17,7 @@ internal object NotificationNavigation {
     private const val ENVELOPE = "notification_page"
     private val keyFormat = Regex("[a-f0-9]{32}:(?:body|[0-2])")
     private val dashboardSlug = Regex("[a-z0-9_]+(?:-[a-z0-9_]+)+")
-    private val panels = setOf("lovelace", "dashboard", "dash", "overview", "home",
+    private val panels = setOf("lovelace", "dashboard", "portal", "overview", "home",
         "map", "energy", "history", "logbook", "calendar", "todo")
 
     fun route(site: Dashboard, path: String): Dashboard? {

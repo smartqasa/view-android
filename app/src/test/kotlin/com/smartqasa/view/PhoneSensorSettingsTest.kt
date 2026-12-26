@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 class PhoneSensorSettingsTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val store get() = SettingsStore(app)
-    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/dash"))
+    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/portal"))
     private val selection = setOf("phone_wifi_enabled", "phone_screen_timeout", "phone_volume_alarm", "phone_power_save")
 
     @Test fun upgradingAndChangingRegistrationCannotOptIn() {
@@ -50,7 +50,7 @@ class PhoneSensorSettingsTest {
         assertTrue(chosen.copy(installId = "second").phoneSensors.isEmpty())
         assertTrue(chosen.copy(credential = null).phoneSensors.isEmpty())
         assertTrue(chosen.copy(display = DisplayMode(kiosk = true)).phoneSensors.isEmpty())
-        val other = checkNotNull(Dashboard.forSetup("https://other.example.org/dash"))
+        val other = checkNotNull(Dashboard.forSetup("https://other.example.org/portal"))
         assertTrue(chosen.copy(dashboard = other).phoneSensors.isEmpty())
         store.revoke("first")
         assertTrue(checkNotNull(store.read()).phoneSensors.isEmpty())

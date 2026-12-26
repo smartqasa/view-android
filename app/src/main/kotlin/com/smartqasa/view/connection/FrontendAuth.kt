@@ -6,12 +6,12 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.smartqasa.view.Configuration
 import com.smartqasa.view.assist.PortalSpeech
-import com.smartqasa.view.browser.DashPower
+import com.smartqasa.view.browser.PortalPower
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.browser.CameraTalk
 import com.smartqasa.view.core.Dashboard
-import com.smartqasa.view.kiosk.DashClock
-import com.smartqasa.view.kiosk.DashVolume
+import com.smartqasa.view.kiosk.PortalClock
+import com.smartqasa.view.kiosk.PortalVolume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -77,10 +77,10 @@ object FrontendAuth {
         data class Voice(val id: Int, val action: PortalSpeech.Command?) : Request {
             fun reply(ok: Boolean) = busReply(id, JSONObject().put("ok", ok), "voice_unavailable")
         }
-        data class Volume(val id: Int, val action: DashVolume?) : Request {
+        data class Volume(val id: Int, val action: PortalVolume?) : Request {
             fun reply(result: JSONObject?) = busReply(id, result, "volume_unavailable")
         }
-        data class Clock(val id: Int, val action: DashClock.Action?) : Request {
+        data class Clock(val id: Int, val action: PortalClock.Action?) : Request {
             fun reply(ok: Boolean) = busReply(id, true.takeIf { ok }, "clock_unavailable")
         }
 
@@ -100,13 +100,13 @@ object FrontendAuth {
                             put("smartqasaPortalVoicePlaybackStart", true)
                         }
                         if (com.smartqasa.view.Product.kiosk) {
-                            put("smartqasaDashMotion", true)
-                            put("smartqasaDashBrightness", routeApproved)
+                            put("smartqasaPortalMotion", true)
+                            put("smartqasaPortalBrightness", routeApproved)
                             if (routeApproved) {
                                 put("smartqasaViewCamera", true)
                                 put("smartqasaViewCameraTalk", true)
-                                put("smartqasaDashVolume", true)
-                                put("smartqasaDashClock", true)
+                                put("smartqasaPortalVolume", true)
+                                put("smartqasaPortalClock", true)
                             }
                         }
                     }
@@ -120,8 +120,8 @@ object FrontendAuth {
         return when (message.optString("type")) {
             "config/get" -> Request.Capabilities(id)
             PortalSpeech.TYPE -> Request.Voice(id, PortalSpeech.parse(message))
-            DashVolume.GET, DashVolume.SET -> Request.Volume(id, DashVolume.parse(message))
-            DashClock.PLAY, DashClock.STOP -> Request.Clock(id, DashClock.parse(message))
+            PortalVolume.GET, PortalVolume.SET -> Request.Volume(id, PortalVolume.parse(message))
+            PortalClock.PLAY, PortalClock.STOP -> Request.Clock(id, PortalClock.parse(message))
             "config_screen/show" -> Request.Settings.takeIf { message.length() == 2 }
             "assist/show" -> {
                 // Never accept prompts, direct submissions or permission to record from a page.
@@ -215,8 +215,8 @@ object FrontendAuth {
         showAssist: (String?) -> Unit, showSettings: () -> Unit, authenticated: () -> Unit,
         voice: (PortalSpeech.Command, (Boolean) -> Unit, (JSONObject) -> Unit) -> Unit,
         camera: (CameraTalk.Command, (JSONObject) -> Unit) -> Unit,
-        volume: (DashVolume, (JSONObject?) -> Unit) -> Unit,
-        clock: (DashClock.Action, (Boolean) -> Unit) -> Unit,
+        volume: (PortalVolume, (JSONObject?) -> Unit) -> Unit,
+        clock: (PortalClock.Action, (Boolean) -> Unit) -> Unit,
         dashboardLaunch: Boolean = true,
     ) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
@@ -249,7 +249,7 @@ object FrontendAuth {
                 }
                 is Request.Capabilities -> {
                     val network = routes.currentFor(config.network)
-                    return@addWebMessageListener respond(request.reply(DashPower.approved(config, site, network),
+                    return@addWebMessageListener respond(request.reply(PortalPower.approved(config, site, network),
                         config.permitsAppTap(site, network)))
                 }
                 is Request.Voice -> {
@@ -283,7 +283,7 @@ object FrontendAuth {
         else "null"
         WebViewCompat.addDocumentStartJavaScript(view, script(sidebar, mic, popup), allowed)
         if (dashboardLaunch && com.smartqasa.view.Product.kiosk && config.display.kiosk &&
-            (site.path == "/" || DashPower.onDash(site, site.url))) {
+            (site.path == "/" || PortalPower.onPortal(site, site.url))) {
             val recovery = view.resources.openRawResource(com.smartqasa.view.R.raw.portal_return)
                 .bufferedReader().use { it.readText() }
             WebViewCompat.addDocumentStartJavaScript(view, recovery, allowed)

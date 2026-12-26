@@ -49,7 +49,7 @@ import kotlin.test.assertTrue
 class RemoteBrightnessTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val store get() = SettingsStore(app)
-    private val site = checkNotNull(Dashboard.forSetup("http://192.168.1.8:8123/smartqasa-dash"))
+    private val site = checkNotNull(Dashboard.forSetup("http://192.168.1.8:8123/smartqasa-portal"))
     private fun home(id: String) = Configuration(site, DisplayMode(kiosk = true), "session",
         HomeNetwork.ETHERNET, installId = id, reports = true, remoteDisplay = true, localAccess = true)
 

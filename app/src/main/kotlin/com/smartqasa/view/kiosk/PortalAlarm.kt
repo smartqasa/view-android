@@ -8,7 +8,7 @@ import android.os.Looper
 import com.smartqasa.view.R
 
 /** One local chime, renewed by the visible Portal clock every five seconds. Main thread only. */
-internal class DashAlarm(context: Context) : DashClock {
+internal class PortalAlarm(context: Context) : PortalClock {
     private class Playback(val token: String, val kind: String, val player: MediaPlayer)
 
     private val resources = context.applicationContext.resources
@@ -19,8 +19,8 @@ internal class DashAlarm(context: Context) : DashClock {
     override fun play(token: String, kind: String, volume: Int): Boolean {
         if (token.isBlank() || volume !in 0..100) return false
         val sound = when (kind) {
-            "timer" -> R.raw.dash_timer_expire
-            "alarm" -> R.raw.dash_alarm_expire
+            "timer" -> R.raw.portal_timer_expire
+            "alarm" -> R.raw.portal_alarm_expire
             else -> return false
         }
         val current = active?.takeIf { it.token == token && it.kind == kind }

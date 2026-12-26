@@ -36,7 +36,7 @@ import kotlin.test.assertTrue
 class PrivacyTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val store get() = SettingsStore(app)
-    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/dash"))
+    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/portal"))
     private fun launch() = Robolectric.buildActivity(MainActivity::class.java).setup().get()
     private fun MainActivity.tap(id: Int) { findViewById<View>(id).performClick() }
     private fun dialog() = ShadowDialog.getLatestDialog() as AlertDialog
@@ -167,7 +167,7 @@ class PrivacyTest {
     @Test fun wifiNameIsReadOnlyForSetupOrAnActiveWifiRuleAndNeverByBackgroundAlerts() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val wifi = HomeNetwork.wifi("Fixture")
-        val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash"))
+        val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/portal"))
         val saved = Configuration(local, DisplayMode(), network = wifi, remote = "https://example.ui.nabu.casa")
         var reads = 0
         val routes = HomeRoutes(app, controller.get().lifecycle) { includeWifi ->

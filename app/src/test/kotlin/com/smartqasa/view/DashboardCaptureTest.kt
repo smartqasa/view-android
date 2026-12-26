@@ -43,7 +43,7 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [31, 37])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DashboardCaptureTest {
-    private val site = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-dash/room"))
+    private val site = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-portal/room"))
     private val saved = Configuration(site, DisplayMode(kiosk = true), "session",
         installId = "tablet", reports = true, capture = true)
 
@@ -58,7 +58,7 @@ class DashboardCaptureTest {
         override fun getProgress() = 100
         override fun onCheckIsTextEditor() = editing
         override fun evaluateJavascript(script: String, callback: ValueCallback<String>?) {
-            assertTrue(script.contains("smartqasa-dash"))
+            assertTrue(script.contains("smartqasa-portal"))
             callback?.onReceiveValue(ready().toString())
         }
         override fun onDraw(canvas: Canvas) {
@@ -163,7 +163,7 @@ class DashboardCaptureTest {
         page.editing = true
         assertNull(capture.visible())
         page.editing = false
-        page.address = "https://other.example.org/smartqasa-dash"
+        page.address = "https://other.example.org/smartqasa-portal"
         assertNull(capture.visible())
         page.address = site.url
         host.onUserInteraction()

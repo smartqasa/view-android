@@ -11,20 +11,20 @@ SOURCE = Path(__file__).resolve().parents[2] / "main/kotlin/com/smartqasa/view/m
 FIXTURE = """() => {
   delete document.visibilityState;
   document.body.innerHTML = '<home-assistant></home-assistant>';
-  history.replaceState({}, '', '/smartqasa-dash');
+  history.replaceState({}, '', '/smartqasa-portal');
   const host = document.querySelector('home-assistant');
-  const panel = document.createElement('smartqasa-dash');
+  const panel = document.createElement('smartqasa-portal');
   host.attachShadow({mode:'open'}).append(panel);
   const body = panel.attachShadow({mode:'open'});
   body.innerHTML = '<h1>Kitchen</h1>';
   panel.style.display = 'block';
-  panel.panel = {url_path: 'smartqasa-dash'};
+  panel.panel = {url_path: 'smartqasa-portal'};
   const config = {smartqasaView:true, smartqasaViewKiosk:true};
   host.hass = {connected:true, user:{id:'tablet'}, connection:{connected:true},
                auth:{external:{config}}};
   panel.hass = {...host.hass};
   const state = {version:1, connected:true, supported:true, active:false};
-  window.smartqasaDashSaverV1 = {status: () => state};
+  window.smartqasaPortalSaverV1 = {status: () => state};
   window.fixture = {host, panel, body, state, config};
 }"""
 
@@ -34,7 +34,7 @@ def check(page):
     source = SOURCE.read_text(encoding="utf-8")
     script = re.search(r'const val CHECK = """(.*?)"""', source, re.S).group(1)
     page.route("**/*", lambda route: route.fulfill(content_type="text/html", body="<!doctype html><body>"))
-    page.goto("https://home.example.test/smartqasa-dash")
+    page.goto("https://home.example.test/smartqasa-portal")
 
     def probe(change="", expected=False, label=""):
         page.evaluate(FIXTURE)
@@ -44,10 +44,10 @@ def check(page):
 
     probe(expected=True, label="Pro")
     probe("state.supported = false", True, "Community")
-    probe("history.replaceState({}, '', '/smartqasa-dash/kitchen?test=1#lights')", True)
+    probe("history.replaceState({}, '', '/smartqasa-portal/kitchen?test=1#lights')", True)
     for change in (
-        "history.replaceState({}, '', '/smartqasa-dash-extra')",
-        "history.replaceState({}, '', '/another/smartqasa-dash')",
+        "history.replaceState({}, '', '/smartqasa-portal-extra')",
+        "history.replaceState({}, '', '/another/smartqasa-portal')",
         "Object.defineProperty(document, 'visibilityState', {value:'hidden', configurable:true})",
         "host.hass.user = null",
         "host.hass.connected = false",
@@ -58,8 +58,8 @@ def check(page):
         "state.connected = false",
         "state.active = true",
         "delete state.active",
-        "delete window.smartqasaDashSaverV1",
-        "window.smartqasaDashSaverV1.status = () => { throw Error('offline') }",
+        "delete window.smartqasaPortalSaverV1",
+        "window.smartqasaPortalSaverV1.status = () => { throw Error('offline') }",
         "panel.style.visibility = 'hidden'",
         "panel.remove()",
         "panel.panel.url_path = 'other'",
@@ -78,9 +78,9 @@ def check(page):
     stock = "host.shadowRoot.innerHTML = '<hui-root>Home</hui-root>'; delete host.hass.auth;"
     probe(stock + "history.replaceState({}, '', '/lovelace/home')", True)
     probe(stock + "history.replaceState({}, '', '/profile/security')")
-    page.evaluate("document.body.innerHTML = '<iframe src=/smartqasa-dash></iframe>'")
+    page.evaluate("document.body.innerHTML = '<iframe src=/smartqasa-portal></iframe>'")
     child = page.frames[-1]
-    child.wait_for_url("https://home.example.test/smartqasa-dash")
+    child.wait_for_url("https://home.example.test/smartqasa-portal")
     child.evaluate(FIXTURE)
     assert child.evaluate(script) is False
 

@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [37])
 class PassivePhoneReadingsTest {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val home = Configuration(checkNotNull(Dashboard.forSetup("http://192.168.1.22:8123/dash")),
+    private val home = Configuration(checkNotNull(Dashboard.forSetup("http://192.168.1.22:8123/portal")),
         DisplayMode(), "sealed", HomeNetwork.wifi("Home"), "https://example.ui.nabu.casa", "fixture",
         reports = true, localAccess = true)
 

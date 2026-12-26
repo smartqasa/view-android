@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
 class AndroidSettingsAccessTest {
-    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-dash"))
+    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-portal"))
 
     @Test fun checkAtDisplayAndTapAndIgnoreResponsesAfterLeavingSettings() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()

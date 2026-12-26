@@ -105,13 +105,13 @@ android {
     productFlavors {
         create("managed") {
             dimension = "product"
-            versionCode = 51
-            versionName = "0.1.3-beta.1"
+            versionCode = 53
+            versionName = "0.1.3-beta.3"
         }
         create("personal") {
             dimension = "product"
-            versionCode = 40
-            versionName = "0.1.0-internal.22"
+            versionCode = 41
+            versionName = "0.1.0-internal.23"
         }
         create("kiosk") {
             dimension = "product"

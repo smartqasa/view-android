@@ -30,8 +30,8 @@ import org.robolectric.annotation.Config
 class LinkLookupTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val store get() = SettingsStore(app)
-    private val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash?room=1#main"))
-    private val external = checkNotNull(Dashboard.forSetup("https://home.example.org/dash"))
+    private val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/portal?room=1#main"))
+    private val external = checkNotNull(Dashboard.forSetup("https://home.example.org/portal"))
     private val cloud = "https://fixture.ui.nabu.casa"
     private val wifi = checkNotNull(HomeNetwork.wifi("Home"))
     private var current: String? = wifi

@@ -4,7 +4,7 @@
 
 SmartQasa’s three Android apps open SmartQasa Portal or another Home Assistant dashboard on a phone or tablet. This is a developer preview built in Kotlin. Home Assistant handles sign-in and decides which dashboards and administration pages you can use.
 
-Portal keeps the dashboard path `/smartqasa-dash`. Your saved links and **Dashboard path** setting continue to work.
+Set **Server settings → Dashboard path** to `/smartqasa-portal` and update any saved Portal links. Update View and Suite together when changing the panel address.
 
 ## Connect a home
 

@@ -4,7 +4,7 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Looper
 import com.smartqasa.view.assist.Speech
-import com.smartqasa.view.kiosk.DashAlarm
+import com.smartqasa.view.kiosk.PortalAlarm
 import java.util.concurrent.TimeUnit
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,7 +25,7 @@ class PortalReplyVolumeTest {
     private val context = RuntimeEnvironment.getApplication()
     private val reply = Speech()
     private val assist = Speech()
-    private val timer = DashAlarm(context)
+    private val timer = PortalAlarm(context)
     private val players = mutableListOf<MediaPlayer>()
     private val bytes = byteArrayOf(1, 2)
     private fun ready() = shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)

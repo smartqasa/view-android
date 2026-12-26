@@ -30,6 +30,7 @@ class DashboardClient(
     private val openApp: ((String) -> Unit)? = null,
     private val routeChanged: (String) -> Unit = {},
     private val permitted: () -> Boolean = { true },
+    private val missingDashboard: ((Dashboard) -> Unit)? = null,
 ) : WebViewClient() {
 
     @SuppressLint("SetJavaScriptEnabled") // HA requires JavaScript. Auth messages use a separate scoped listener.
@@ -116,7 +117,17 @@ class DashboardClient(
     }
 
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, error: WebResourceResponse) {
-        if (request.isForMainFrame) problem(Problem.http(error.statusCode))
+        if (!request.isForMainFrame) return
+        val reason = Problem.http(error.statusCode)
+        val page = Dashboard.parse(request.url.toString())
+        val url = page?.url?.substringBefore('#')
+        // Only the requested document can offer recovery, never an auth page or another navigation.
+        if (reason == Problem.ADDRESS && missingDashboard != null && kiosk && request.method == "GET" &&
+            !request.isRedirect && permitted() && page?.origin == home.origin &&
+            !page.path.startsWith("/auth", ignoreCase = true) &&
+            (url == home.url.substringBefore('#') || url == home.forFrontend().substringBefore('#'))) {
+            missingDashboard.invoke(home)
+        } else problem(reason)
     }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

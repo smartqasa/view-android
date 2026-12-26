@@ -2,7 +2,7 @@
 // This runs at document start on the configured tablet origin, before HA routes.
 (() => {
   if (window !== window.top) return;
-  const portal = "smartqasa-dash";
+  const portal = "smartqasa-portal";
   const onPortal = () => location.pathname.split("/")[1] === portal;
   const fallback = () => /^\/(?:home(?:\/overview)?|lovelace(?:\/(?:0|default_view))?)?\/?$/.test(location.pathname);
   const portalPath = () => location.pathname + location.search + location.hash;
@@ -29,7 +29,7 @@
       if (onPortal()) {
         // HA fires "connected" before refreshing its panel map. The old
         // Portal node can still be present until the router settles.
-        if (window.smartqasaDashSaverV1?.status?.()?.connected) {
+        if (window.smartqasaPortalSaverV1?.status?.()?.connected) {
           pending.visibleSince ??= performance.now();
           if (performance.now() - pending.visibleSince >= 3000) return cancel();
         }

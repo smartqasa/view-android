@@ -54,7 +54,7 @@ import kotlin.test.assertTrue
 class SettingsAccessTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val store get() = SettingsStore(app)
-    private val site = checkNotNull(Dashboard.forSetup("https://example.org/dash"))
+    private val site = checkNotNull(Dashboard.forSetup("https://example.org/portal"))
     private fun screen(kiosk: Boolean, owner: Boolean = false): MainActivity {
         if (android.os.Build.VERSION.SDK_INT < 33)
             shadowOf(app).grantPermissions(app.packageName + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
@@ -355,12 +355,12 @@ class SettingsAccessTest {
     }
 
     @Test @Config(sdk = [31, 37])
-    fun dashAreaHandleKeepsLeftEdgeDragWithoutViewInterception() {
+    fun portalAreaHandleKeepsLeftEdgeDragWithoutViewInterception() {
         val host = screen(Product.kiosk)
         val root = host.findViewById<SettingsSwipeLayout>(R.id.dashboardRoot)
         root.layout(0, 0, 822, 1830)
         assertFalse(root.systemGestureExclusionRects.any { it.contains(1, 915) })
-        root.dash = true
+        root.portal = true
         assertTrue(root.systemGestureExclusionRects.any { it.contains(1, 915) })
         assertTrue(root.systemGestureExclusionRects.any { it.contains(818, 915) })
         assertFalse(root.systemGestureExclusionRects.any { it.contains(1, 80) })
@@ -384,7 +384,7 @@ class SettingsAccessTest {
         host.swipe(dy = 490f)
         assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), events)
         assertNull(ShadowDialog.getLatestDialog())
-        root.dash = false
+        root.portal = false
         assertFalse(root.systemGestureExclusionRects.any { it.contains(1, 915) })
         events.clear()
         host.swipe()
@@ -645,9 +645,9 @@ class SettingsAccessTest {
         path.setText("https://another.example.org/")
         apply.performClick()
         assertEquals(site.url, store.read()?.dashboard?.url)
-        path.setText("/smartqasa-dash")
+        path.setText("/smartqasa-portal")
         apply.performClick()
-        assertEquals("/smartqasa-dash", store.read()?.dashboard?.path)
+        assertEquals("/smartqasa-portal", store.read()?.dashboard?.path)
         assertEquals("fixture", store.read()?.installId)
         assertTrue(store.read()!!.display.kiosk)
         page.findViewById<View>(R.id.dashboardPath)!!.performClick()
@@ -655,7 +655,7 @@ class SettingsAccessTest {
         stale.findViewById<EditText>(R.id.path)!!.setText("/other")
         page.dismiss()
         stale.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-        assertEquals("/smartqasa-dash", store.read()?.dashboard?.path)
+        assertEquals("/smartqasa-portal", store.read()?.dashboard?.path)
     }
 
     @Test fun brightnessStartsAtAndroidAndPreviewsWithoutCommittingUntilApply() {

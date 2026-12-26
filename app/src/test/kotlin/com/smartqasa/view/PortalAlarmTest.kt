@@ -4,7 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Looper
-import com.smartqasa.view.kiosk.DashAlarm
+import com.smartqasa.view.kiosk.PortalAlarm
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -21,9 +21,9 @@ import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
-class DashAlarmTest {
+class PortalAlarmTest {
     private val context = RuntimeEnvironment.getApplication()
-    private val alarm = DashAlarm(context)
+    private val alarm = PortalAlarm(context)
     private val players = mutableListOf<MediaPlayer>()
 
     @BeforeTest fun setup() {

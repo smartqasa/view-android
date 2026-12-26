@@ -30,7 +30,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.smartqasa.view.browser.readAndroidSettingsAccess
 import com.smartqasa.view.browser.DashboardClient
 import com.smartqasa.view.browser.DashboardSurface
-import com.smartqasa.view.browser.DashPower
+import com.smartqasa.view.browser.PortalPower
 import com.smartqasa.view.browser.OfflinePanel
 import com.smartqasa.view.browser.Problem
 import com.smartqasa.view.browser.BrowserRecovery
@@ -52,6 +52,7 @@ import com.smartqasa.view.mobile.AlertService
 import com.smartqasa.view.mobile.Command
 import com.smartqasa.view.mobile.Outcome
 import com.smartqasa.view.mobile.Request
+import com.smartqasa.view.mobile.RestartRecovery
 import com.smartqasa.view.mobile.ViewClient
 import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.connection.HomeRoutes
@@ -59,7 +60,7 @@ import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.databinding.ActivityMainBinding
 import com.smartqasa.view.discovery.canReachLocalHomes
 import com.smartqasa.view.kiosk.HomeApp
-import com.smartqasa.view.kiosk.DashAlarm
+import com.smartqasa.view.kiosk.PortalAlarm
 import com.smartqasa.view.kiosk.KioskController
 import com.smartqasa.view.kiosk.KioskScreen
 import com.smartqasa.view.kiosk.Controls
@@ -84,6 +85,7 @@ class MainActivity : AppCompatActivity() {
     // Only carry the Portal destination through this home's automatic retries.
     // Never save a WebView URL (which may contain credentials or transient state).
     private var retryPortal = false
+    private var missingDashboard: RestartRecovery? = null
     private var notificationPage: NotificationNavigation.Tap? = null
     private var cornerTaps = 0
     private var lastTap = 0L
@@ -440,7 +442,7 @@ class MainActivity : AppCompatActivity() {
         if (showingOffline) offlinePanel?.connecting(true) else ui.problem.isVisible = false
         val route = routes.resolve(saved)
         val home = if (retryPortal && route?.path == "/" && inKiosk && Product.kiosk)
-            route.withPath("/smartqasa-dash") else route
+            route.withPath("/smartqasa-portal") else route
         attemptedOrigin = home?.origin
         if (home == null) {
             if (saved.needsSecurityChoice && !canReachLocalHomes()) return showProblem(Problem.PERMISSION)
@@ -464,7 +466,7 @@ class MainActivity : AppCompatActivity() {
             home, inKiosk, ::offline,
             loading = { started ->
                 if (web === view) {
-                    ui.root.dash = !started && DashPower.onDash(home, view.url)
+                    ui.root.portal = !started && PortalPower.onPortal(home, view.url)
                     loading(started)
                     if (!started) {
                         observeDashboard(view, saved, home)
@@ -474,11 +476,18 @@ class MainActivity : AppCompatActivity() {
             },
             routeChanged = { url ->
                 if (web === view) {
-                    ui.root.dash = DashPower.onDash(home, url)
+                    ui.root.portal = PortalPower.onPortal(home, url)
                     portalVoice.routeChanged(url)
-                    if (!ui.root.dash) cameraTalk.close()
+                    if (!ui.root.portal) cameraTalk.close()
                     surface?.routeChanged(url)
-                    if (!ui.root.dash) screen.dashBrightness(null, false)
+                    if (!ui.root.portal) screen.portalBrightness(null, false)
+                }
+            },
+            missingDashboard = { failed ->
+                if (web === view && selected == failed) {
+                    showProblem(Problem.ADDRESS)
+                    missingDashboard = RestartRecovery(saved, failed.origin)
+                    startClient()
                 }
             },
             problem = { reason ->
@@ -593,7 +602,7 @@ class MainActivity : AppCompatActivity() {
                 !setup.active && !showingOffline && inKiosk && live.credential == saved.credential &&
                 live.dashboard.origin == saved.dashboard.origin &&
                 lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                DashPower.approved(live, home, routes.currentFor(live.network)) &&
+                PortalPower.approved(live, home, routes.currentFor(live.network)) &&
                 (!home.local || canReachLocalHomes())
         }
         fun inForeground() = !screen.covered && !device.showing && !protection.pin.showing &&
@@ -615,7 +624,7 @@ class MainActivity : AppCompatActivity() {
             monitor = screen::monitor,
             cameraDisplayed = cameraTalk::displayed,
             cameraChime = { cameraChime.play() },
-            clockPlayer = if (Product.kiosk && inKiosk && !saved.credential.isNullOrEmpty()) DashAlarm(this) else null,
+            clockPlayer = if (Product.kiosk && inKiosk && !saved.credential.isNullOrEmpty()) PortalAlarm(this) else null,
             audioAllowed = {
                 trustedPanel() && inForeground() && !isFinishing && !isDestroyed && !isChangingConfigurations &&
                     !getSystemService(KeyguardManager::class.java).isDeviceLocked
@@ -623,11 +632,11 @@ class MainActivity : AppCompatActivity() {
             brightness = { request, active ->
                 // The handshake advertises support. Recheck the actual foreground
                 // document and network before every change, independently of HA grants.
-                if (request == null || !trustedPanel() || !DashPower.onDash(home, view.url)) {
-                    screen.dashBrightness(null, false)
+                if (request == null || !trustedPanel() || !PortalPower.onPortal(home, view.url)) {
+                    screen.portalBrightness(null, false)
                 } else if (inForeground() && !isFinishing && !isDestroyed && !isChangingConfigurations &&
                     !getSystemService(KeyguardManager::class.java).isDeviceLocked) {
-                    screen.dashBrightness(request, active)
+                    screen.portalBrightness(request, active)
                 }
             },
             overlayChanged = {
@@ -646,7 +655,7 @@ class MainActivity : AppCompatActivity() {
             failed = { if (web === view) showProblem(Problem.SERVER) },
             availabilityChanged = { ui.root.post(power::refresh) },
             power = if (Product.kiosk && inKiosk && !saved.credential.isNullOrEmpty()) {
-                DashPower(view, home, { power.reading }, ::trustedPanel)
+                PortalPower(view, home, { power.reading }, ::trustedPanel)
             } else null,
         )
         surface = page
@@ -670,6 +679,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun startClient() {
         val saved = config ?: return
+        val missing = missingDashboard
+        if (missing != null) {
+            client.stop()
+            if (issue != Problem.ADDRESS || setup.active ||
+                !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+            if (missing.allowed(saved, missing.origin, routes.currentFor(saved.network), ManagedDevice(this).isOwner()))
+                Delivery.attach(client, missing)
+            return
+        }
         val site = selected ?: return
         if (web != null && !setup.active) client.start(Session(routes, saved, site))
     }
@@ -696,7 +714,7 @@ class MainActivity : AppCompatActivity() {
             previous.reports != updated.reports || previous.remoteAudio != updated.remoteAudio ||
             previous.remoteDisplay != updated.remoteDisplay || previous.manageApps != updated.manageApps ||
             previous.remoteUpdates != updated.remoteUpdates || previous.remoteReboot != updated.remoteReboot) {
-            if (web != null) startClient() else AlertService.sync(this, updated)
+            if (web != null || missingDashboard != null) startClient() else AlertService.sync(this, updated)
         } else if (updated.reports && previous.phoneSensors != updated.phoneSensors) {
             // Rebind event listeners and send the new selection before any background sample.
             com.smartqasa.view.mobile.Delivery.messagesChanged()
@@ -725,15 +743,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun maintenance(request: Request, source: Dashboard): Outcome {
-        val current = web ?: return Outcome.BUSY
         val saved = config ?: return Outcome.DENIED
         val network = routes.currentFor(saved.network)
+        val missing = missingDashboard
+        if (missing != null) {
+            val lock = getSystemService(KeyguardManager::class.java)
+            if (request.command != Command.RESTART || web != null || issue != Problem.ADDRESS ||
+                !missing.allowed(saved, source.origin, network, ManagedDevice(this).isOwner()) ||
+                device.showing || screen.covered || !ui.problem.isShown || lock.isDeviceLocked || lock.isKeyguardLocked ||
+                !getSystemService(PowerManager::class.java).isInteractive || isInMultiWindowMode ||
+                isInPictureInPictureMode || isChangingConfigurations || isFinishing || isDestroyed) return Outcome.DENIED
+        } else if (web == null) return Outcome.BUSY
         if (!inKiosk || !saved.controlsEnabled || !request.allowed(saved) ||
             !saved.allowsDelivery(network, source) ||
             source.local && !canReachLocalHomes() ||
             setup.active || showingOffline || protection.pin.showing ||
             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !maintenanceFocused(request.command) ||
-            saved.route(network)?.origin != selected?.origin) return Outcome.DENIED
+            saved.route(network)?.origin != (selected?.origin ?: missing?.origin)) return Outcome.DENIED
         val result = when (request.command) {
             Command.RESTART -> {
                 val lock = protection.lock
@@ -747,8 +773,9 @@ class MainActivity : AppCompatActivity() {
                 Outcome.REQUESTED
             }
             Command.CLEAR_CACHE -> {
-                current.clearCache(true)
-                current.reload()
+                val page = web ?: return Outcome.BUSY
+                page.clearCache(true)
+                page.reload()
                 Outcome.CLEARED
             }
             Command.REBOOT -> ManagedDevice(this).requestReboot()
@@ -849,7 +876,7 @@ class MainActivity : AppCompatActivity() {
         pendingAssist = null
         retryPortal = Product.kiosk && inKiosk && config?.dashboard?.path == "/" &&
             (problem == Problem.SERVER || problem == Problem.OFFLINE || problem == Problem.WEBVIEW) &&
-            (retryPortal || selected?.let { DashPower.onDash(it, web?.url) } == true)
+            (retryPortal || selected?.let { PortalPower.onPortal(it, web?.url) } == true)
         disposeBrowser()
         issue = problem
         val choose = problem == Problem.NETWORK && config?.needsSecurityChoice == true
@@ -1078,7 +1105,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun disposeBrowser() {
-        ui.root.dash = false
+        missingDashboard = null
+        ui.root.portal = false
         ui.root.removeCallbacks(delayedOffline)
         capture.invalidate()
         forgetSurface()

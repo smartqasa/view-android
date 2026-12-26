@@ -38,20 +38,20 @@ internal class KioskScreen(
     private val motion = MotionWake(activity)
     private val parent get() = activity.findViewById<ViewGroup>(android.R.id.content)
     private var display = DisplayMode()
-    private var dash: DashBrightness? = null
-    private var manualFor: DashBrightness? = null
+    private var portal: PortalBrightness? = null
+    private var manualFor: PortalBrightness? = null
     private var saverLevel: Int? = null
     // HA and the local slider describe the dashboard even under a saver or blank cover.
     val dashboardBrightness: Int
-        get() = dash?.takeUnless { it.sameTarget(manualFor) }?.level ?: display.brightness
+        get() = portal?.takeUnless { it.sameTarget(manualFor) }?.level ?: display.brightness
     private val effectiveDisplay get() = display.copy(brightness = saverLevel ?: dashboardBrightness)
 
-    fun dashBrightness(next: DashBrightness?, active: Boolean) {
+    fun portalBrightness(next: PortalBrightness?, active: Boolean) {
         val saver = if (active) next?.saver else null
-        if (dash == next && saverLevel == saver) return
+        if (portal == next && saverLevel == saver) return
         val previous = dashboardBrightness
         if (next?.level != null && !next.sameTarget(manualFor)) manualFor = null
-        dash = next
+        portal = next
         saverLevel = saver
         if (!covered) controller.brightness(effectiveDisplay)
         if (previous != dashboardBrightness) brightnessChanged()
@@ -60,14 +60,14 @@ internal class KioskScreen(
     /** An explicit manual choice wins even if it repeats the stored pre-Portal value. */
     fun manualBrightness() {
         val previous = dashboardBrightness
-        manualFor = dash
+        manualFor = portal
         if (!covered) controller.brightness(effectiveDisplay)
         if (previous != dashboardBrightness) brightnessChanged()
     }
 
     fun forgetBrightness() {
         manualFor = null
-        dashBrightness(null, false)
+        portalBrightness(null, false)
     }
 
     private var cover: FrameLayout? = null
@@ -105,7 +105,7 @@ internal class KioskScreen(
     }
 
     fun resume() { resumed = true }
-    fun pause() { resumed = false; dashBrightness(null, false); dismiss() }
+    fun pause() { resumed = false; portalBrightness(null, false); dismiss() }
     fun close() { pause(); motion.release() }
 
     fun monitor(sensitivity: Motion.Sensitivity?, signal: () -> Unit) {

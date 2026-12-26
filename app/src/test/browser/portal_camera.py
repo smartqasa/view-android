@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 MAIN = Path(__file__).resolve().parents[2] / "main"
 FIXTURE = """() => {
   const host = document.querySelector('home-assistant');
-  const panel = document.createElement('smartqasa-dash');
+  const panel = document.createElement('smartqasa-portal');
   host.attachShadow({mode:'open'}).append(panel);
   const body = panel.attachShadow({mode:'open'});
   body.innerHTML = '<button>Talk</button>';
@@ -19,9 +19,9 @@ FIXTURE = """() => {
     smartqasaViewCamera:true, smartqasaViewCameraTalk:true};
   host.hass = {connected:true,user:{id:'tablet'},connection:{connected:true},auth:{external:{config}}};
   panel.hass = {...host.hass};
-  panel.panel = {url_path:'smartqasa-dash'};
+  panel.panel = {url_path:'smartqasa-portal'};
   const state = {version:1, connected:true, supported:true, active:false};
-  window.smartqasaDashSaverV1 = {status: () => state};
+  window.smartqasaPortalSaverV1 = {status: () => state};
   window.events = [];
   window.details = {request_id:'a'.repeat(32),camera:'camera.front_doorbell',duration:30,
     wake:true, fullscreen:false, lock:'lock.front_door_lock'};
@@ -63,8 +63,8 @@ def check(page, url):
         "config.smartqasaViewCamera = false", "config.smartqasaView = false", "host.hass.user = null",
         "host.hass.connection.connected = false", "host.hass.connected = false", "panel.remove()",
         "panel.hass.connection = {}", "panel.hass.user = {id:'other'}", "panel.style.display='none'",
-        "history.pushState({},'', '/smartqasa-dash-foreign')", "panel.panel.url_path = 'other'",
-        "window.smartqasaDashSaverV1.status = () => {throw Error('offline')}",
+        "history.pushState({},'', '/smartqasa-portal-foreign')", "panel.panel.url_path = 'other'",
+        "window.smartqasaPortalSaverV1.status = () => {throw Error('offline')}",
         "Object.defineProperty(document, 'visibilityState', {value:'hidden'})",
     ):
         load()
@@ -151,7 +151,7 @@ def check(page, url):
     page.get_by_text("Listen").tap()
     assert page.evaluate("messages.length") == count
     load()
-    page.evaluate("document.body.innerHTML = '<iframe src=/smartqasa-dash></iframe>'")
+    page.evaluate("document.body.innerHTML = '<iframe src=/smartqasa-portal></iframe>'")
     page.frames[-1].wait_for_load_state()
     assert page.frames[-1].evaluate("typeof window.smartqasaViewCameraTalkV1") == "undefined"
 
@@ -161,7 +161,7 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(executable_path=os.getenv("CHROME"))
         try:
             for origin in ("https://fixture.invalid", "http://192.168.1.7:8123"):
-                check(browser.new_page(has_touch=True), origin + "/smartqasa-dash/kitchen")
+                check(browser.new_page(has_touch=True), origin + "/smartqasa-portal/kitchen")
                 print("Portal camera, gesture and WebRTC checks passed", origin)
         finally:
             browser.close()

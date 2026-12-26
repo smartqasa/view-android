@@ -14,8 +14,8 @@ import com.smartqasa.view.connection.Session
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.kiosk.KioskScreen
-import com.smartqasa.view.kiosk.DashVolume
-import com.smartqasa.view.kiosk.DashClock
+import com.smartqasa.view.kiosk.PortalVolume
+import com.smartqasa.view.kiosk.PortalClock
 import com.smartqasa.view.kiosk.Levels
 import com.smartqasa.view.kiosk.Sound
 import com.smartqasa.view.mobile.Delivery
@@ -43,7 +43,7 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31, 37])
 class RemoteDashboardTest {
-    private val site = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-dash/kitchen"))
+    private val site = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-portal/kitchen"))
     private val home = Configuration(site, DisplayMode(kiosk = true), "fixture",
         installId = "tablet", remoteDisplay = true, reports = true)
 
@@ -124,12 +124,12 @@ class RemoteDashboardTest {
         runBlocking { client.handle(packet, home, session, negotiated = true) }
     }
 
-    private class Player : DashClock {
-        var active: DashClock.Play? = null
+    private class Player : PortalClock {
+        var active: PortalClock.Play? = null
         var plays = 0
         override fun play(token: String, kind: String, volume: Int): Boolean {
             plays++
-            active = DashClock.Play(token, kind, volume)
+            active = PortalClock.Play(token, kind, volume)
             return true
         }
         override fun stop(token: String?) {
@@ -143,7 +143,7 @@ class RemoteDashboardTest {
             ReflectionHelpers.setField(observer, "clockPlayer", player)
             ReflectionHelpers.setField(this, "config", home.copy(remoteDisplay = false, remoteAudio = false,
                 reports = false, installId = null))
-            val timer = DashClock.Play("one", "timer", 45)
+            val timer = PortalClock.Play("one", "timer", 45)
             observer.clock(timer) { assertEquals(Product.kiosk, it) }
             if (!Product.kiosk) {
                 assertEquals(0, player.plays)
@@ -153,7 +153,7 @@ class RemoteDashboardTest {
             assertEquals(timer, player.active)
             observer.clock(timer.copy(volume = 71)) { assertTrue(it) }
             assertEquals(71, player.active?.volume)
-            observer.clock(DashClock.Stop("other")) { assertFalse(it) }
+            observer.clock(PortalClock.Stop("other")) { assertFalse(it) }
             assertEquals(71, player.active?.volume)
             observer.routeChanged(site.origin + "/profile")
             assertNull(player.active)
@@ -172,12 +172,12 @@ class RemoteDashboardTest {
     @Test fun matchingStopOrNewPlayInvalidatesAnOlderClockProof() = dashboard { view, observer ->
         val player = Player()
         ReflectionHelpers.setField(observer, "clockPlayer", player)
-        val first = DashClock.Play("one", "timer", 55)
-        val next = DashClock.Play("two", "alarm", 92)
+        val first = PortalClock.Play("one", "timer", 55)
+        val next = PortalClock.Play("two", "alarm", 92)
         val replies = mutableListOf<Boolean>()
         view.clockProof = null
         observer.clock(first) { replies += it }
-        observer.clock(DashClock.Stop("one")) { replies += it }
+        observer.clock(PortalClock.Stop("one")) { replies += it }
         view.clockCallbacks.removeFirst().onReceiveValue("true")
         assertEquals(listOf(true, false), replies)
         assertEquals(0, player.plays)
@@ -187,14 +187,14 @@ class RemoteDashboardTest {
         view.clockCallbacks.removeFirst().onReceiveValue("true")
         assertEquals(next, player.active)
         assertEquals(1, player.plays)
-        observer.clock(DashClock.Stop("two")) { assertTrue(it) }
+        observer.clock(PortalClock.Stop("two")) { assertTrue(it) }
         assertNull(player.active)
         view.clockProof = "false"
         observer.clock(next) { assertFalse(it) }
         assertNull(player.active)
     }
 
-    private fun DashboardSurface.volume(action: DashVolume, levels: Levels): JSONObject? {
+    private fun DashboardSurface.volume(action: PortalVolume, levels: Levels): JSONObject? {
         var called = false
         var result: JSONObject? = null
         volume(action, levels) { called = true; result = it }
@@ -207,11 +207,11 @@ class RemoteDashboardTest {
             val levels = Levels(this)
             ReflectionHelpers.setField(this, "config", home.copy(remoteDisplay = false, remoteAudio = false,
                 reports = false, installId = null))
-            assertNull(observer.volume(DashVolume.Read, levels)) // Saver active.
+            assertNull(observer.volume(PortalVolume.Read, levels)) // Saver active.
             view.answer = "+ready"
             observer.refresh()
-            val read = observer.volume(DashVolume.Read, levels)
-            val media = DashVolume.SetLevel(Sound.MEDIA, 42)
+            val read = observer.volume(PortalVolume.Read, levels)
+            val media = PortalVolume.SetLevel(Sound.MEDIA, 42)
             if (!Product.kiosk) {
                 assertNull(read)
                 assertNull(observer.volume(media, levels))
@@ -228,28 +228,28 @@ class RemoteDashboardTest {
             assertEquals(actual.maximum, result.getInt("maximum"))
             assertEquals(false, result.getBoolean("restricted"))
             for (mute in listOf(true, false)) {
-                val changed = checkNotNull(observer.volume(DashVolume.SetMute(Sound.MEDIA, mute), levels))
+                val changed = checkNotNull(observer.volume(PortalVolume.SetMute(Sound.MEDIA, mute), levels))
                 assertEquals(mute, changed.getJSONArray("channels").getJSONObject(0).getBoolean("muted"))
                 assertEquals(mute, levels.muted(Sound.MEDIA))
             }
             getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_MUSIC, 2, 0)
-            val after = checkNotNull(observer.volume(DashVolume.Read, levels))
+            val after = checkNotNull(observer.volume(PortalVolume.Read, levels))
             assertEquals(2, after.getJSONArray("channels").getJSONObject(0).getInt("current"))
             val policy = getSystemService(NotificationManager::class.java)
             shadowOf(policy).setNotificationPolicyAccessGranted(true)
             policy.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-            val restricted = checkNotNull(observer.volume(DashVolume.Read, levels))
+            val restricted = checkNotNull(observer.volume(PortalVolume.Read, levels))
             assertTrue(restricted.getJSONArray("channels").getJSONObject(1).getBoolean("restricted"))
             assertTrue(restricted.getJSONArray("channels").getJSONObject(3).getBoolean("restricted"))
-            assertNull(observer.volume(DashVolume.SetLevel(Sound.NOTIFICATION, 10), levels))
-            assertNull(observer.volume(DashVolume.SetMute(Sound.SYSTEM, true), levels))
-            assertNull(observer.volume(DashVolume.SetLevel(Sound.RING, 10), levels))
+            assertNull(observer.volume(PortalVolume.SetLevel(Sound.NOTIFICATION, 10), levels))
+            assertNull(observer.volume(PortalVolume.SetMute(Sound.SYSTEM, true), levels))
+            assertNull(observer.volume(PortalVolume.SetLevel(Sound.RING, 10), levels))
         }
 
     @Test fun volumeRejectsUnauthenticatedPagesBlankCoversAndLateNavigation() = dashboard { view, observer ->
         val levels = Levels(this)
         val before = levels.read(Sound.ALARM)
-        val action = DashVolume.SetLevel(Sound.ALARM, if (before?.current == 0) 100 else 0)
+        val action = PortalVolume.SetLevel(Sound.ALARM, if (before?.current == 0) 100 else 0)
         view.answer = "community"
         observer.refresh()
         view.volumeProof = "false"
@@ -281,7 +281,7 @@ class RemoteDashboardTest {
     }
 
     @Test @Config(qualifiers = "sw720dp-w1024dp-h720dp-land")
-    fun trustedDashSetsOnlyThisWindowAndManualSystemSurvivesTheSaver() = dashboard { view, observer ->
+    fun trustedPortalSetsOnlyThisWindowAndManualSystemSurvivesTheSaver() = dashboard { view, observer ->
         val saved = SettingsStore(this)
         val client = ReflectionHelpers.callInstanceMethod<ViewClient>(this, "getClient")
         val reported = ReflectionHelpers.getField<() -> Int>(client, "dashboardBrightness")
@@ -346,7 +346,7 @@ class RemoteDashboardTest {
         observer.stop()
     }
 
-    @Test fun remoteDashboardIsNotMotionAndWaitsForDashAfterBlank() = dashboard { view, observer ->
+    @Test fun remoteDashboardIsNotMotionAndWaitsForPortalAfterBlank() = dashboard { view, observer ->
         val client = ReflectionHelpers.callInstanceMethod<ViewClient>(this, "getClient")
         val content = ReflectionHelpers.getField<() -> String>(client, "displayState")
         assertEquals("Screensaver", content())
@@ -368,12 +368,12 @@ class RemoteDashboardTest {
         assertEquals(1, view.requests)
     }
 
-    @Test fun onlyTheApprovedCommandTargetsTheCurrentAuthenticatedDash() = dashboard { view, observer ->
+    @Test fun onlyTheApprovedCommandTargetsTheCurrentAuthenticatedPortal() = dashboard { view, observer ->
         view.screen.blank()
         view.screen.wake()
         assertEquals(0, view.requests)
-        for (url in listOf(site.origin + "/profile", site.origin + "/smartqasa-dash-extra",
-            "https://elsewhere.example.org/smartqasa-dash")) {
+        for (url in listOf(site.origin + "/profile", site.origin + "/smartqasa-portal-extra",
+            "https://elsewhere.example.org/smartqasa-portal")) {
             view.address = url
             observer.requestDashboard()
         }

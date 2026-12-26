@@ -142,7 +142,7 @@ internal class ViewProtocol(val wire: ChannelIO) {
     }
 
     suspend fun open(identity: DeviceIdentity, subscribe: Boolean, name: String? = null,
-        cameraPopup: Boolean = false,
+        cameraPopup: Boolean = false, notificationCommands: Boolean = true,
         permissions: (() -> DevicePermissions)? = null) {
         check(sequence == 0)
         val challenge = request("challenge")
@@ -156,7 +156,8 @@ internal class ViewProtocol(val wire: ChannelIO) {
             fields.put("notifications_v1", true)
             if (challenge.advertises("notifications_v2")) {
                 fields.put("notifications_v2", true)
-                if (challenge.advertises("notification_commands_v1")) fields.put("notification_commands_v1", true)
+                if (notificationCommands && challenge.advertises("notification_commands_v1"))
+                    fields.put("notification_commands_v1", true)
             }
         }
         if (subscribe && name == null && !com.smartqasa.view.Product.kiosk && challenge.advertises("phone_sensors_v2"))
@@ -251,7 +252,7 @@ internal suspend fun Session.verifySignIn(context: Context, access: String) {
 internal suspend fun <T> Session.withDevice(
     context: Context, subscribe: Boolean = false, permissions: (() -> DevicePermissions)? = null,
     access: String? = null,
-    cameraPopup: Boolean = false,
+    cameraPopup: Boolean = false, notificationCommands: Boolean = true,
     action: suspend (ViewProtocol) -> T,
 ): T {
     val store = SettingsStore(context)
@@ -261,7 +262,8 @@ internal suspend fun <T> Session.withDevice(
         val key = withContext(Dispatchers.IO) { DeviceIdentity.load(context, config.dashboard.origin, id) }
         return connected(access) { wire ->
             val protocol = ViewProtocol(wire)
-            protocol.open(key, subscribe, cameraPopup = cameraPopup, permissions = permissions)
+            protocol.open(key, subscribe, cameraPopup = cameraPopup,
+                notificationCommands = notificationCommands, permissions = permissions)
             store.issue(id, null)
             action(protocol)
         }

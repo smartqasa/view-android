@@ -88,17 +88,17 @@ internal class DashboardCapture(
             return false;
           // Portal runs in a standalone HA panel. Verify its active
           // session again before and after rendering, including in Community.
-          const dash = location.pathname.split('/')[1] === 'smartqasa-dash';
-          if (dash) {
+          const portal = location.pathname.split('/')[1] === 'smartqasa-portal';
+          if (portal) {
             const app = hass.auth?.external?.config;
             if (app?.smartqasaView !== true || app.smartqasaViewKiosk !== true ||
                 !hass.user.id || !hass.connection) return false;
             try {
-              const state = window.smartqasaDashSaverV1?.status?.();
+              const state = window.smartqasaPortalSaverV1?.status?.();
               if (state?.version !== 1 || state.connected !== true || state.active !== false) return false;
             } catch (_) { return false; }
           }
-          const panel = dash ? 'smartqasa-dash' : 'hui-root, hui-view, ha-panel-home, ha-panel-lovelace';
+          const panel = portal ? 'smartqasa-portal' : 'hui-root, hui-view, ha-panel-home, ha-panel-lovelace';
           const inspect = panel + ', ha-dialog, ha-more-info-dialog, ha-drawer[open], dialog[open], [role=dialog], [aria-modal=true], [role=menu], input, textarea, iframe, [contenteditable=true]';
           const trees = [document];
           let dashboard = false, count = 0;
@@ -113,7 +113,7 @@ internal class DashboardCapture(
               if (!r.width || !r.height || r.bottom <= 0 || r.right <= 0 ||
                   r.x >= innerWidth || r.y >= innerHeight || getComputedStyle(el).visibility === 'hidden') continue;
               if (el.matches(panel)) {
-                if (dash && (el.panel?.url_path !== 'smartqasa-dash' || el.hass?.connection !== hass.connection ||
+                if (portal && (el.panel?.url_path !== 'smartqasa-portal' || el.hass?.connection !== hass.connection ||
                     el.hass.user?.id !== hass.user.id)) return false;
                 dashboard = true;
               }

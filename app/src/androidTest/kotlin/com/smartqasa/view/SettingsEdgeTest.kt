@@ -36,7 +36,7 @@ class SettingsEdgeTest {
                 val ui = ActivityMainBinding.inflate(activity.layoutInflater)
                 root = ui.root
                 activity.fitScreen(root)
-                root.dash = true
+                root.portal = true
                 root.openSettings = { settings.incrementAndGet() }
                 root.handleBack(activity, { true }) {
                     if (it) settings.incrementAndGet() else back.incrementAndGet()

@@ -8,8 +8,8 @@ import com.smartqasa.view.connection.FrontendAuth.Request
 import com.smartqasa.view.connection.HomeAssistant
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
-import com.smartqasa.view.kiosk.DashVolume
-import com.smartqasa.view.kiosk.DashClock
+import com.smartqasa.view.kiosk.PortalVolume
+import com.smartqasa.view.kiosk.PortalClock
 import com.smartqasa.view.kiosk.Sound
 import com.smartqasa.view.mobile.Command
 import com.smartqasa.view.connection.*
@@ -471,13 +471,13 @@ class ViewProtocolTest {
         assertEquals(site.origin + "/api/tts_proxy/sample", Pipeline.speechUrl(site, "/api/tts_proxy/sample"))
     }
 
-    @Test fun dashClockAcceptsOnlyLocalBuiltInSoundsWithABoundedTokenAndGain() {
+    @Test fun portalClockAcceptsOnlyLocalBuiltInSoundsWithABoundedTokenAndGain() {
         fun parse(command: String, payload: String) = FrontendAuth.request(
             """{"type":"externalBus","payload":{"id":4,"type":"smartqasa/clock/$command","payload":$payload}}""")
             as Request.Clock
         val play = parse("play", """{"token":"timer-3","kind":"timer","volume":61}""")
-        assertEquals(DashClock.Play("timer-3", "timer", 61), play.action)
-        assertEquals(DashClock.Stop("timer-3"), parse("stop", """{"token":"timer-3"}""").action)
+        assertEquals(PortalClock.Play("timer-3", "timer", 61), play.action)
+        assertEquals(PortalClock.Stop("timer-3"), parse("stop", """{"token":"timer-3"}""").action)
         val accepted = JSONObject(play.reply(true)).getJSONObject("bus")
         assertEquals(4, accepted.getInt("id"))
         assertTrue(accepted.getBoolean("success"))
@@ -498,16 +498,16 @@ class ViewProtocolTest {
         }
     }
 
-    @Test fun dashVolumeRejectsUnknownChannelsMalformedValuesAndExtraArguments() {
+    @Test fun portalVolumeRejectsUnknownChannelsMalformedValuesAndExtraArguments() {
         fun parse(type: String, args: String = "") = FrontendAuth.request(
             """{"type":"externalBus","payload":{"id":25,"type":"smartqasa/volume/$type"$args}}""") as Request.Volume
         fun set(payload: String) = parse("set", ""","payload":$payload""")
-        assertEquals(DashVolume.Read, parse("get").action)
+        assertEquals(PortalVolume.Read, parse("get").action)
         assertNull(parse("get", ""","payload":{}""").action)
-        assertEquals(DashVolume.SetLevel(Sound.MEDIA, 0), set("""{"channel":"media","value":0}""").action)
-        assertEquals(DashVolume.SetLevel(Sound.ALARM, 100), set("""{"channel":"alarm","value":100}""").action)
-        assertEquals(DashVolume.SetLevel(Sound.SYSTEM, 60), set("""{"channel":"system","value":60}""").action)
-        assertEquals(DashVolume.SetMute(Sound.NOTIFICATION, false),
+        assertEquals(PortalVolume.SetLevel(Sound.MEDIA, 0), set("""{"channel":"media","value":0}""").action)
+        assertEquals(PortalVolume.SetLevel(Sound.ALARM, 100), set("""{"channel":"alarm","value":100}""").action)
+        assertEquals(PortalVolume.SetLevel(Sound.SYSTEM, 60), set("""{"channel":"system","value":60}""").action)
+        assertEquals(PortalVolume.SetMute(Sound.NOTIFICATION, false),
             set("""{"channel":"notification","muted":false}""").action)
         for (invalid in listOf("""{"channel":"media","value":-1}""", """{"channel":"alarm","value":101}""",
             """{"channel":"ring","muted":true}""", """{"channel":"media","value":"50"}""",
@@ -552,14 +552,14 @@ class ViewProtocolTest {
             val capabilities = message.getJSONObject("result")
             assertTrue(capabilities.getBoolean("smartqasaView"))
             assertEquals(Product.kiosk, capabilities.getBoolean("smartqasaViewKiosk"))
-            assertEquals(Product.kiosk, capabilities.has("smartqasaDashMotion"))
-            assertEquals(Product.kiosk, capabilities.optBoolean("smartqasaDashMotion"))
-            assertEquals(Product.kiosk, capabilities.has("smartqasaDashBrightness"))
-            assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean("smartqasaDashBrightness"))
-            assertEquals(Product.kiosk && routeApproved, capabilities.has("smartqasaDashVolume"))
-            assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean("smartqasaDashVolume"))
-            assertEquals(Product.kiosk && routeApproved, capabilities.has("smartqasaDashClock"))
-            assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean("smartqasaDashClock"))
+            assertEquals(Product.kiosk, capabilities.has("smartqasaPortalMotion"))
+            assertEquals(Product.kiosk, capabilities.optBoolean("smartqasaPortalMotion"))
+            assertEquals(Product.kiosk, capabilities.has("smartqasaPortalBrightness"))
+            assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean("smartqasaPortalBrightness"))
+            assertEquals(Product.kiosk && routeApproved, capabilities.has("smartqasaPortalVolume"))
+            assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean("smartqasaPortalVolume"))
+            assertEquals(Product.kiosk && routeApproved, capabilities.has("smartqasaPortalClock"))
+            assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean("smartqasaPortalClock"))
             for (key in listOf("smartqasaViewCamera", "smartqasaViewCameraTalk")) {
                 assertEquals(Product.kiosk && routeApproved, capabilities.has(key))
                 assertEquals(Product.kiosk && routeApproved, capabilities.optBoolean(key))

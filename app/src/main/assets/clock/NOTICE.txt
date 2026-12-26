@@ -1,6 +1,6 @@
 Android Open Source Project, DeskClock
 timer_expire.ogg (Timer Expired) and alarm_expire.ogg (Beep-Beep-Beep Alarm)
-Distributed unmodified as dash_timer_expire.ogg and dash_alarm_expire.ogg.
+Distributed unmodified as portal_timer_expire.ogg and portal_alarm_expire.ogg.
 
 https://android.googlesource.com/platform/packages/apps/DeskClock/+/04e481f37e0b52b74c5a5c7b78b662d1f94e3478/res/raw/
 https://android.googlesource.com/platform/packages/apps/DeskClock/+/04e481f37e0b52b74c5a5c7b78b662d1f94e3478/Android.bp

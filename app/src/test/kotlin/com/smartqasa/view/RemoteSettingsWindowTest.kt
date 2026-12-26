@@ -46,7 +46,7 @@ import kotlin.test.assertTrue
 class RemoteSettingsWindowTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val store get() = SettingsStore(app)
-    private val site = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-dash"))
+    private val site = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-portal"))
     private val home = Configuration(site, DisplayMode(kiosk = true, brightness = 63, keepAwake = false),
         "fixture", installId = "tablet", reports = true, commands = true, remoteDisplay = true,
         remoteAudio = true, remoteUpdates = true)

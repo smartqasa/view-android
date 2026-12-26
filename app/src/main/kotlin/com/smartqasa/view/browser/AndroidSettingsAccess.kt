@@ -20,7 +20,7 @@ internal fun readAndroidSettingsAccess(
             return false;
         const h = document.querySelector("home-assistant")?.hass;
         if (h?.connected !== true || h.connection?.connected !== true || !h.user?.id) return false;
-        return h.user.is_admin === true || h.states?.["binary_sensor.smartqasa_dash_admin_mode"]?.state === "on";
+        return h.user.is_admin === true || h.states?.["binary_sensor.smartqasa_portal_admin_mode"]?.state === "on";
     })()""") { value ->
         reply(value == "true" && current() && page.url == source)
     }

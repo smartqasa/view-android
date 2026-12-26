@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [37])
 class BackgroundReadingsTest {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val home = Configuration(checkNotNull(Dashboard.forSetup("https://home.example.org/dash")),
+    private val home = Configuration(checkNotNull(Dashboard.forSetup("https://home.example.org/portal")),
         DisplayMode(kiosk = Product.kiosk), "sealed", installId = "fixture", reports = true)
 
     @Test @Config(sdk = [29, 37])
@@ -51,7 +51,7 @@ class BackgroundReadingsTest {
     }
 
     @Test fun unregisteredPausedAndUnapprovedLocalHomesCannotSend() = runBlocking {
-        val address = checkNotNull(Dashboard.forSetup("http://192.168.1.20:8123/dash"))
+        val address = checkNotNull(Dashboard.forSetup("http://192.168.1.20:8123/portal"))
         val lan = Configuration(address, home.display, "sealed", HomeNetwork.wifi("Home"),
             installId = "fixture", reports = true)
         assertNull(BackgroundReadings.read(app, home.copy(credential = null), true))

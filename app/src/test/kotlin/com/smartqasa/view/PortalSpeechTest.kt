@@ -30,7 +30,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [37])
 class PortalSpeechTest {
     private val token = "ab01".repeat(8)
-    private val home = checkNotNull(Dashboard.forSetup("https://example.org/smartqasa-dash"))
+    private val home = checkNotNull(Dashboard.forSetup("https://example.org/smartqasa-portal"))
 
     @Test fun capabilityRequiresApprovedRouteIndependentlyOfProduct() {
         val request = FrontendAuth.Request.Capabilities(4)

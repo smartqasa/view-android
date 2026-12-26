@@ -30,7 +30,7 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
 class DashboardSurfaceTest {
-    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-dash"))
+    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-portal"))
     private val app get() = RuntimeEnvironment.getApplication()
     private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
 
@@ -224,11 +224,11 @@ class DashboardSurfaceTest {
 
     @Test fun serverRestartRetainsPortalOnTabletRetriesButDoesNotRewriteTheSavedDashboard() {
         for ((path, live) in listOf(
-            "/" to "/smartqasa-dash/veranda?tab=lights#room",
-            "/" to "/smartqasa-dash-extra",
+            "/" to "/smartqasa-portal/veranda?tab=lights#room",
+            "/" to "/smartqasa-portal-extra",
             "/" to "/home/overview",
-            "/lovelace/custom" to "/smartqasa-dash",
-            "/smartqasa-dash/kitchen" to "/smartqasa-dash",
+            "/lovelace/custom" to "/smartqasa-portal",
+            "/smartqasa-portal/kitchen" to "/smartqasa-portal",
         )) {
             val saved = checkNotNull(home.withPath(path))
             val store = SettingsStore(app)
@@ -244,7 +244,7 @@ class DashboardSurfaceTest {
                     shadowOf(first).lastEvaluatedJavascriptCallback.onReceiveValue("\"$state\"")
                     advance(0)
                 }
-                report(if (live.startsWith("/smartqasa-dash/")) "ready" else "other")
+                report(if (live.startsWith("/smartqasa-portal/")) "ready" else "other")
                 advance(2_000)
                 repeat(7) {
                     if (it != 0) advance(500)
@@ -252,7 +252,7 @@ class DashboardSurfaceTest {
                 }
                 assertEquals(0, browser.childCount)
                 advance(10_000)
-                val expected = if (Product.kiosk && path == "/" && live.startsWith("/smartqasa-dash/"))
+                val expected = if (Product.kiosk && path == "/" && live.startsWith("/smartqasa-portal/"))
                     home.url else saved.url
                 assertEquals(expected, web().url)
                 // Core still isn't up. A failed retry must preserve the same destination.

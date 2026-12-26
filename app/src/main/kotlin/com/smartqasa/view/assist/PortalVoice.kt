@@ -6,7 +6,7 @@ import android.webkit.WebView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import com.smartqasa.view.browser.DashPower
+import com.smartqasa.view.browser.PortalPower
 import com.smartqasa.view.connection.ChannelIO
 import com.smartqasa.view.connection.Session
 import com.smartqasa.view.mobile.Delivery
@@ -97,7 +97,7 @@ internal class PortalVoice(
         private var volumeRelease: CompletableDeferred<Unit>? = null
         private var idleCapture: Job? = null
 
-        fun visible() = turn === this && current() && url == page.url && DashPower.onDash(session.site, url)
+        fun visible() = turn === this && current() && url == page.url && PortalPower.onPortal(session.site, url)
 
         fun handle(action: PortalSpeech.Command) = when (action.action) {
             "stop" -> stop?.invoke() != null

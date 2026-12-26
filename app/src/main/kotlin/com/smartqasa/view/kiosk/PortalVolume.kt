@@ -5,10 +5,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A deliberately small subset of View's local sound controls. */
-internal sealed interface DashVolume {
-    data object Read : DashVolume
-    data class SetLevel(val sound: Sound, val percent: Int) : DashVolume
-    data class SetMute(val sound: Sound, val muted: Boolean) : DashVolume
+internal sealed interface PortalVolume {
+    data object Read : PortalVolume
+    data class SetLevel(val sound: Sound, val percent: Int) : PortalVolume
+    data class SetMute(val sound: Sound, val muted: Boolean) : PortalVolume
 
     companion object {
         const val GET = "smartqasa/volume/get"
@@ -20,7 +20,7 @@ internal sealed interface DashVolume {
             "system" to Sound.SYSTEM,
         )
 
-        fun parse(message: JSONObject): DashVolume? {
+        fun parse(message: JSONObject): PortalVolume? {
             if (message.opt("type") == GET) return Read.takeIf { message.length() == 2 }
             if (message.opt("type") != SET || message.length() != 3) return null
             val payload = message.optJSONObject("payload") ?: return null
@@ -35,7 +35,7 @@ internal sealed interface DashVolume {
             }
         }
 
-        fun execute(action: DashVolume, levels: Levels): JSONObject? {
+        fun execute(action: PortalVolume, levels: Levels): JSONObject? {
             val changed = when (action) {
                 Read -> null
                 is SetLevel -> {

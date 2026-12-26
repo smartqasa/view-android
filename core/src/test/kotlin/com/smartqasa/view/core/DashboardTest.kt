@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DashboardTest {
-    private val site = checkNotNull(Dashboard.parse("https://ha.example.org/dash"))
+    private val site = checkNotNull(Dashboard.parse("https://ha.example.org/portal"))
 
     @Test fun keepsTheConfiguredDashboardRoute() {
         val dashboard = assertNotNull(Dashboard.parse(" HTTPS://HA.Example.org:443/a%20b?mode=1#room "))
@@ -33,7 +33,7 @@ class DashboardTest {
     }
 
     @Test fun rejectsCredentialsAndAmbiguousAuthorities() {
-        listOf("", "ha.example.org", "/dash", "//ha.example.org", "https:///dash",
+        listOf("", "ha.example.org", "/portal", "//ha.example.org", "https:///portal",
             "https://user:pass@ha.example.org", "https://@ha.example.org",
             "https://bad.example\\@ha.example.org", "https://ha.example.org%2f.other.org",
             "https://ha.example.org:", "https://ha.example.org:0", "https://ha.example.org:65536",
@@ -42,7 +42,7 @@ class DashboardTest {
     }
 
     @Test fun sameOriginIncludesLoginAndAdminRoutesInBothModes() {
-        for (path in listOf("/auth/authorize?redirect_uri=%2Fdash", "/config", "/dash#kitchen")) {
+        for (path in listOf("/auth/authorize?redirect_uri=%2Fportal", "/config", "/portal#kitchen")) {
             for (kiosk in listOf(true, false)) {
                 assertEquals(Navigation.IN_VIEW, site.navigate("https://HA.example.org:443$path", kiosk, false))
             }

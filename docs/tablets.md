@@ -24,6 +24,10 @@ On first registration, review the choices for the named home. Clear any selectio
 
 **Local HTTP access** starts selected only when the tablet can access the selected trusted network and the home has a local HTTP address. Check the address and network on **Access from this home**. Save to apply the selected features together. If you clear local access, or the network changes before you save, HTTP-only controls wait for local access. Choosing **Continue without remote access** skips these grants and keeps your automatic update choice. You can cancel individual choices while waiting. Ordinary messages can appear while the dashboard is open. Location sharing and the Android Home app remain separate choices. [See delivery details](mobile-app.md#alerts).
 
+**If a dashboard is missing.** On an enrolled View Managed tablet showing a missing page (HTTP 404 or 410), you can still use **Restart View** from Home Assistant. The tablet must be awake and unlocked with the error screen visible. Keep device status sharing and Remote maintenance enabled. View reconnects to the same Home Assistant server and confirms a fresh status report before accepting a restart. It declines other device commands during recovery, even if Home Assistant still shows **Clear cache**.
+
+Restart View reopens the saved dashboard without changing settings or rebooting Android. A saved path of `/` follows the Home Assistant default. If a custom address has been removed, update **Server settings → Dashboard path** on the tablet.
+
 Updates, reconnections, home changes and re-registration do not reapply the initial selections. Beta.9 and beta.10 saved untouched and deliberately disabled switches identically, so Off stays off. Existing maintenance permission on those builds included reboot on managed devices. The first upgrade preserves that choice, then the switches work independently.
 
 ## Change the tablet’s server addresses
@@ -99,7 +103,7 @@ Open Android Accessibility settings directly on a phone or choose **Set up acces
 
 ## Other apps on the tablet
 
-Tap an installed app’s dashboard shortcut to open it directly. View, View Kiosk and View Managed resolve the shortcut on each tap. An app installed from Home Assistant is ready to open the same way. The installation itself leaves Portal on screen. Removing a shortcut leaves the app and its data in Android. App links need HTTPS or the selected home network on local HTTP. Over HTTP, View checks the connection again and reloads the saved page after leaving the app. To return to Portal, set **Server settings → Dashboard path** to `/smartqasa-dash` before turning on Kiosk protection.
+Tap an installed app’s dashboard shortcut to open it directly. View, View Kiosk and View Managed resolve the shortcut on each tap. An app installed from Home Assistant is ready to open the same way. The installation itself leaves Portal on screen. Removing a shortcut leaves the app and its data in Android. App links need HTTPS or the selected home network on local HTTP. Over HTTP, View checks the connection again and reloads the saved page after leaving the app. To return to Portal, set **Server settings → Dashboard path** to `/smartqasa-portal` before turning on Kiosk protection.
 
 On a protected View Managed tablet running Android 11 or newer, choosing an app temporarily extends Android’s lock-task list to that one app alongside View. The selected app controls its own interface. Verify it is suitable for a shared tablet. Back usually returns to View. If it doesn’t, turn the screen off and on. While the app is open, a foreground service listens for display-off and enforces **Return to View after**. Choose 15, 30, 60, 120 or 240 minutes. The default is 60 minutes even during active use. The temporary entry is also removed on return or restart. System policy changes made independently are preserved.
 

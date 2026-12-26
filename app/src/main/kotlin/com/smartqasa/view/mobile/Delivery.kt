@@ -121,14 +121,16 @@ internal object Delivery {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var worker: Job? = null
     private var foreground: ViewClient? = null
+    private var recovery: RestartRecovery? = null
     private var alerts: AlertService? = null
     var connected = false
         private set
     private var rejectedStatusFor: String? = null
     fun statusRejected(home: Configuration) = home.installId != null && home.installId == rejectedStatusFor
 
-    fun attach(client: ViewClient) {
+    fun attach(client: ViewClient, restartOnly: RestartRecovery? = null) {
         foreground = client
+        recovery = restartOnly
         restart()
     }
 
@@ -141,6 +143,7 @@ internal object Delivery {
     fun detach(client: ViewClient) {
         if (foreground !== client) return
         foreground = null
+        recovery = null
         restart()
     }
 
@@ -157,19 +160,24 @@ internal object Delivery {
         withdrawApps()
         worker?.cancel()
         connected = false
-        val client = foreground
+        val restartOnly = recovery
+        val active = foreground
+        // No dashboard means no foreground camera, apps, protection, sensors or reboot.
+        val client = active.takeIf { restartOnly == null }
         val service = alerts
         service?.state(false)
-        val routes = client?.routes ?: service?.let { HomeRoutes(it, backgroundLocation = true) } ?: return
+        val routes = active?.routes ?: service?.let { HomeRoutes(it, backgroundLocation = true) } ?: return
         val store = SettingsStore(routes.app)
         val options = AlertOptions(routes.app)
         fun interested(saved: Configuration): Boolean {
             // Interactive commands work without POST_NOTIFICATIONS or a running alert service.
+            if (restartOnly != null) return restartOnly.allowed(saved, restartOnly.origin,
+                routes.currentFor(saved.network), ManagedDevice(routes.app).isOwner())
             if (client != null && saved.registered) return true
             return options.permitted() && saved.wantsDelivery(client != null, service != null,
                 options.enabled(saved, "messages"), options.enabled(saved, "find"), options.background(saved))
         }
-        fun permittedRoute(home: Configuration) = client != null ||
+        fun permittedRoute(home: Configuration) = active != null ||
             ConnectionPolicy.allowed(routes.app, home) { routes.currentFor(home.network) }
         worker = scope.launch {
             val owner = coroutineContext.job
@@ -214,10 +222,12 @@ internal object Delivery {
                     val live = store.read()
                     if (!owner.isActive || live == null || !saved.sameDelivery(live) ||
                         network != routes.activeNetwork || !interested(live) || !permittedRoute(live) ||
+                        restartOnly != null && site.origin != restartOnly.origin ||
                         live.foregroundTextOnly && live.reportRoute(routes.currentFor(live.network))?.origin != site.origin) throw ConnectionFailure(Problem.NETWORK)
                     return live
                 }
-                fun permissions() = DevicePermissions.read(routes.app, current(), client != null, service != null)
+                fun permissions() = DevicePermissions.read(routes.app, current(), client != null,
+                    service != null && restartOnly == null)
                 val session = Session.forDelivery(routes, saved, site, legacyServer) { current() }
                 var opened = false
                 fun failure(cause: Throwable) {
@@ -229,6 +239,7 @@ internal object Delivery {
                 ConnectionPolicy.record(routes.app, saved, "connecting")
                 try {
                     session.withDevice(routes.app, subscribe = true, permissions = ::permissions,
+                        notificationCommands = restartOnly == null,
                         cameraPopup = client != null && CameraPopup.allowed(saved)) { protocol ->
                         // An older integration can manage apps only over HTTPS. Reopen once on the
                         // paired route, never in response to a key mismatch or rejected LAN request.
@@ -237,7 +248,8 @@ internal object Delivery {
                             legacyServer = true
                             return@withDevice
                         }
-                        val push = PushChannel(protocol, eligible = {
+                        val window = restartOnly?.let { RestartRecovery.Window() }
+                        val push = PushChannel(protocol, acceptEvent = { window?.accepts(it) != false }, eligible = {
                             session.checkRoute()
                             client?.eligible(current()) == true
                         }, cameraReady = { request ->
@@ -266,7 +278,9 @@ internal object Delivery {
                             extension = packages
                             push.extension = packages
                             location = session to push
-                            val reports = launch {
+                            val reports = if (window != null) launch {
+                                window.report(push, ::permissions)
+                            } else launch {
                                 val plan = SensorPlan.read(routes.app, saved)
                                 val events = if (push.supportsSensorUpdates && plan.enabled &&
                                     (client != null || plan.background)) push.sensors.listen(routes.app, saved) else null
@@ -308,6 +322,10 @@ internal object Delivery {
                                     val event = push.nextConfirmed()
                                     session.checkRoute()
                                     val live = current()
+                                    if (window != null && event.opt("kind") == "command") {
+                                        if (window.accepts(event)) active?.handle(event, live, session, negotiated = true)
+                                        continue
+                                    }
                                     if (event.opt("kind") == "command" && event.opt("message") == CameraPopup.MESSAGE) {
                                         if (protocol.supportsCameraPopup) client?.camera(event, live, session)
                                         continue

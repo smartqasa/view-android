@@ -4,9 +4,9 @@ import android.os.SystemClock
 import android.webkit.WebView
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.Motion
-import com.smartqasa.view.kiosk.DashBrightness
-import com.smartqasa.view.kiosk.DashClock
-import com.smartqasa.view.kiosk.DashVolume
+import com.smartqasa.view.kiosk.PortalBrightness
+import com.smartqasa.view.kiosk.PortalClock
+import com.smartqasa.view.kiosk.PortalVolume
 import com.smartqasa.view.kiosk.Levels
 import com.smartqasa.view.mobile.CameraPopup
 import kotlin.coroutines.resume
@@ -29,14 +29,14 @@ internal class DashboardSurface(
     private val ready: () -> Unit,
     private val failed: () -> Unit,
     private val availabilityChanged: () -> Unit = {},
-    private val power: DashPower? = null,
+    private val power: PortalPower? = null,
     private val motionAllowed: () -> Boolean = { false },
     private val monitor: (Motion.Sensitivity?, () -> Unit) -> Unit = { _, _ -> },
     private val overlayChanged: () -> Unit = {},
     private val dashboardAllowed: () -> Boolean = { false },
-    private val brightness: (DashBrightness?, Boolean) -> Unit = { _, _ -> },
+    private val brightness: (PortalBrightness?, Boolean) -> Unit = { _, _ -> },
     private val audioAllowed: () -> Boolean = { false },
-    private val clockPlayer: DashClock? = null,
+    private val clockPlayer: PortalClock? = null,
     private val cameraDisplayed: (CameraPopup) -> Unit = {},
     private val cameraChime: () -> Unit = {},
 ) {
@@ -79,21 +79,21 @@ internal class DashboardSurface(
 
     fun powerChanged() { power?.changed() }
 
-    fun volume(action: DashVolume, levels: Levels, reply: (JSONObject?) -> Unit) {
-        verifyAudio(clock = false, waitForWake = action == DashVolume.Read) { allowed ->
-            reply(if (allowed) DashVolume.execute(action, levels) else null)
+    fun volume(action: PortalVolume, levels: Levels, reply: (JSONObject?) -> Unit) {
+        verifyAudio(clock = false, waitForWake = action == PortalVolume.Read) { allowed ->
+            reply(if (allowed) PortalVolume.execute(action, levels) else null)
         }
     }
 
     /** Stops are token-scoped and never wait for a renderer which may be leaving this page. */
-    fun clock(action: DashClock.Action, reply: (Boolean) -> Unit) {
+    fun clock(action: PortalClock.Action, reply: (Boolean) -> Unit) {
         val player = clockPlayer ?: return reply(false)
-        if (action is DashClock.Stop) {
+        if (action is PortalClock.Stop) {
             if (action.token != pendingClock && action.token != activeClock) return reply(false)
             stopClock(action.token)
             return reply(true)
         }
-        if (action !is DashClock.Play) return reply(false)
+        if (action !is PortalClock.Play) return reply(false)
         val ticket = ++clockGeneration
         pendingClock = action.token
         clockUrl = view.url
@@ -129,7 +129,7 @@ internal class DashboardSurface(
         val url = view.url
         val document = watch
         fun currentPanel() = document?.isActive == true && document === watch && current() &&
-            view.url == url && DashPower.onDash(site, url) && audioAllowed()
+            view.url == url && PortalPower.onPortal(site, url) && audioAllowed()
         fun allowed() = (clock || !engaged) && currentPanel()
         if (!currentPanel()) return reply(false)
         scope.launch {
@@ -153,13 +153,13 @@ internal class DashboardSurface(
 
     /** An authorized display request is independent of motion detection and camera consent. */
     fun requestDashboard() {
-        if (!current() || !DashPower.onDash(site, view.url) || !dashboardAllowed()) return
+        if (!current() || !PortalPower.onPortal(site, view.url) || !dashboardAllowed()) return
         view.evaluateJavascript(dashboardEvent(site.origin), null)
         refresh()
     }
 
     private fun portalReady() = watch?.isActive == true && dashboardVisible && current() &&
-        DashPower.onDash(site, view.url) && dashboardAllowed()
+        PortalPower.onPortal(site, view.url) && dashboardAllowed()
 
     fun talkReady() = !engaged && portalReady()
 
@@ -203,7 +203,7 @@ internal class DashboardSurface(
         monitor(null) {}
     }
 
-    private fun trusted(url: String) = current() && view.url == url && DashPower.onDash(site, url) && motionAllowed()
+    private fun trusted(url: String) = current() && view.url == url && PortalPower.onPortal(site, url) && motionAllowed()
 
     private fun listen(url: String, sensitivity: Motion.Sensitivity?) {
         if (sensitivity == null || !trusted(url)) {
@@ -232,7 +232,7 @@ internal class DashboardSurface(
             clearPanel()
             return
         }
-        if (!DashPower.onDash(site, view.url)) clearPanel()
+        if (!PortalPower.onPortal(site, view.url)) clearPanel()
         watch = scope.launch {
             val start = startedAt ?: now().also { startedAt = it }
             while (isActive && current()) {
@@ -262,13 +262,13 @@ internal class DashboardSurface(
                 val sensitivity = Motion.Sensitivity.entries.firstOrNull { state == it.name.lowercase() }
                 // Removing View's blank cover or sending the event does not prove Portal
                 // has dismissed its overlay. Wait for the renderer on this same page.
-                val onDash = DashPower.onDash(site, url)
-                val active = (state == "active" || sensitivity != null) && onDash
+                val onPortal = PortalPower.onPortal(site, url)
+                val active = (state == "active" || sensitivity != null) && onPortal
                 val panel = state == "ready" || active || state == "community"
-                if (clockUrl != null && (!panel || !onDash || clockUrl != url || !audioAllowed())) stopClock()
-                if (panel || !onDash) engaged = active
+                if (clockUrl != null && (!panel || !onPortal || clockUrl != url || !audioAllowed())) stopClock()
+                if (panel || !onPortal) engaged = active
                 power?.panel(panel, label?.startsWith("+") == true)
-                brightness(if (onDash && panel && data != null) DashBrightness.read(data) else null, active)
+                brightness(if (onPortal && panel && data != null) PortalBrightness.read(data) else null, active)
                 if (ticket == generation) listen(url, sensitivity)
                 val time = now()
                 dashboardVisible = panel || state == "other"
@@ -316,10 +316,10 @@ internal class DashboardSurface(
             const hass = host.hass;
             if (hass?.connected === false || hass?.connection?.connected === false) return 'offline';
             if (!hass?.user) return host.shadowRoot?.querySelector('ha-authorize,ha-auth-flow') ? 'private' : 'starting';
-            if (location.pathname.split('/')[1] !== 'smartqasa-dash') return 'other';
+            if (location.pathname.split('/')[1] !== 'smartqasa-portal') return 'other';
             try {
-                const dash = window.smartqasaDashSaverV1;
-                const s = dash?.status?.();
+                const portal = window.smartqasaPortalSaverV1;
+                const s = portal?.status?.();
                 if (s?.version !== 1 || typeof s.connected !== 'boolean') return 'other';
                 if (!s.connected) return 'offline';
                 const prefix = window.smartqasaViewPowerV1 == null ? '' : '+';
@@ -327,9 +327,9 @@ internal class DashboardSurface(
                 if (!s.active || document.visibilityState !== 'visible') return prefix + 'ready';
                 const app = hass.auth?.external?.config;
                 if (hass.connected === true && app?.smartqasaView === true &&
-                    app.smartqasaViewKiosk === true && app.smartqasaDashMotion === true) {
+                    app.smartqasaViewKiosk === true && app.smartqasaPortalMotion === true) {
                     try {
-                        const level = dash.motionSensitivity?.();
+                        const level = portal.motionSensitivity?.();
                         if (['low','normal','high'].includes(level)) return prefix + level;
                     } catch (_) {}
                 }
@@ -349,8 +349,8 @@ internal class DashboardSurface(
                 const app = hass?.auth?.external?.config;
                 if (hass?.connected !== true || hass.connection?.connected !== true ||
                     app?.smartqasaView !== true || app.smartqasaViewKiosk !== true ||
-                    app.smartqasaDashBrightness !== true) return state;
-                const value = window.smartqasaDashSaverV1?.brightness?.();
+                    app.smartqasaPortalBrightness !== true) return state;
+                const value = window.smartqasaPortalSaverV1?.brightness?.();
                 if (!value) return state;
                 const {phase, level, saver} = value;
                 const valid = n => n === null || (Number.isInteger(n) && n >= 0 && n <= 100);
@@ -368,7 +368,7 @@ internal class DashboardSurface(
             const app = hass?.auth?.external?.config;
             return hass?.connected === true && hass.connection?.connected === true &&
                 app?.smartqasaView === true && app.smartqasaViewKiosk === true &&
-                app.${if (clock) "smartqasaDashClock" else "smartqasaDashVolume"} === true;
+                app.${if (clock) "smartqasaPortalClock" else "smartqasaPortalVolume"} === true;
         })()"""
 
         fun event(origin: String, sensitivity: Motion.Sensitivity) = """(() => {
@@ -379,15 +379,15 @@ internal class DashboardSurface(
 
         fun dashboardEvent(origin: String) = """(() => {
             if (window !== window.top || location.origin !== ${JSONObject.quote(origin)} ||
-                location.pathname.split('/')[1] !== 'smartqasa-dash' ||
+                location.pathname.split('/')[1] !== 'smartqasa-portal' ||
                 document.visibilityState !== 'visible') return;
             const hass = document.querySelector('home-assistant')?.hass;
             const app = hass?.auth?.external?.config;
             if (!hass?.user || hass.connected !== true || hass.connection?.connected !== true ||
                 app?.smartqasaView !== true || app.smartqasaViewKiosk !== true ||
-                app.smartqasaDashMotion !== true) return;
+                app.smartqasaPortalMotion !== true) return;
             try {
-                const state = window.smartqasaDashSaverV1?.status?.();
+                const state = window.smartqasaPortalSaverV1?.status?.();
                 if (state?.version === 1 && state.connected === true)
                     window.dispatchEvent(new Event('smartqasa-view-dashboard-v1'));
             } catch (_) {}

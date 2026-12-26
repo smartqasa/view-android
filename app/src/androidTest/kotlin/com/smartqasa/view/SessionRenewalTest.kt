@@ -95,7 +95,7 @@ class SessionRenewalTest {
         Fixture().use { app ->
             MockWebServer().use { server ->
                 server.start(InetAddress.getByName("127.0.0.1"), 0)
-                val site = checkNotNull(Dashboard.forSetup("http://127.0.0.1:${server.port}/dash?room=hall#light"))
+                val site = checkNotNull(Dashboard.forSetup("http://127.0.0.1:${server.port}/portal?room=hall#light"))
                 val identity = DeviceIdentity.load(app, site.origin, null)
                 val original = Configuration(site, DisplayMode(Product.kiosk, keepAwake = false, brightness = 47),
                     Vault.seal("old-refresh", site.origin, null), "wifi:Fixture", installId = identity.id,

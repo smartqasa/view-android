@@ -22,7 +22,7 @@ import kotlin.test.*
 @Config(sdk = [37])
 class SensorUpdatesTest {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val home = Configuration(checkNotNull(Dashboard.forSetup("https://home.example.org/dash")),
+    private val home = Configuration(checkNotNull(Dashboard.forSetup("https://home.example.org/portal")),
         DisplayMode(kiosk = Product.kiosk), "sealed", installId = "device", reports = true)
 
     private fun command(name: String, value: Any = JSONObject.NULL, now: Long = Instant.now().epochSecond) =
@@ -73,7 +73,7 @@ class SensorUpdatesTest {
     }
 
     @Test fun localDashboardSharingAloneDoesNotAdvertiseRemoteSensorControls() {
-        val site = checkNotNull(Dashboard.forSetup("http://192.168.1.20:8123/dash"))
+        val site = checkNotNull(Dashboard.forSetup("http://192.168.1.20:8123/portal"))
         val local = Configuration(site, home.display, "sealed", HomeNetwork.wifi("Home"),
             installId = "local", reports = true)
         val report = SensorPlan.read(app, local).fields("startup")

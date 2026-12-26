@@ -78,7 +78,7 @@ internal class CameraTalk(
         val request = popup ?: return
         val url = view.url
         fun eligible() = Product.kiosk && popup === request && !expired() && current() &&
-            url == view.url && DashPower.onDash(home, url)
+            url == view.url && PortalPower.onPortal(home, url)
         if (request.id != command.id || request.camera != command.camera || !eligible()) return
         val at = SystemClock.elapsedRealtime()
         val script = "location.origin === " + JSONObject.quote(home.origin) +
@@ -148,7 +148,7 @@ internal class CameraTalk(
             PackageManager.PERMISSION_GRANTED
 
         private fun visible() = call === this && !expired() && popup?.camera == command.camera &&
-            view.url == url && DashPower.onDash(home, url) && current()
+            view.url == url && PortalPower.onPortal(home, url) && current()
 
         private suspend fun verify(start: Boolean) {
             check(visible())

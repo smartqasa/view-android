@@ -3,15 +3,15 @@
     let tap, turn;
     function context(panel) {
         if (window !== window.top || document.visibilityState !== "visible" ||
-            location.pathname.split("/")[1] !== "smartqasa-dash") return;
+            location.pathname.split("/")[1] !== "smartqasa-portal") return;
         const hass = document.querySelector("home-assistant")?.hass;
         const app = hass?.auth?.external?.config;
-        if (!panel?.isConnected || panel.panel?.url_path !== "smartqasa-dash" ||
+        if (!panel?.isConnected || panel.panel?.url_path !== "smartqasa-portal" ||
             !hass?.user?.id || hass.connected !== true || hass.connection?.connected !== true ||
             panel.hass?.connection !== hass.connection || panel.hass?.user?.id !== hass.user.id ||
             app?.smartqasaView !== true || app.smartqasaPortalVoice !== true) return;
         try {
-            const status = window.smartqasaDashSaverV1?.status?.();
+            const status = window.smartqasaPortalSaverV1?.status?.();
             if (status?.version === 1 && status.connected === true && status.active === false)
                 return hass.user.id;
         } catch (_) {}
@@ -22,7 +22,7 @@
         const path = e.composedPath();
         if (!path.some(node => node.localName === "button" &&
             node.hasAttribute("data-portal-voice-start") && !node.disabled)) return;
-        const panel = path.find(node => node.localName === "smartqasa-dash");
+        const panel = path.find(node => node.localName === "smartqasa-portal");
         const user = context(panel);
         if (user) tap = {user, panel, connection: panel.hass.connection,
             url: location.href, time: performance.now()};
