@@ -8,20 +8,20 @@ from playwright.sync_api import sync_playwright
 
 
 MAIN = Path(__file__).resolve().parents[2] / "main"
-URL = "https://fixture.invalid/smartqasa-dash/kitchen"
+URL = "https://fixture.invalid/smartqasa-portal/kitchen"
 TOKEN = "a012" * 8
 FIXTURE = """() => {
   const host = document.querySelector('home-assistant');
-  const panel = document.createElement('smartqasa-dash');
+  const panel = document.createElement('smartqasa-portal');
   host.attachShadow({mode:'open'}).append(panel);
   const body = panel.attachShadow({mode:'open'});
   body.innerHTML = '<button data-portal-voice-start><span>Talk</span></button><button>Other</button>';
   const config = {smartqasaView:true, smartqasaPortalVoice:true};
   host.hass = {connected:true, user:{id:'first'}, connection:{connected:true}, auth:{external:{config}}};
   panel.hass = {...host.hass};
-  panel.panel = {url_path:'smartqasa-dash'};
+  panel.panel = {url_path:'smartqasa-portal'};
   const state = {version:1, connected:true, supported:true, active:false};
-  window.smartqasaDashSaverV1 = {status: () => state};
+  window.smartqasaPortalSaverV1 = {status: () => state};
   window.events = [];
   addEventListener('smartqasa-portal-voice-v1', e => window.events.push(e.detail));
   window.fixture = {host, panel, body, state, config};
@@ -100,8 +100,8 @@ def check(page):
         "state.active = true",
         "delete state.active",
         "state.connected = false",
-        "history.replaceState({}, '', '/smartqasa-dash-other')",
-        "history.replaceState({}, '', '/smartqasa-dash/living')",
+        "history.replaceState({}, '', '/smartqasa-portal-other')",
+        "history.replaceState({}, '', '/smartqasa-portal/living')",
         "Object.defineProperty(document, 'visibilityState', {value:'hidden'})",
     ):
         load()

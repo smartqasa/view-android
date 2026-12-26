@@ -15,7 +15,7 @@ import com.smartqasa.view.connection.ViewProtocol
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.core.HomeNetwork
-import com.smartqasa.view.kiosk.DashVolume
+import com.smartqasa.view.kiosk.PortalVolume
 import com.smartqasa.view.kiosk.Levels
 import com.smartqasa.view.kiosk.Sound
 import com.smartqasa.view.mobile.CameraPopup
@@ -51,7 +51,7 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [37])
 class CameraPopupTest {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val site = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-dash"))
+    private val site = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-portal"))
     private val saved = Configuration(site, DisplayMode(true), "session", installId = "test",
         reports = true, remoteDisplay = true)
     private val camera = "camera.front_doorbell"
@@ -232,11 +232,11 @@ class CameraPopupTest {
             advance()
             assertTrue(surface.engaged)
             surface.showCamera(assertNotNull(CameraPopup.parse(event())))
-            surface.volume(DashVolume.Read, levels) { replies.add(it) }
+            surface.volume(PortalVolume.Read, levels) { replies.add(it) }
         }
         try {
             wake()
-            surface.volume(DashVolume.SetLevel(Sound.MEDIA, 80), levels) { replies.add(it) }
+            surface.volume(PortalVolume.SetLevel(Sound.MEDIA, 80), levels) { replies.add(it) }
             advance(150)
             assertEquals(1, replies.size)
             assertNull(replies.single())

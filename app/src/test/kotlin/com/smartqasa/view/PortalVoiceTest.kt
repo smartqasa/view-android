@@ -38,7 +38,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [37])
 class PortalVoiceTest {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val site = checkNotNull(Dashboard.forSetup("https://example.org/smartqasa-dash"))
+    private val site = checkNotNull(Dashboard.forSetup("https://example.org/smartqasa-portal"))
     private val home = Configuration(site, DisplayMode(Product.kiosk), "fixture", installId = "registered")
     private val token = "aa00".repeat(8)
     private fun advance(ms: Long = 1) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
@@ -192,7 +192,7 @@ class PortalVoiceTest {
     }
 
     @Test fun lateProofDuringRouteChangeNeverStartsListening() = fixture {
-        address = "https://different.example.org/smartqasa-dash"
+        address = "https://different.example.org/smartqasa-portal"
         send("start")
         assertEquals(listOf(false), replies)
         address = site.url

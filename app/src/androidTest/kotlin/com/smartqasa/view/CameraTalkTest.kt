@@ -39,7 +39,7 @@ class CameraTalkTest {
             SettingsStore(context).unconfigured && (granted || locked || prompt))
         val activity = runner.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-        val home = checkNotNull(Dashboard.forSetup("http://192.168.1.8:8123/smartqasa-dash"))
+        val home = checkNotNull(Dashboard.forSetup("http://192.168.1.8:8123/smartqasa-portal"))
         val talk = MainActivity::class.java.getDeclaredField("cameraTalk").apply { isAccessible = true }
             .get(activity) as CameraTalk
         val policy = AndroidTabletPolicy(activity)
@@ -90,7 +90,7 @@ class CameraTalkTest {
                     <home-assistant></home-assistant>
                     <script>
                       const host=document.querySelector('home-assistant');
-                      const panel=document.createElement('smartqasa-dash');
+                      const panel=document.createElement('smartqasa-portal');
                       panel.style.cssText='position:fixed;inset:0';
                       host.attachShadow({mode:'open'}).append(panel);
                       const button=document.createElement('button');
@@ -102,11 +102,11 @@ class CameraTalkTest {
                       panel.attachShadow({mode:'open'}).append(saver,dialog);
                       dialog.append(button);
                       saver.showModal();
-                      panel.panel={url_path:'smartqasa-dash'};
+                      panel.panel={url_path:'smartqasa-portal'};
                       host.hass=panel.hass={connected:true,user:{id:'test'},connection:{connected:true},
                         auth:{external:{config:{smartqasaView:true,smartqasaViewKiosk:true,
                           smartqasaViewCamera:true,smartqasaViewCameraTalk:true}}}};
-                      window.smartqasaDashSaverV1={status:()=>({version:1,connected:true,active:saver.open})};
+                      window.smartqasaPortalSaverV1={status:()=>({version:1,connected:true,active:saver.open})};
                       addEventListener('smartqasa-view-camera-v1', e=>{
                         e.preventDefault();
                         saver.close();

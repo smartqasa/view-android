@@ -25,29 +25,29 @@ The activity is recreated on a system night-mode change, reads the same preferen
 
 ## Local Portal brightness
 
-SmartQasa Portal keeps the `/smartqasa-dash` route, `smartqasa-dash` element and `smartqasaDash*` bridge names so installed panels and View clients continue to work together.
+SmartQasa Portal uses the `/smartqasa-portal` route, `smartqasa-portal` element and `smartqasaPortal*` bridge names. Deploy matching View and Suite builds together, then verify the panel address and saved dashboard paths.
 
-View Kiosk and View Managed advertise `smartqasaDashBrightness` as true on HTTPS or matching trusted local HTTP and false on other routes. Personal View omits the flag. The existing signed-in Portal probe reads `smartqasaDashSaverV1.brightness()` on the active panel. A snapshot contains `phase`, `level` and `saver`. Each level is null to inherit, 0 for Android brightness or 1–100 for a window percentage. An empty phase permits only a saver level. A null snapshot restores View's saved setting.
+View Kiosk and View Managed advertise `smartqasaPortalBrightness` as true on HTTPS or matching trusted local HTTP and false on other routes. Personal View omits the flag. The existing signed-in Portal probe reads `smartqasaPortalSaverV1.brightness()` on the active panel. A snapshot contains `phase`, `level` and `saver`. Each level is null to inherit, 0 for Android brightness or 1–100 for a window percentage. An empty phase permits only a saver level. A null snapshot restores View's saved setting.
 
 The native side rechecks the current route, session and foreground window. An explicit brightness adjustment in View or Home Assistant takes priority until the phase or its level changes. The saver temporarily overrides the dashboard and the blank cover takes priority over both. This requires no new Android permissions or Home Assistant grants.
 
 ## Local Portal volume
 
-On the same approved routes, View Kiosk and View Managed advertise `smartqasaDashVolume`. The signed-in, foreground Portal panel can request `smartqasa/volume/get` without arguments or `smartqasa/volume/set` with a `channel` of `media`, `notification`, `alarm` or `system` and either an integer `value` from 0 to 100 or a boolean `muted`. The WebKit listener accepts only the current top frame. View rechecks the document, dashboard route and foreground state before accessing Android audio.
+On the same approved routes, View Kiosk and View Managed advertise `smartqasaPortalVolume`. The signed-in, foreground Portal panel can request `smartqasa/volume/get` without arguments or `smartqasa/volume/set` with a `channel` of `media`, `notification`, `alarm` or `system` and either an integer `value` from 0 to 100 or a boolean `muted`. The WebKit listener accepts only the current top frame. View rechecks the document, dashboard route and foreground state before accessing Android audio.
 
 A successful external bus result includes `channels` with each supported channel’s current, minimum and maximum Android step indices, mute state (null if unavailable) and policy restriction. View reads the actual settings again after every change. Unsupported, restricted or invalid writes fail without prompting for extra permissions. These controls do not grant remote audio access or change Home Assistant settings.
 
 ## Portal Clock playback
 
-Approved View Kiosk and View Managed routes advertise `smartqasaDashClock`. Portal starts or renews a built-in sound with `smartqasa/clock/play` and a `token` of 1–64 ASCII letters, digits or hyphens, `kind` of `alarm` or `timer`, and integer `volume` from 0 to 100. The result is true on success. Renew every five seconds. A matching `smartqasa/clock/stop` with only the token also cancels a pending start. Later starts invalidate stale replies.
+Approved View Kiosk and View Managed routes advertise `smartqasaPortalClock`. Portal starts or renews a built-in sound with `smartqasa/clock/play` and a `token` of 1–64 ASCII letters, digits or hyphens, `kind` of `alarm` or `timer`, and integer `volume` from 0 to 100. The result is true on success. Renew every five seconds. A matching `smartqasa/clock/stop` with only the token also cancels a pending start. Later starts invalidate stale replies.
 
 The active screensaver may continue playing the alarm. A lost session, navigation, leaving View or 15 seconds without a renewal ends playback. View uses Android’s alarm stream and limits gain on this player only. Portal owns the schedule and dismissal.
 
 ## Local motion events
 
-View Kiosk and View Managed advertise `smartqasaDashMotion: true` in the external app configuration even when camera access is off. Compatible Portal versions own the idle timer, presentation and dismissal. Personal View has no camera integration.
+View Kiosk and View Managed advertise `smartqasaPortalMotion: true` in the external app configuration even when camera access is off. Compatible Portal versions own the idle timer, presentation and dismissal. Personal View has no camera integration.
 
-With the user's motion setting and camera permission, the active, signed-in Portal panel can request `low`, `normal` or `high` sensitivity through `smartqasaDashSaverV1.motionSensitivity()`. Missing, invalid or unavailable settings and `off` keep the camera off. View samples a 16 × 12 brightness grid up to five times per second, compensates for whole-frame lighting changes and requires movement on two consecutive samples. It dispatches a local `smartqasa-view-motion-v1` event with no payload. There is no motion sensor report to Home Assistant.
+With the user's motion setting and camera permission, the active, signed-in Portal panel can request `low`, `normal` or `high` sensitivity through `smartqasaPortalSaverV1.motionSensitivity()`. Missing, invalid or unavailable settings and `off` keep the camera off. View samples a 16 × 12 brightness grid up to five times per second, compensates for whole-frame lighting changes and requires movement on two consecutive samples. It dispatches a local `smartqasa-view-motion-v1` event with no payload. There is no motion sensor report to Home Assistant.
 
 ## Verification
 

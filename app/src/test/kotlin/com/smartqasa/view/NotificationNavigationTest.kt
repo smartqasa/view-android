@@ -27,7 +27,7 @@ import org.robolectric.annotation.Implements
 @Config(sdk = [31], shadows = [NotificationNavigationTest.TestVault::class])
 class NotificationNavigationTest {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val site = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-dash"))
+    private val site = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-portal"))
     private val home = Configuration(site, DisplayMode(kiosk = Product.kiosk), "fixture",
         HomeNetwork.ETHERNET, installId = "registration", internalOrigin = "http://192.168.1.2:8123",
         localAccess = true)
@@ -49,7 +49,7 @@ class NotificationNavigationTest {
     }
 
     @Test fun dashboardPathsPreserveFrontendQueryAndFragment() {
-        for (path in listOf("/", "/lovelace/garage", "/dashboard-home/front", "/smartqasa-dash?k=1#entry",
+        for (path in listOf("/", "/portal", "/lovelace/garage", "/dashboard-home/front", "/smartqasa-portal?k=1#entry",
             "/custom-floor/kitchen", "/map", "/energy", "/todo", "/history", "/logbook", "/calendar")) {
             assertEquals(site.origin + path, NotificationNavigation.route(site, path)?.url)
         }

@@ -38,7 +38,7 @@ class InternalEditorPermissionTest {
     private val store get() = SettingsStore(app)
     private val local = "http://192.168.1.32:8123"
     private val display = DisplayMode(kiosk = Product.kiosk, keepAwake = false, brightness = 63)
-    private val remote = checkNotNull(Dashboard.forSetup("https://home.example.org/dash"))
+    private val remote = checkNotNull(Dashboard.forSetup("https://home.example.org/portal"))
     private val wifi = checkNotNull(HomeNetwork.wifi("Home"))
     private val MainActivity.draft get() = ViewModelProvider(this)[SetupState::class.java]
     private fun MainActivity.tap(id: Int) = findViewById<View>(id).performClick()

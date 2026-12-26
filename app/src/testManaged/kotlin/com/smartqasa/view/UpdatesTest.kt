@@ -56,10 +56,10 @@ class UpdatesTest {
 
     @Test fun signedInHttpsKeepsItsOwnExternalUrlWithoutCloudOrInstallationAliases() {
         val wifi = HomeNetwork.wifi("test")
-        val original = checkNotNull(Dashboard.forSetup("https://example.org/dash/main"))
+        val original = checkNotNull(Dashboard.forSetup("https://example.org/portal/main"))
         val saved = Configuration(original, kiosk.display, "sealed", wifi, installId = "hook")
         val local = checkNotNull(saved.internalCandidate("http://homeassistant.local:8123/"))
-        assertEquals("http://homeassistant.local:8123/dash/main", local.url)
+        assertEquals("http://homeassistant.local:8123/portal/main", local.url)
         assertNull(saved.copy(network = null).internalCandidate(local.origin))
         assertNull(saved.copy(network = HomeNetwork.LESS_SECURE).internalCandidate(local.origin))
         assertNull(saved.copy(credential = "").internalCandidate(local.origin))
@@ -79,7 +79,7 @@ class UpdatesTest {
             assertEquals("http://homeassistant.local:8123/new", restored.copy(
                 dashboard = checkNotNull(original.withPath("/new"))).route(rule)?.url)
         }
-        assertEquals("https://ha.example.org/dash/main", saved.internalCandidate("https://ha.example.org")?.url)
+        assertEquals("https://ha.example.org/portal/main", saved.internalCandidate("https://ha.example.org")?.url)
         for (bad in listOf("http://localhost", "http://127.0.0.1", "http://external.example",
             "http://10.3.0.5/path", "http://guest@10.3.0.5", "https://elsewhere.example/?code=bad",
             original.origin, "https://[::1]", "homeassistant.local", "http://10.0.0.3#fragment")) {
@@ -88,7 +88,7 @@ class UpdatesTest {
     }
 
     @Test fun dashboardRemainsLocalWhileControlsUseTheApprovedExternalAddress() {
-        val http = checkNotNull(Dashboard.forSetup("http://192.168.4.100:8123/dash/kitchen"))
+        val http = checkNotNull(Dashboard.forSetup("http://192.168.4.100:8123/portal/kitchen"))
         val link = "https://fixture.ui.nabu.casa"
         val network = HomeNetwork.wifi("Home")
         fun paired(remote: String?) = Configuration(http, kiosk.display, "sealed", network, remote)
@@ -96,7 +96,7 @@ class UpdatesTest {
         assertEquals(http.url, saved.route(network)?.url)
         assertEquals(link, saved.controlRoute(network)?.origin)
         assertEquals(http.url, saved.route(network)?.url)
-        assertEquals(link + "/dash/kitchen", saved.route(null)?.url)
+        assertEquals(link + "/portal/kitchen", saved.route(null)?.url)
         assertEquals(link, saved.controlRoute("wifi:Other")?.origin)
         assertNull(paired(null).controlRoute(network))
         assertNull(paired("http://fixture.ui.nabu.casa").controlRoute(network))

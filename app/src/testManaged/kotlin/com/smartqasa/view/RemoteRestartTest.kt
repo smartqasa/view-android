@@ -61,7 +61,7 @@ class RemoteRestartTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val store get() = SettingsStore(app)
     private val admin get() = ComponentName(app, "com.smartqasa.view.mobile.ViewAdmin")
-    private val site = checkNotNull(Dashboard.forSetup("http://127.0.0.1:1/smartqasa-dash"))
+    private val site = checkNotNull(Dashboard.forSetup("http://127.0.0.1:1/smartqasa-portal"))
     private val home = Configuration(site, DisplayMode(kiosk = true, brightness = 63), "fixture",
         HomeNetwork.ETHERNET, installId = "tablet", reports = true, commands = true, localAccess = true)
     private val MainActivity.lock get() = ReflectionHelpers.getField<Protection>(this, "protection").lock

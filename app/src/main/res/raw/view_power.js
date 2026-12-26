@@ -7,14 +7,14 @@ function (origin, percent, plugged) {
     window.smartqasaViewPowerV1 = null;
     window.dispatchEvent(new Event(event));
   };
-  const onDash = () => location.pathname.split("/")[1] === "smartqasa-dash";
+  const onPortal = () => location.pathname.split("/")[1] === "smartqasa-portal";
   const hass = document.querySelector("home-assistant")?.hass;
   const app = hass?.auth?.external?.config;
-  if (percent == null || !onDash() || document.visibilityState !== "visible" ||
+  if (percent == null || !onPortal() || document.visibilityState !== "visible" ||
       !hass?.user || !hass.connected || hass.connection?.connected === false ||
       app?.smartqasaView !== true || app.smartqasaViewKiosk !== true) return clear();
   try {
-    const state = window.smartqasaDashSaverV1?.status?.();
+    const state = window.smartqasaPortalSaverV1?.status?.();
     if (state?.version !== 1 || state.connected !== true) return clear();
   } catch (_) {
     return clear();
@@ -26,7 +26,7 @@ function (origin, percent, plugged) {
     // listeners on every withdrawal, including SPA navigation and page freeze.
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
-    const route = () => { if (!onDash()) clear(); };
+    const route = () => { if (!onPortal()) clear(); };
     window.addEventListener("pagehide", clear, options);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "visible") clear();

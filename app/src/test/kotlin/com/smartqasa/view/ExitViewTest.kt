@@ -60,7 +60,7 @@ class ExitViewTest {
         })
 
         val store = SettingsStore(app)
-        val dashboard = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-dash"))
+        val dashboard = checkNotNull(Dashboard.forSetup("https://home.example.org/smartqasa-portal"))
         val display = DisplayMode(Product.kiosk, keepAwake = false, brightness = 57)
         store.save(Configuration(dashboard, display, "sealed", installId = "fixture", reports = true))
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()

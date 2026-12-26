@@ -6,7 +6,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ConnectionTest {
-    private val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash?room=1#light"))
+    private val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/portal?room=1#light"))
     private val remote = "https://example.ui.nabu.casa"
 
     @Test fun signInIdentifiesViewByTheSmartQasaWebsiteOnBothRoutes() {
@@ -91,13 +91,13 @@ class ConnectionTest {
         for (bad in listOf("//other.org", "/auth/authorize", "/api/webhook/id", "/?external_auth=0",
             "/?code=example", "https://other.org", "/#token=example")) assertNull(local.withPath(bad))
         assertEquals(local.origin + "/config", local.withPath("/config")?.url)
-        assertEquals(local.origin + "/dash?room=1&external_auth=1#light", local.forFrontend())
+        assertEquals(local.origin + "/portal?room=1&external_auth=1#light", local.forFrontend())
         assertTrue(local.withPath("/")!!.forFrontend().endsWith("/?external_auth=1"))
     }
 
     @Test fun discoverNamedTlsEndpointWithoutFollowingItsPath() {
         val home = NearbyHome.fromService("Home", "10.0.2.2", 8123,
-            "http://homeassistant.local:8123", "$remote/dash")
+            "http://homeassistant.local:8123", "$remote/portal")
         assertEquals(remote, home?.address)
         assertNull(NearbyHome.fromService("Home", "10.0.2.2", 8123, null, "https://user@bad.invalid"))
     }

@@ -18,7 +18,7 @@ import kotlin.test.*
 class SessionSettingsTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val store get() = SettingsStore(app)
-    private val local = checkNotNull(Dashboard.forSetup("http://192.168.3.4:8123/dash?area=1#light"))
+    private val local = checkNotNull(Dashboard.forSetup("http://192.168.3.4:8123/portal?area=1#light"))
     private val sensors = setOf("phone_power_save", "phone_wifi_enabled")
     private val mode = DisplayMode(kiosk = Product.kiosk, keepAwake = false, brightness = 57)
     private val initial = Configuration(local, mode, "old", HomeNetwork.wifi("Home"), installId = "device",

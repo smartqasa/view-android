@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37])
 class ExternalAddressTest {
-    private val lan = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash?room=1#light"))
+    private val lan = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/portal?room=1#light"))
     private val home = checkNotNull(HomeNetwork.wifi("Home"))
     private val link = "https://fixture.ui.nabu.casa"
     private val custom = "https://home.example.org:8443"

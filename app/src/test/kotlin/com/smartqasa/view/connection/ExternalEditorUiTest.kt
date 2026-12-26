@@ -78,7 +78,7 @@ class ExternalEditorUiTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val store get() = SettingsStore(app)
     private val manager get() = app.getSystemService(ConnectivityManager::class.java)
-    private val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash?room=1"))
+    private val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/portal?room=1"))
     private val custom = "https://home.example.org:8443"
     private val cloud = "https://example.ui.nabu.casa"
     private val alias = "https://house.example.org"

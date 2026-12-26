@@ -9,8 +9,8 @@ import kotlin.test.assertTrue
 
 class SetupTest {
     @Test fun acceptsRemoteAddressesAndDefaultsToHttps() {
-        val site = assertNotNull(Dashboard.forSetup(" example.ui.nabu.casa/dash "))
-        assertEquals("https://example.ui.nabu.casa/dash", site.url)
+        val site = assertNotNull(Dashboard.forSetup(" example.ui.nabu.casa/portal "))
+        assertEquals("https://example.ui.nabu.casa/portal", site.url)
         assertFalse(site.local)
         assertTrue(assertNotNull(Dashboard.forSetup("https://ha.local")).local)
         assertNull(Dashboard.forSetup("https://account.nabucasa.com/"))

@@ -41,8 +41,8 @@ import org.robolectric.annotation.Config
 class ConnectionPolicyTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val wifi = HomeNetwork.wifi("Private")
-    private val local = checkNotNull(Dashboard.forSetup("http://192.168.0.4:8123/dash"))
-    private val external = checkNotNull(Dashboard.forSetup("https://outside.example.org/dash"))
+    private val local = checkNotNull(Dashboard.forSetup("http://192.168.0.4:8123/portal"))
+    private val external = checkNotNull(Dashboard.forSetup("https://outside.example.org/portal"))
     private val home = Configuration(external, DisplayMode(Product.kiosk), "sealed", wifi,
         installId = "demo", reports = true)
     private val options get() = AlertOptions(app)

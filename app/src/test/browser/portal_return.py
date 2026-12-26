@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "main/res/raw/portal_return.js"
-PORTAL = "/smartqasa-dash"
+PORTAL = "/smartqasa-portal"
 OVERVIEW = "/home/overview"
 
 
@@ -23,12 +23,12 @@ def check(page):
           window.signal = detail => dispatchEvent(new CustomEvent("connection-status", {detail}));
           window.changes = 0;
           addEventListener("location-changed", () => changes++);
-          window.panel = {component_name: "custom", url_path: "smartqasa-dash",
-            config: {_panel_custom: {name: "smartqasa-dash"}}};
+          window.panel = {component_name: "custom", url_path: "smartqasa-portal",
+            config: {_panel_custom: {name: "smartqasa-portal"}}};
           window.hass = document.querySelector("home-assistant").hass = {
             user: {id: "tablet"}, connected: true, connection: {connected: true},
             config: {state: "RUNNING"}, panels: {}, userData: {},
-            systemData: {default_panel: "smartqasa-dash"},
+            systemData: {default_panel: "smartqasa-portal"},
             auth: {external: {config: {smartqasaView: true, smartqasaViewKiosk: true}}}
           };
           history.replaceState({id: 9}, "", location.href);
@@ -55,7 +55,7 @@ def check(page):
     saved = PORTAL + "/veranda?tab=lights#scene"
     load(saved)
     page.evaluate("""hass.panels[panel.url_path] = panel;
-      window.smartqasaDashSaverV1 = {status: () => ({connected:true})}""")
+      window.smartqasaPortalSaverV1 = {status: () => ({connected:true})}""")
     page.clock.run_for(5000)
     page.evaluate("""signal('disconnected'); signal('connected');
       route('/home/overview'); hass.config.state = 'STARTING'""")

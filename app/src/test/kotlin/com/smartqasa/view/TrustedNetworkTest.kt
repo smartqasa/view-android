@@ -62,10 +62,10 @@ class TrustedNetworkTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val store get() = SettingsStore(app)
     private val manager get() = app.getSystemService(ConnectivityManager::class.java)
-    private val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/dash?area=1#light"))
+    private val local = checkNotNull(Dashboard.forSetup("http://homeassistant.local:8123/portal?area=1#light"))
     private val link = "https://fixture.ui.nabu.casa"
     private val home = checkNotNull(HomeNetwork.wifi("Home"))
-    private val external = checkNotNull(Dashboard.forSetup("https://example.org/dash?area=1#light"))
+    private val external = checkNotNull(Dashboard.forSetup("https://example.org/portal?area=1#light"))
     private fun registeredHome(kiosk: Boolean = false) = Configuration(external, DisplayMode(kiosk = kiosk),
         "sealed", home, installId = "sealed-hook")
     private fun launch() = Robolectric.buildActivity(MainActivity::class.java).setup().get()
@@ -141,7 +141,7 @@ class TrustedNetworkTest {
             }
         }
         assertEquals(listOf(external.origin), visited)
-        assertEquals("http://192.168.4.22:8123/dash?area=1#light", candidate.url)
+        assertEquals("http://192.168.4.22:8123/portal?area=1#light", candidate.url)
         assertNull(store.read())
         assertEquals(external, saved.dashboard)
         val linked = Configuration(external, DisplayMode(), "sealed", home, link, "hook",
@@ -218,7 +218,7 @@ class TrustedNetworkTest {
         if (Product.kiosk) screen.unlockSettings() else screen.openPhoneDrawer()
         chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.editInternal)
         assertNotNull(screen.findViewById<View>(R.id.internalAddress))
-        val candidate = checkNotNull(Dashboard.forSetup("http://192.168.4.22:8123/dash?area=1#light"))
+        val candidate = checkNotNull(Dashboard.forSetup("http://192.168.4.22:8123/portal?area=1#light"))
         screen.draft.localCandidate = candidate
         screen.draft.go(Step.CONFIRM_LOCAL)
         assertNull(shadowOf(screen).lastRequestedPermission)
@@ -243,7 +243,7 @@ class TrustedNetworkTest {
         screen.unlockSettings()
         chooseSetting(R.id.openSettings, R.id.dashboardSettings, R.id.editInternal)
         assertNotNull(screen.findViewById<View>(R.id.internalAddress))
-        screen.draft.localCandidate = checkNotNull(Dashboard.forSetup("http://192.168.4.22:8123/dash?area=1#light"))
+        screen.draft.localCandidate = checkNotNull(Dashboard.forSetup("http://192.168.4.22:8123/portal?area=1#light"))
         screen.draft.go(Step.CONFIRM_LOCAL)
         wifi("Other")
         screen.tap(R.id.acceptInternal)

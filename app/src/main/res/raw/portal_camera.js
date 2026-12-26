@@ -11,7 +11,7 @@
     };
     function panelIn(root) {
         if (!root) return;
-        const panel = root.querySelector("smartqasa-dash");
+        const panel = root.querySelector("smartqasa-portal");
         if (panel) return panel;
         for (const node of root.querySelectorAll("*")) {
             if (!node.shadowRoot) continue;
@@ -21,20 +21,20 @@
     }
     function trusted(proof, talking) {
         if (!proof || window !== window.top || document.visibilityState !== "visible" ||
-            location.href !== proof.url || location.pathname.split("/")[1] !== "smartqasa-dash" ||
+            location.href !== proof.url || location.pathname.split("/")[1] !== "smartqasa-portal" ||
             performance.now() >= proof.expires) return false;
         const hass = document.querySelector("home-assistant")?.hass;
         const config = hass?.auth?.external?.config;
         const panel = proof.panel;
         if (!hass?.user?.id || hass.user.id !== proof.user || hass.connected !== true ||
             hass.connection?.connected !== true || hass.connection !== proof.connection ||
-            panel?.panel?.url_path !== "smartqasa-dash" || panel.hass?.connection !== hass.connection ||
+            panel?.panel?.url_path !== "smartqasa-portal" || panel.hass?.connection !== hass.connection ||
             panel.hass?.user?.id !== hass.user.id || !visible(panel) ||
             config?.smartqasaView !== true || config.smartqasaViewKiosk !== true ||
             config.smartqasaViewCamera !== true || (talking && config.smartqasaViewCameraTalk !== true))
             return false;
         try {
-            const state = window.smartqasaDashSaverV1?.status?.();
+            const state = window.smartqasaPortalSaverV1?.status?.();
             return state?.version === 1 && state.connected === true &&
                 (state.active === false || (!talking && proof.wake && state.active === true));
         } catch (_) { return false; }

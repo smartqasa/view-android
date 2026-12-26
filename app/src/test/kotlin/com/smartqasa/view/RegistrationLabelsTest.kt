@@ -23,7 +23,7 @@ import kotlin.test.assertNull
 @Config(sdk = [37])
 class RegistrationLabelsTest {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val home = Configuration(checkNotNull(Dashboard.forSetup("http://lab.local:8123/dash")),
+    private val home = Configuration(checkNotNull(Dashboard.forSetup("http://lab.local:8123/portal")),
         DisplayMode(kiosk = Product.kiosk), "sealed", installId = "fixture")
     private fun grant(name: String?) = Grant("test-access", "test-refresh", 300, serverName = name)
 

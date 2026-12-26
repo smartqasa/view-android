@@ -15,7 +15,7 @@ import org.junit.Test
 /** Exercise the Android Keystore using synthetic credentials without saving a home or opening a socket. */
 class LocalAddressTest {
     @Test fun switchingToLocalPreservesTheSessionRegistrationAndKioskChoices() {
-        val external = checkNotNull(Dashboard.forSetup("https://demo.example.org/dash?area=hall#light"))
+        val external = checkNotNull(Dashboard.forSetup("https://demo.example.org/portal?area=hall#light"))
         val link = "https://fixture.ui.nabu.casa"
         val wifi = checkNotNull(HomeNetwork.wifi("Test home"))
         val saved = Configuration(external, DisplayMode(kiosk = true),
@@ -48,7 +48,7 @@ class LocalAddressTest {
     }
 
     @Test fun oneHttpsOriginIsEnoughToAddAndReplaceTheInternalUrl() {
-        val external = checkNotNull(Dashboard.forSetup("https://home.example.org/dash"))
+        val external = checkNotNull(Dashboard.forSetup("https://home.example.org/portal"))
         val home = Configuration(external, DisplayMode(), Vault.seal("session", external.origin, null),
             "wifi:Fixture", installId = "registration",
             shareLocation = true)
@@ -57,7 +57,7 @@ class LocalAddressTest {
         assertEquals("session", updated.openCredential())
         assertEquals("registration", updated.installId)
         assertTrue(updated.shareLocation)
-        assertEquals("http://192.168.1.22/dash", updated.route(home.network)?.url)
+        assertEquals("http://192.168.1.22/portal", updated.route(home.network)?.url)
         assertEquals(external.url, updated.route(null)?.url)
         assertEquals(external.origin, updated.controlRoute(home.network)?.origin)
     }

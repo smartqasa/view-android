@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 /** The physical right edge opens View. Portal owns its Area handle on the left. */
 class SettingsSwipeLayout(context: Context, attrs: AttributeSet) : LinearLayout(context, attrs) {
     var openSettings: (() -> Unit)? = null
-    var dash = false
+    var portal = false
         set(value) {
             if (field == value) return
             field = value
@@ -74,7 +74,7 @@ class SettingsSwipeLayout(context: Context, attrs: AttributeSet) : LinearLayout(
             add(Rect((width - edge.roundToInt()).coerceAtLeast(0), if (full) 0 else top,
                 width, if (full) height else bottom))
             // Keep the handle's drag in the WebView, including ACTION_UP.
-            if (dash) add(Rect(0, top, paddingLeft + (44 * dp).roundToInt(), bottom))
+            if (portal) add(Rect(0, top, paddingLeft + (44 * dp).roundToInt(), bottom))
         }
         if (systemGestureExclusionRects != regions) systemGestureExclusionRects = regions
     }

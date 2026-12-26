@@ -40,7 +40,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [37])
 class ViewTest {
     private val store get() = SettingsStore(RuntimeEnvironment.getApplication())
-    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/dash"))
+    private val home = checkNotNull(Dashboard.forSetup("https://home.example.org/portal"))
     private fun launch() = Robolectric.buildActivity(MainActivity::class.java).setup().get()
     private fun dialog() = ShadowDialog.getLatestDialog() as AlertDialog
     private fun MainActivity.web() = findViewById<ViewGroup>(R.id.browser).getChildAt(0) as WebView
@@ -190,7 +190,7 @@ class ViewTest {
 
     @Test fun remoteAddressStartsOfficialSignInAndOnlySuccessCanReplaceSettings() {
         val screen = manual()
-        screen.findViewById<EditText>(R.id.address).setText("example.ui.nabu.casa/dash")
+        screen.findViewById<EditText>(R.id.address).setText("example.ui.nabu.casa/portal")
         screen.tap(R.id.open)
         val web = screen.findViewById<ViewGroup>(R.id.login).getChildAt(0) as WebView
         val request = shadowOf(web).lastLoadedUrl
@@ -203,7 +203,7 @@ class ViewTest {
         assertEquals(WebSettings.MIXED_CONTENT_NEVER_ALLOW, web.settings.mixedContentMode)
         assertNull(store.read())
         screen.onBackPressedDispatcher.onBackPressed()
-        assertEquals("example.ui.nabu.casa/dash", screen.findViewById<EditText>(R.id.address).text.toString())
+        assertEquals("example.ui.nabu.casa/portal", screen.findViewById<EditText>(R.id.address).text.toString())
         assertNull(store.read())
     }
 
@@ -247,23 +247,23 @@ class ViewTest {
         }
     }
 
-    @Test fun areaHandleFollowsDashRouteIncludingSameDocumentNavigation() {
+    @Test fun areaHandleFollowsPortalRouteIncludingSameDocumentNavigation() {
         store.save(Configuration(home, DisplayMode()))
         val host = launch()
         val root = host.findViewById<SettingsSwipeLayout>(R.id.dashboardRoot)
         val web = host.web()
         val client = web.webViewClient
         fun visit(url: String) = client.doUpdateVisitedHistory(web, url, false)
-        visit("${home.origin}/smartqasa-dash/kitchen?test=1")
-        assertTrue(root.dash)
+        visit("${home.origin}/smartqasa-portal/kitchen?test=1")
+        assertTrue(root.portal)
         visit("${home.origin}/lovelace/0")
-        assertFalse(root.dash)
-        visit("${home.origin}/smartqasa-dash")
-        assertTrue(root.dash)
-        visit("${home.origin}/smartqasa-dash-test")
-        assertFalse(root.dash)
-        visit("https://other.example.org/smartqasa-dash")
-        assertFalse(root.dash)
+        assertFalse(root.portal)
+        visit("${home.origin}/smartqasa-portal")
+        assertTrue(root.portal)
+        visit("${home.origin}/smartqasa-portal-test")
+        assertFalse(root.portal)
+        visit("https://other.example.org/smartqasa-portal")
+        assertFalse(root.portal)
     }
 
     @Test fun phoneBackUsesHistoryAndSettingsCanBeCancelled() {

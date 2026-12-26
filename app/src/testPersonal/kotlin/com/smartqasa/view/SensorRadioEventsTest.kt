@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [37])
 class SensorRadioEventsTest {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val home = Configuration(checkNotNull(Dashboard.forSetup("https://home.example.org/dash")),
+    private val home = Configuration(checkNotNull(Dashboard.forSetup("https://home.example.org/portal")),
         DisplayMode(), "sealed", installId = "fixture", reports = true)
     private val signals = SensorSignals()
     private val manager get() = app.getSystemService(ConnectivityManager::class.java)
