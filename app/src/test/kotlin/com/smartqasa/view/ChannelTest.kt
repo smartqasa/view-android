@@ -16,6 +16,8 @@ import com.smartqasa.view.connection.Session
 import com.smartqasa.view.core.Dashboard
 import com.smartqasa.view.core.DisplayMode
 import com.smartqasa.view.mobile.PushChannel
+import com.smartqasa.view.mobile.RestartRecovery
+import com.smartqasa.view.mobile.DevicePermissions
 import com.smartqasa.view.mobile.DeliveryBackoff
 import com.smartqasa.view.mobile.CaptureRequest
 import com.smartqasa.view.mobile.Destination
@@ -62,6 +64,7 @@ class ChannelTest {
         notifications: Boolean = false,
         dismissals: Boolean = false,
         commands: Boolean = false,
+        window: RestartRecovery.Window? = null,
         eligible: () -> Boolean = { false }): PushChannel {
         val pair = java.security.KeyPairGenerator.getInstance("EC").apply {
             initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
@@ -76,11 +79,48 @@ class ChannelTest {
         if (dismissals) wire.replies.first().getJSONObject("result").getJSONArray("features").put("notifications_v2")
         if (commands) wire.replies.first().getJSONObject("result").getJSONArray("features").put("notification_commands_v1")
         val protocol = ViewProtocol(wire)
-        protocol.open(key, true)
+        protocol.open(key, true, notificationCommands = window == null)
         assertTrue(wire.sent[1].getBoolean("subscribe"))
         assertTrue(!wire.sent[1].getBoolean("enroll"))
-        assertEquals(notifications && dismissals && commands, protocol.supportsNotificationCommands)
-        return PushChannel(protocol, eligible, reportResult = reportResult)
+        assertEquals(notifications && dismissals && commands && window == null, protocol.supportsNotificationCommands)
+        return PushChannel(protocol, eligible, reportResult = reportResult,
+            acceptEvent = { window?.accepts(it) != false })
+    }
+
+    @Test fun missingPageRequiresFreshAcknowledgmentAndOnlyPermitsRestart() = runBlocking {
+        var now = 100L
+        val window = RestartRecovery.Window { now }
+        val wire = Fixture()
+        val push = subscribed(wire, notifications = true, dismissals = true, commands = true, window = window)
+        assertTrue(!wire.sent[1].has("notification_commands_v1"))
+        fun command(id: String, action: String) = JSONObject("""{"id":2,"type":"event","event":{
+            "kind":"command","message":"view_maintenance","hass_confirm_id":"${id.repeat(32)}",
+            "data":{"command":"$action"}}}""")
+        val report = launch(start = CoroutineStart.UNDISPATCHED) {
+            window.report(push) { DevicePermissions(reboot = true) }
+        }
+        try {
+            val fields = wire.sent[2]
+            assertTrue(!fields.getJSONObject("permissions").getBoolean("reboot"))
+            val status = fields.getJSONObject("status")
+            assertEquals(setOf("last_check_in", "display_mode", "view_remote_maintenance"),
+                status.keys().asSequence().toSet())
+            assertEquals("Kiosk", status.getString("display_mode"))
+            assertTrue(status.getBoolean("view_remote_maintenance"))
+            wire.replies.add(command("1", "restart"))
+            wire.replies.add(JSONObject("""{"type":"result","id":3,"success":true,"result":{}}"""))
+            for ((index, action) in listOf("clear_cache", "reboot", "update_view", "screen_off",
+                "volume", "restart").withIndex()) wire.replies.add(command((index + 2).toString(), action))
+            wire.replies.add(JSONObject("""{"type":"result","id":4,"success":true}"""))
+            val event = push.nextConfirmed()
+            assertEquals("7".repeat(32), event.getString("hass_confirm_id"))
+            assertEquals(4, wire.sent.size)
+            assertTrue(window.accepts(event))
+            assertTrue(!window.accepts(JSONObject().put("kind", "notification").put("device_command", true)))
+            assertTrue(!RestartRecovery.Window { now }.accepts(event))
+            now += 240_000
+            assertTrue(!window.accepts(event))
+        } finally { report.cancel() }
     }
 
     @Test fun earlyHomeAssistantRestartRetriesTheSameRegistrationWithoutEnrolling() = runBlocking {

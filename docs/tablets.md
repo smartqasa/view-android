@@ -24,6 +24,10 @@ On first registration, review the choices for the named home. Clear any selectio
 
 **Local HTTP access** starts selected only when the tablet can access the selected trusted network and the home has a local HTTP address. Check the address and network on **Access from this home**. Save to apply the selected features together. If you clear local access, or the network changes before you save, HTTP-only controls wait for local access. Choosing **Continue without remote access** skips these grants and keeps your automatic update choice. You can cancel individual choices while waiting. Ordinary messages can appear while the dashboard is open. Location sharing and the Android Home app remain separate choices. [See delivery details](mobile-app.md#alerts).
 
+**If a dashboard is missing.** On an enrolled View Managed tablet showing a missing page (HTTP 404 or 410), you can still use **Restart View** from Home Assistant. The tablet must be awake and unlocked with the error screen visible. Keep device status sharing and Remote maintenance enabled. View reconnects to the same Home Assistant server and confirms a fresh status report before accepting a restart. It declines other device commands during recovery, even if Home Assistant still shows **Clear cache**.
+
+Restart View reopens the saved dashboard without changing settings or rebooting Android. A saved path of `/` follows the Home Assistant default. If a custom address has been removed, update **Server settings → Dashboard path** on the tablet.
+
 Updates, reconnections, home changes and re-registration do not reapply the initial selections. Beta.9 and beta.10 saved untouched and deliberately disabled switches identically, so Off stays off. Existing maintenance permission on those builds included reboot on managed devices. The first upgrade preserves that choice, then the switches work independently.
 
 ## Change the tablet’s server addresses

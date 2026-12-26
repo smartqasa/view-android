@@ -52,6 +52,7 @@ import com.smartqasa.view.mobile.AlertService
 import com.smartqasa.view.mobile.Command
 import com.smartqasa.view.mobile.Outcome
 import com.smartqasa.view.mobile.Request
+import com.smartqasa.view.mobile.RestartRecovery
 import com.smartqasa.view.mobile.ViewClient
 import com.smartqasa.view.mobile.ManagedDevice
 import com.smartqasa.view.connection.HomeRoutes
@@ -84,6 +85,7 @@ class MainActivity : AppCompatActivity() {
     // Only carry the Portal destination through this home's automatic retries.
     // Never save a WebView URL (which may contain credentials or transient state).
     private var retryPortal = false
+    private var missingDashboard: RestartRecovery? = null
     private var notificationPage: NotificationNavigation.Tap? = null
     private var cornerTaps = 0
     private var lastTap = 0L
@@ -481,6 +483,13 @@ class MainActivity : AppCompatActivity() {
                     if (!ui.root.portal) screen.portalBrightness(null, false)
                 }
             },
+            missingDashboard = { failed ->
+                if (web === view && selected == failed) {
+                    showProblem(Problem.ADDRESS)
+                    missingDashboard = RestartRecovery(saved, failed.origin)
+                    startClient()
+                }
+            },
             problem = { reason ->
                 if (web === view) {
                     if (reason == Problem.NETWORK) checkRoute()
@@ -670,6 +679,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun startClient() {
         val saved = config ?: return
+        val missing = missingDashboard
+        if (missing != null) {
+            client.stop()
+            if (issue != Problem.ADDRESS || setup.active ||
+                !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+            if (missing.allowed(saved, missing.origin, routes.currentFor(saved.network), ManagedDevice(this).isOwner()))
+                Delivery.attach(client, missing)
+            return
+        }
         val site = selected ?: return
         if (web != null && !setup.active) client.start(Session(routes, saved, site))
     }
@@ -696,7 +714,7 @@ class MainActivity : AppCompatActivity() {
             previous.reports != updated.reports || previous.remoteAudio != updated.remoteAudio ||
             previous.remoteDisplay != updated.remoteDisplay || previous.manageApps != updated.manageApps ||
             previous.remoteUpdates != updated.remoteUpdates || previous.remoteReboot != updated.remoteReboot) {
-            if (web != null) startClient() else AlertService.sync(this, updated)
+            if (web != null || missingDashboard != null) startClient() else AlertService.sync(this, updated)
         } else if (updated.reports && previous.phoneSensors != updated.phoneSensors) {
             // Rebind event listeners and send the new selection before any background sample.
             com.smartqasa.view.mobile.Delivery.messagesChanged()
@@ -725,15 +743,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun maintenance(request: Request, source: Dashboard): Outcome {
-        val current = web ?: return Outcome.BUSY
         val saved = config ?: return Outcome.DENIED
         val network = routes.currentFor(saved.network)
+        val missing = missingDashboard
+        if (missing != null) {
+            val lock = getSystemService(KeyguardManager::class.java)
+            if (request.command != Command.RESTART || web != null || issue != Problem.ADDRESS ||
+                !missing.allowed(saved, source.origin, network, ManagedDevice(this).isOwner()) ||
+                device.showing || screen.covered || !ui.problem.isShown || lock.isDeviceLocked || lock.isKeyguardLocked ||
+                !getSystemService(PowerManager::class.java).isInteractive || isInMultiWindowMode ||
+                isInPictureInPictureMode || isChangingConfigurations || isFinishing || isDestroyed) return Outcome.DENIED
+        } else if (web == null) return Outcome.BUSY
         if (!inKiosk || !saved.controlsEnabled || !request.allowed(saved) ||
             !saved.allowsDelivery(network, source) ||
             source.local && !canReachLocalHomes() ||
             setup.active || showingOffline || protection.pin.showing ||
             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !maintenanceFocused(request.command) ||
-            saved.route(network)?.origin != selected?.origin) return Outcome.DENIED
+            saved.route(network)?.origin != (selected?.origin ?: missing?.origin)) return Outcome.DENIED
         val result = when (request.command) {
             Command.RESTART -> {
                 val lock = protection.lock
@@ -747,8 +773,9 @@ class MainActivity : AppCompatActivity() {
                 Outcome.REQUESTED
             }
             Command.CLEAR_CACHE -> {
-                current.clearCache(true)
-                current.reload()
+                val page = web ?: return Outcome.BUSY
+                page.clearCache(true)
+                page.reload()
                 Outcome.CLEARED
             }
             Command.REBOOT -> ManagedDevice(this).requestReboot()
@@ -1078,6 +1105,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun disposeBrowser() {
+        missingDashboard = null
         ui.root.portal = false
         ui.root.removeCallbacks(delayedOffline)
         capture.invalidate()
