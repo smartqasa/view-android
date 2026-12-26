@@ -7,9 +7,9 @@
     "sha256": "0e823ebb4f2ddce8b8256cb5b6bf527001443de3cc2cdd35f85300c0808dddb1"
   },
   "beta": {
-    "name": "0.1.3-beta.2",
-    "code": 52,
-    "bytes": 9366668,
-    "sha256": "5f07b5423ecedc4204cc60941d879dd016a2ab71e169be4619017de7a60fdbb5"
+    "name": "0.1.3-beta.3",
+    "code": 53,
+    "bytes": 9383052,
+    "sha256": "8e9aea0ebe234484deda68785b4e3445934965263243529f51eab6cd6e9f24ae"
   }
 }
